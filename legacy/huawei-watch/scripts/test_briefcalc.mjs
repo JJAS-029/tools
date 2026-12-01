@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-const src = readFileSync(new URL('../watch/entry/src/main/js/MainAbility/common/briefcalc.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../entry/src/main/js/MainAbility/common/briefcalc.js', import.meta.url), 'utf8');
 const tmp = join(mkdtempSync(join(tmpdir(), 'br-')), 'briefcalc.mjs');
 writeFileSync(tmp, src);
 const m = await import('file://' + tmp.replace(/\\/g, '/'));

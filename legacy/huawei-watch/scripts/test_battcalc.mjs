@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 // battcalc.js is an ES module with no imports: copy it as .mjs to load it.
-const src = readFileSync(new URL('../watch/entry/src/main/js/MainAbility/common/battcalc.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../entry/src/main/js/MainAbility/common/battcalc.js', import.meta.url), 'utf8');
 const tmp = join(mkdtempSync(join(tmpdir(), 'bc-')), 'battcalc.mjs');
 writeFileSync(tmp, src);
 const m = await import('file://' + tmp.replace(/\\/g, '/'));

@@ -4,7 +4,7 @@
 ACE="${ACE_LOADER:-/d/DevEco Studio/sdk/default/openharmony/js/build-tools/ace-loader}"
 NODE="${DEVECO_NODE:-/d/DevEco Studio/tools/node/node.exe}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-W="$(cygpath -w "$ROOT/watch")"
+W="$(cygpath -w "$ROOT")"
 OUT="$(cygpath -w "${TMPDIR:-/tmp}")"
 cd "$ACE" || exit 1
 aceModuleRoot="$W\entry\src\main\js\MainAbility" \

@@ -1,13 +1,13 @@
 """Generate the watch app's PNG icons (white on transparent, anti-aliased).
 
 Usage: python scripts/gen_watch_icons.py
-Output: watch/entry/src/main/js/MainAbility/common/images/*.png
+Output: entry/src/main/js/MainAbility/common/images/*.png
 """
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parent.parent / "watch/entry/src/main/js/MainAbility/common/images"
+OUT = Path(__file__).resolve().parent.parent / "entry/src/main/js/MainAbility/common/images"
 SS = 4  # supersampling factor
 W = (255, 255, 255, 255)
 
@@ -714,7 +714,7 @@ def app_icon():
     from pathlib import Path as _P
     store = _P(__file__).resolve().parent.parent / "docs/store"
     store.mkdir(parents=True, exist_ok=True)
-    res = _P(__file__).resolve().parent.parent / "watch/entry/src/main/resources/base/media/icon.png"
+    res = _P(__file__).resolve().parent.parent / "entry/src/main/resources/base/media/icon.png"
     for size, dst, square in ((104, res, False), (216, store / "icon_216.png", True), (512, store / "icon_512.png", True)):
         img, d, s = canvas(size)
         bg = hexc("#1d1b20")

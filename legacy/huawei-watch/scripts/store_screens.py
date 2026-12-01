@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # repo root
 RAW = ROOT / "docs/store/raw"
 OUT = ROOT / "docs/store/screens"
 SIZE = 840
