@@ -47,6 +47,8 @@ dependencies {
     implementation(libs.androidx.wear.compose.navigation)
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("androidx.health:health-services-client:1.1.0-alpha05")
+    implementation("com.google.guava:guava:33.3.1-android") // ListenableFuture (Health Services)
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.wear.compose.ui.tooling)

@@ -2,10 +2,6 @@ package com.jjas.tools.wear.koala
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -23,13 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -55,59 +47,44 @@ import com.jjas.tools.wear.battery.BattRepo
 import com.jjas.tools.wear.ui.Tone
 import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.action
+import com.jjas.tools.wear.ui.header
 import com.jjas.tools.wear.ui.info
-import com.jjas.tools.wear.ui.longBuzz
 import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.math.roundToInt
 
 private val FOOD = Color(0xFF5BC46A)
 private val MOOD = Color(0xFFFFB0CD)
 private val ENERGY = Color(0xFFFFD27A)
+private val GOALS = listOf(6000, 8000, 10000, 12000)
 
 @Composable
 fun KoalaScreen() {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    var steps by remember { mutableLongStateOf(-1L) }
     var hasPerm by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACTIVITY_RECOGNITION) ==
                 PackageManager.PERMISSION_GRANTED
         )
     }
-    var note by remember { mutableStateOf<String?>(null) }
-    val askPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasPerm = it }
-
-    // On open: time passes, and new bike trips cheer it up.
-    LaunchedEffect(Unit) {
-        KoalaRepo.update { tickKoala(it, System.currentTimeMillis()) }
-        val (k, trips) = syncBikeTrips(KoalaRepo.koala, BattRepo.bike.totalTrips)
-        KoalaRepo.update { k }
-        if (trips > 0) note = "¡Feliz por tu bici!"
-        if (!hasPerm) askPerm.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-        while (true) { // keeps the needs moving while it's open
-            delay(60_000)
-            KoalaRepo.update { tickKoala(it, System.currentTimeMillis()) }
-        }
+    val askPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        hasPerm = it
+        if (it) ActivityRepo.register(ctx)
     }
 
-    // Watch step counter (steps since the last reboot).
-    DisposableEffect(hasPerm) {
-        val sm = ctx.getSystemService(SensorManager::class.java)
-        val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(e: SensorEvent) {
-                steps = e.values[0].toLong()
-                val (k, gained) = syncSteps(KoalaRepo.koala, steps)
-                KoalaRepo.update { k }
-                if (gained > 0) {
-                    note = "+$gained ${if (gained == 1) "hoja" else "hojas"} por caminar"
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                }
-            }
-            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    // Clock for the needs (they change with the time of day); also reloads what
+    // the background service saved.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        if (hasPerm) ActivityRepo.register(ctx) else askPerm.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+        while (true) {
+            ActivityRepo.reload()
+            now = System.currentTimeMillis()
+            delay(30_000)
         }
-        if (hasPerm && sensor != null) sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-        onDispose { sm.unregisterListener(listener) }
     }
 
     // Two-frame animation.
@@ -116,9 +93,24 @@ fun KoalaScreen() {
         while (true) { delay(750); frame = 1 - frame }
     }
 
-    val k = KoalaRepo.koala
-    val mood = koalaMood(k)
-    val sprite = when (mood.pose) {
+    val d = ActivityRepo.day
+    val steps = ActivityRepo.stepsToday()
+    val sleep = ActivityRepo.sleepLastNight()
+    val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val bikeToday = BattRepo.bike.trips.count { it.ts >= todayStart }
+    val t = LocalTime.now()
+    val m = mirror(
+        DayInput(
+            steps = steps,
+            stepGoal = d.stepGoal,
+            sleepMin = sleep,
+            bikeToday = bikeToday,
+            asleepNow = d.asleepNow,
+            hour = t.hour + t.minute / 60.0,
+            petBoost = petBoostNow(d.petBoost, d.petTs, now),
+        )
+    )
+    val sprite = when (m.pose) {
         Pose.SLEEP -> if (frame == 0) R.drawable.ko_sleep_0 else R.drawable.ko_sleep_1
         Pose.SAD -> R.drawable.ko_sad
         Pose.HAPPY -> if (frame == 0) R.drawable.ko_happy_0 else R.drawable.ko_happy_1
@@ -127,10 +119,7 @@ fun KoalaScreen() {
 
     ToolList { spec ->
         item {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 // Pixel art: scaled without smoothing so it stays crisp. Tap = pet it.
                 Image(
                     bitmap = ImageBitmap.imageResource(sprite),
@@ -140,11 +129,12 @@ fun KoalaScreen() {
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) {
-                        KoalaRepo.update { actPet(it) }
+                        ActivityRepo.pet(System.currentTimeMillis())
+                        now = System.currentTimeMillis()
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     },
                 )
-                Text(note ?: mood.text, style = MaterialTheme.typography.titleMedium)
+                Text(m.text, style = MaterialTheme.typography.titleMedium)
             }
         }
         item {
@@ -152,42 +142,42 @@ fun KoalaScreen() {
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Bar("Comida", k.food, FOOD, Modifier.weight(1f))
-                Bar("Ánimo", k.mood, MOOD, Modifier.weight(1f))
-                Bar("Energía", k.energy, ENERGY, Modifier.weight(1f))
+                Bar("Comida", m.food, FOOD, Modifier.weight(1f))
+                Bar("Ánimo", m.mood, MOOD, Modifier.weight(1f))
+                Bar("Energía", m.energy, ENERGY, Modifier.weight(1f))
             }
         }
-        info(spec, "${k.leaves} ${if (k.leaves == 1) "hoja" else "hojas"} de eucalipto",
+        header(spec, "Tu día lo alimenta")
+        info(spec,
+            if (steps >= 0) "${fmtSteps(steps)} pasos" else "Pasos: esperando",
             when {
-                !hasPerm -> "Sin permiso de pasos"
-                steps < 0 -> "Camina para ganar hojas"
-                else -> "Otra hoja en ${stepsToNextLeaf(k, steps)} pasos"
+                !hasPerm -> "Falta el permiso de actividad"
+                steps < 0 -> "El reloj los manda cada pocos minutos"
+                steps >= d.stepGoal -> "¡Meta de ${fmtSteps(d.stepGoal.toLong())} cumplida!"
+                else -> "Comida · ${(steps * 100.0 / d.stepGoal).roundToInt()}% de tu meta"
             })
-        action(spec, "Comer", if (k.leaves > 0) "Usa 1 hoja · +25 comida" else "+25 comida",
-            Icons.Rounded.Eco, Tone.TONAL) {
-            KoalaRepo.update { actFeed(tickKoala(it, System.currentTimeMillis())) }
-            note = null
+        info(spec,
+            if (sleep >= 0) "Dormiste ${fmtSleep(sleep)}" else "Sueño: sin dato",
+            when {
+                !d.sleepSupported -> "El reloj no comparte el sueño"
+                sleep < 0 -> "Energía · se mide esta noche"
+                else -> "Energía · meta ${fmtSleep(SLEEP_GOAL_MIN)}"
+            })
+        info(spec,
+            "$bikeToday ${if (bikeToday == 1) "viaje" else "viajes"} en bici",
+            "Ánimo · regístralos en Baterías")
+        action(spec, "Mimar", "Un poco de ánimo · o tócalo", Icons.Rounded.Favorite, Tone.TONAL) {
+            ActivityRepo.pet(System.currentTimeMillis())
+            now = System.currentTimeMillis()
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         }
-        action(spec, "Jugar", "+25 ánimo · −10 energía", Icons.Rounded.SportsEsports, Tone.TONAL) {
-            KoalaRepo.update { actPlay(tickKoala(it, System.currentTimeMillis())) }
-            note = null
+        action(spec, "Meta: ${fmtSteps(d.stepGoal.toLong())} pasos", "Toca para cambiarla",
+            Icons.Rounded.Flag, Tone.VARIANT) {
+            val i = GOALS.indexOf(d.stepGoal)
+            ActivityRepo.setStepGoal(GOALS[(i + 1) % GOALS.size])
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         }
-        action(spec, "Mimar", "+15 ánimo · o toca al koala", Icons.Rounded.Favorite, Tone.TONAL) {
-            KoalaRepo.update { actPet(tickKoala(it, System.currentTimeMillis())) }
-            note = null
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        }
-        action(spec,
-            if (k.sleeping) "Despertar" else "Dormir",
-            if (k.sleeping) "Recargando energía" else "Recarga energía",
-            if (k.sleeping) Icons.Rounded.WbSunny else Icons.Rounded.Bedtime, Tone.VARIANT) {
-            KoalaRepo.update { actToggleSleep(tickKoala(it, System.currentTimeMillis())) }
-            note = null
-            longBuzz(ctx)
-        }
-        info(spec, "Tip", "Cada viaje en Baterías lo pone feliz")
+        info(spec, "Cómo funciona", "Si tú caminas, duermes y te mueves, él está bien")
     }
 }
 

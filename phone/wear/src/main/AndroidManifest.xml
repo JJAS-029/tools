@@ -3,7 +3,7 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Koala: watch steps turn into eucalyptus leaves. -->
+    <!-- Koala: your steps and sleep (Health Services) feed it. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- Lugares: distance and direction to saved spots (only while the screen is open). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -26,6 +26,12 @@
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="true" />
+
+        <!-- Koala: steps and asleep/awake from Health Services, even with the app closed. -->
+        <service
+            android:name=".koala.PassiveService"
+            android:exported="true"
+            android:permission="com.google.android.wearable.healthservices.permission.PASSIVE_DATA_BINDING" />
 
         <activity
             android:name=".MainActivity"

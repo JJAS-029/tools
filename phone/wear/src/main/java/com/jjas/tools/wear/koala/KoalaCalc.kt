@@ -4,110 +4,101 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Koala tamagotchi state machine (no Android imports, tested with JUnit).
- * Ported from the Fit 3 version (common/koalacalc.js).
+ * Mirror Koala: its needs come from YOUR day (steps, sleep, bike), not from
+ * buttons. It looks after itself as long as you look after yourself.
+ * No Android imports (JUnit).
  */
 private const val HOUR_MS = 3_600_000.0
-const val STEPS_PER_LEAF = 500
-const val MAX_LEAVES = 20
-
-data class Koala(
-    val food: Int = 80,
-    val mood: Int = 80,
-    val energy: Int = 80,
-    val sleeping: Boolean = false,
-    val lastTs: Long = 0,
-    val lastSteps: Long = 0, // step counter reading already turned into leaves
-    val lastBikeTrips: Int = -1, // -1 = not synced yet (don't reward old trips)
-    val leaves: Int = 3,
-)
+const val MIN_NAP_MS = 20 * 60_000L // shorter "asleep" stretches don't count
+const val SLEEP_GOAL_MIN = 450 // 7.5 h
 
 enum class Pose { SLEEP, SAD, HAPPY, IDLE }
 
-data class Mood(val pose: Pose, val text: String)
+/** Your day, as the watch measured it. */
+data class DayInput(
+    val steps: Long, // today's steps (-1 = no data yet)
+    val stepGoal: Int,
+    val sleepMin: Int, // minutes slept last night (-1 = unknown)
+    val bikeToday: Int, // bike trips logged today
+    val asleepNow: Boolean,
+    val hour: Double, // local time of day, 0..24
+    val petBoost: Int, // current boost from pets (already decayed)
+)
+
+data class Mirror(
+    val food: Int,
+    val energy: Int,
+    val mood: Int,
+    val pose: Pose,
+    val text: String,
+)
 
 private fun clamp(v: Double) = max(0, min(100, Math.round(v).toInt()))
 
-/** Advances the needs by the time since lastTs (works with the app closed). */
-fun tickKoala(k: Koala, now: Long): Koala {
-    if (k.lastTs == 0L || now <= k.lastTs) return k.copy(lastTs = now)
-    val hrs = min(48.0, (now - k.lastTs) / HOUR_MS)
-    return if (k.sleeping) {
-        val energy = clamp(k.energy + hrs * 18)
-        k.copy(
-            energy = energy,
-            food = clamp(k.food - hrs * 2),
-            mood = clamp(k.mood - hrs * 1),
-            sleeping = energy < 100,
-            lastTs = now,
-        )
-    } else {
-        k.copy(
-            food = clamp(k.food - hrs * 4.5),
-            mood = clamp(k.mood - hrs * 3.5),
-            energy = clamp(k.energy - hrs * 2.5),
-            lastTs = now,
-        )
+/** Steps you "should" have by this hour to reach the goal (waking day 7:00-22:00). */
+fun expectedSteps(goal: Int, hour: Double): Double = goal * ((hour - 7.0) / 15.0).coerceIn(0.1, 1.0)
+
+fun mirror(d: DayInput): Mirror {
+    val steps = max(0L, d.steps)
+    val food = clamp(steps / expectedSteps(d.stepGoal, d.hour) * 100)
+    val sleepScore = if (d.sleepMin < 0) 70.0 else min(100.0, d.sleepMin * 100.0 / SLEEP_GOAL_MIN)
+    val drain = (d.hour - 7.0).coerceIn(0.0, 16.0) * 2.5 // the day wears it out
+    val energy = clamp(sleepScore - drain)
+    val mood = clamp(
+        40.0 + d.bikeToday * 20 + d.petBoost +
+            (if (steps >= d.stepGoal) 20 else 0) + (if (food >= 80) 10 else 0)
+    )
+    val (pose, text) = when {
+        d.asleepNow -> Pose.SLEEP to "Durmiendo contigo"
+        d.steps < 0 -> Pose.IDLE to "Conociéndote..."
+        energy < 25 -> Pose.SAD to "Tengo sueño"
+        food < 30 -> Pose.SAD to "Tengo hambre: ¡camina!"
+        mood < 30 -> Pose.SAD to "¿Salimos en bici?"
+        food >= 75 && mood >= 70 && energy >= 45 -> Pose.HAPPY to "¡Vamos muy bien hoy!"
+        else -> Pose.IDLE to "Experimentando"
     }
+    return Mirror(food, energy, mood, pose, text)
 }
+
+// ---------- Pets (small boost that fades: 10 points per hour) ----------
+const val PET_STEP = 10
+const val PET_MAX = 30
+
+fun petBoostNow(boost: Int, boostTs: Long, now: Long): Int {
+    if (boost <= 0 || boostTs == 0L) return 0
+    val faded = ((now - boostTs) / HOUR_MS * 10).toInt()
+    return max(0, boost - faded)
+}
+
+/** New (boost, ts) after a pet. */
+fun pet(boost: Int, boostTs: Long, now: Long): Pair<Int, Long> =
+    min(PET_MAX, petBoostNow(boost, boostTs, now) + PET_STEP) to now
+
+// ---------- Sleep from the watch's "asleep / awake" states ----------
+data class SleepTrack(
+    val asleepSince: Long = 0, // 0 = awake
+    val nightMin: Int = -1, // minutes slept, attributed to the day you woke up
+    val nightDay: Long = -1, // epoch day of that wake-up
+)
 
 /**
- * Turns new steps into eucalyptus leaves (1 per 500). [steps] is the watch's step
- * counter, which only resets on reboot: a lower value starts counting again.
+ * Feeds a state change. [dayOf] turns a timestamp into a local epoch day.
+ * Stretches shorter than 20 min are ignored; several stretches on the same
+ * wake-up day add up (waking at 3 am and falling asleep again).
  */
-fun syncSteps(k: Koala, steps: Long): Pair<Koala, Int> {
-    val s = max(0L, steps)
-    if (k.lastSteps in 1 until s) {
-        val gained = ((s - k.lastSteps) / STEPS_PER_LEAF).toInt()
-        if (gained > 0) {
-            return k.copy(
-                leaves = min(MAX_LEAVES, k.leaves + gained),
-                lastSteps = k.lastSteps + gained.toLong() * STEPS_PER_LEAF,
-            ) to gained
-        }
-    } else if (k.lastSteps == 0L || s < k.lastSteps) {
-        return k.copy(lastSteps = s) to 0 // first reading or reboot
-    }
-    return k to 0
+fun onSleepState(t: SleepTrack, asleep: Boolean, ts: Long, dayOf: (Long) -> Long): SleepTrack {
+    if (asleep) return if (t.asleepSince == 0L) t.copy(asleepSince = ts) else t
+    if (t.asleepSince == 0L) return t
+    val dur = ts - t.asleepSince
+    if (dur < MIN_NAP_MS) return t.copy(asleepSince = 0)
+    val day = dayOf(ts)
+    val mins = (dur / 60_000).toInt()
+    val total = if (t.nightDay == day && t.nightMin > 0) t.nightMin + mins else mins
+    return SleepTrack(asleepSince = 0, nightMin = total, nightDay = day)
 }
 
-/** New bike trips logged in Baterías cheer the Koala up (+20 mood each). */
-fun syncBikeTrips(k: Koala, totalTrips: Int): Pair<Koala, Int> {
-    val c = max(0, totalTrips)
-    if (k.lastBikeTrips < 0 || c < k.lastBikeTrips) return k.copy(lastBikeTrips = c) to 0
-    val diff = c - k.lastBikeTrips
-    if (diff == 0) return k to 0
-    return k.copy(mood = clamp(k.mood + diff * 20.0), lastBikeTrips = c) to diff
-}
+/** "6 h 40 min". */
+fun fmtSleep(min: Int): String = if (min < 60) "$min min" else "${min / 60} h ${min % 60} min"
 
-fun actFeed(k: Koala) = k.copy(
-    sleeping = false,
-    food = clamp(k.food + 25.0),
-    mood = clamp(k.mood + 5.0),
-    leaves = max(0, k.leaves - 1),
-)
-
-fun actPlay(k: Koala) = k.copy(
-    sleeping = false,
-    mood = clamp(k.mood + 25.0),
-    energy = clamp(k.energy - 10.0),
-    food = clamp(k.food - 5.0),
-)
-
-fun actPet(k: Koala) = k.copy(sleeping = false, mood = clamp(k.mood + 15.0))
-
-fun actToggleSleep(k: Koala) = k.copy(sleeping = !k.sleeping)
-
-fun koalaMood(k: Koala): Mood = when {
-    k.sleeping -> Mood(Pose.SLEEP, "Durmiendo Zzz...")
-    k.food < 25 -> Mood(Pose.SAD, "Tengo hambre")
-    k.energy < 20 -> Mood(Pose.SAD, "Tengo sueño")
-    k.mood < 25 -> Mood(Pose.SAD, "Quiero jugar")
-    k.food >= 75 && k.mood >= 75 && k.energy >= 50 -> Mood(Pose.HAPPY, "¡Koala feliz!")
-    else -> Mood(Pose.IDLE, "Experimentando")
-}
-
-/** Steps left for the next leaf. */
-fun stepsToNextLeaf(k: Koala, steps: Long): Int =
-    if (k.lastSteps <= 0 || steps < k.lastSteps) STEPS_PER_LEAF
-    else STEPS_PER_LEAF - ((steps - k.lastSteps) % STEPS_PER_LEAF).toInt()
+/** "8,000" (thousands separator, no Locale surprises). */
+fun fmtSteps(n: Long): String = "%,d".format(n)

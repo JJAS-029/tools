@@ -27,7 +27,7 @@ import com.jjas.tools.wear.battery.BattRepo
 import com.jjas.tools.wear.battery.BikeScreen
 import com.jjas.tools.wear.battery.EditKmScreen
 import com.jjas.tools.wear.battery.WatchBatScreen
-import com.jjas.tools.wear.koala.KoalaRepo
+import com.jjas.tools.wear.koala.ActivityRepo
 import com.jjas.tools.wear.koala.KoalaScreen
 import com.jjas.tools.wear.places.PlaceGoScreen
 import com.jjas.tools.wear.places.PlacesRepo
@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         BattRepo.init(this)
-        KoalaRepo.init(this)
+        ActivityRepo.init(this)
         PlacesRepo.init(this)
         setContent { WearApp() }
     }
