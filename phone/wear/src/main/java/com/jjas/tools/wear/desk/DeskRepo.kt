@@ -1,0 +1,212 @@
+package com.jjas.tools.wear.desk
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URL
+import com.jjas.tools.wear.koala.CodeInput
+
+/**
+ * Talks to the PC server (monitor_cel, port 4747) over the home Wi-Fi.
+ * The watch asks for Wi-Fi even while it is on Bluetooth with the phone,
+ * because the Bluetooth proxy can't reach the local network.
+ */
+object DeskRepo {
+    private const val TAG = "Desk"
+    const val PORT = 4747
+    private lateinit var prefs: SharedPreferences
+    private lateinit var app: Context
+
+    enum class Link { IDLE, SEARCHING, OK, OFFLINE, NOT_FOUND }
+
+    var desk by mutableStateOf<Desk?>(null)
+        private set
+    var link by mutableStateOf(Link.IDLE)
+        private set
+    var server by mutableStateOf("")
+        private set
+    var alerts by mutableStateOf(false) // watch service on (buzz when agents finish)
+        private set
+
+    private var wifi: Network? = null
+    private var wifiCb: ConnectivityManager.NetworkCallback? = null
+    private var holders = 0
+
+    fun init(ctx: Context) {
+        if (::prefs.isInitialized) return
+        app = ctx.applicationContext
+        prefs = app.getSharedPreferences("desk", Context.MODE_PRIVATE)
+        server = prefs.getString("server", "") ?: ""
+        alerts = prefs.getBoolean("alerts", false)
+        // Last reading, to show something while offline.
+        prefs.getString("last", null)?.let { s ->
+            runCatching { desk = parseDesk(s, prefs.getLong("lastTs", 0)) }
+        }
+    }
+
+    fun saveServer(url: String) {
+        var u = url.trim().removeSuffix("/")
+        if (u.isEmpty()) return
+        if (!u.startsWith("http")) u = "http://$u"
+        if (!u.substringAfter("://").contains(":")) u = "$u:$PORT"
+        server = u
+        prefs.edit().putString("server", u).apply()
+    }
+
+    fun saveAlerts(on: Boolean) {
+        alerts = on
+        prefs.edit().putBoolean("alerts", on).apply()
+    }
+
+    /** The coding half of the Koala, if the reading is recent. */
+    fun codeInput(now: Long): CodeInput? {
+        val d = desk ?: return null
+        if (now - d.ts > FRESH_MS) return null
+        return CodeInput(d.food, d.mood, d.energy, d.who, d.needs != null)
+    }
+
+    const val FRESH_MS = 20 * 60_000L
+
+    // ---------- Wi-Fi ----------
+    /** Keeps the Wi-Fi up while someone needs it (screen open or the service). */
+    fun holdWifi() {
+        holders++
+        if (wifiCb != null) return
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { wifi = network }
+            override fun onLost(network: Network) { if (wifi == network) wifi = null }
+        }
+        wifiCb = cb
+        runCatching {
+            cm.requestNetwork(
+                NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), cb,
+            )
+        }.onFailure { Log.w(TAG, "wifi request failed", it); wifiCb = null }
+    }
+
+    fun releaseWifi() {
+        holders = (holders - 1).coerceAtLeast(0)
+        if (holders > 0) return
+        val cb = wifiCb ?: return
+        runCatching { app.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
+        wifiCb = null
+        wifi = null
+    }
+
+    private suspend fun waitWifi(): Network? =
+        wifi ?: withTimeoutOrNull(6_000) { while (wifi == null) delay(200); wifi }
+
+    // ---------- HTTP ----------
+    private fun open(net: Network?, url: String, timeout: Int): HttpURLConnection {
+        val u = URL(url)
+        val c = (net?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+        c.connectTimeout = timeout
+        c.readTimeout = timeout
+        return c
+    }
+
+    private fun get(net: Network?, url: String, timeout: Int = 4000): String? = runCatching {
+        val c = open(net, url, timeout)
+        try {
+            if (c.responseCode != 200) null else c.inputStream.bufferedReader().readText()
+        } finally { c.disconnect() }
+    }.getOrNull()
+
+    /** Reads the server. Returns the new reading, or null if it isn't reachable. */
+    suspend fun fetch(): Desk? = withContext(Dispatchers.IO) {
+        if (server.isEmpty()) { link = Link.NOT_FOUND; return@withContext null }
+        val net = waitWifi()
+        val body = get(net, "$server/api/state")
+        if (body == null || !body.contains("necesidades")) {
+            link = Link.OFFLINE
+            return@withContext null
+        }
+        val now = System.currentTimeMillis()
+        val d = runCatching { parseDesk(body, now) }.getOrNull() ?: return@withContext null
+        desk = d
+        link = Link.OK
+        prefs.edit().putString("last", body).putLong("lastTs", now).apply()
+        d
+    }
+
+    /** Sends an action to the PC Koala (fire and forget). */
+    suspend fun post(json: String) = withContext(Dispatchers.IO) {
+        if (server.isEmpty()) return@withContext
+        runCatching {
+            val c = open(wifi, "$server/api/action", 3000)
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(json.toByteArray()) }
+            c.responseCode
+            c.disconnect()
+        }
+    }
+
+    /** Pets reach the PC Koala too (the VS Code and phone Koalas see them). */
+    suspend fun pet() {
+        post("""{"tipo":"accion","accion":"mimar"}""")
+        post("""{"tipo":"efecto","accion":"mimar"}""")
+    }
+
+    /**
+     * Looks for the server on the watch's own Wi-Fi network (/24): tries port
+     * 4747 on every address, then confirms with /api/state.
+     */
+    suspend fun search(): Boolean = withContext(Dispatchers.IO) {
+        link = Link.SEARCHING
+        val net = waitWifi()
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val lp: LinkProperties? = net?.let { cm.getLinkProperties(it) }
+        val mine = lp?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull()
+        if (net == null || mine == null) { link = Link.NOT_FOUND; return@withContext false }
+        val b = mine.address
+        val prefix = "${b[0].toInt() and 255}.${b[1].toInt() and 255}.${b[2].toInt() and 255}."
+        val self = b[3].toInt() and 255
+        val open = coroutineScope {
+            (1..254).filter { it != self }.chunked(48).flatMap { chunk ->
+                chunk.map { h ->
+                    async {
+                        val ok = runCatching {
+                            net.socketFactory.createSocket().use { s: Socket ->
+                                s.connect(InetSocketAddress(prefix + h, PORT), 500); true
+                            }
+                        }.getOrDefault(false)
+                        if (ok) prefix + h else null
+                    }
+                }.awaitAll()
+            }.filterNotNull()
+        }
+        for (ip in open) {
+            val url = "http://$ip:$PORT"
+            if (get(net, "$url/api/state", 3000)?.contains("necesidades") == true) {
+                saveServer(url)
+                link = Link.OK
+                Log.i(TAG, "server found at $url")
+                return@withContext true
+            }
+        }
+        link = Link.NOT_FOUND
+        false
+    }
+}

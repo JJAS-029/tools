@@ -1,0 +1,93 @@
+package com.jjas.tools.wear.desk
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneOffset
+
+class DeskCalcTest {
+    // Trimmed copy of a real GET /api/state from monitor_cel.
+    private val sample = """
+    {"tipo":"estado","necesidades":{"saciedad":30.68,"animo":99.94,"energia":92},
+     "durmiendo":false,"trabajando":true,"claude":true,"antigravityActivo":false,
+     "uso":{"cinco":{"pct":18,"reinicio":1796110200000},"semana":{"pct":32,"reinicio":1796403600000},
+            "modelo":"Opus 5.5"},
+     "antigravity":{"modelos":[
+        {"nombre":"Gemini · 5 h","grupo":"Gemini Models","ventana":"5h","restantePct":100,"usadoPct":0,"reinicio":1796122964000},
+        {"nombre":"Gemini · Sem.","grupo":"Gemini Models","ventana":"weekly","restantePct":92,"usadoPct":8,"reinicio":1796414487000},
+        {"nombre":"Claude y GPT · 5 h","grupo":"Claude and GPT models","ventana":"5h","usadoPct":50,"reinicio":0}]},
+     "hoy":{"tokens":20981},"rutina":{"agua":3,"metaAgua":8},"claudeNecesita":null}
+    """
+
+    private val t0 = 1_000_000L
+    private fun desk(claude: Boolean, ts: Long, needs: String? = null, needsTs: Long = 0, agy: Boolean = false) =
+        parseDesk(sample, t0 + ts).copy(claude = claude, agy = agy, needs = needs, needsTs = needsTs)
+
+    @Test
+    fun parsesTheServerState() {
+        val d = parseDesk(sample, 5)
+        assertEquals(31, d.food)
+        assertEquals(100, d.mood)
+        assertEquals(92, d.energy)
+        assertTrue(d.claude)
+        assertEquals("Claude", d.who)
+        assertNull(d.needs)
+        assertEquals(18, d.claude5h!!.usedPct)
+        assertEquals(32, d.claudeWeek!!.usedPct)
+        assertEquals(0, d.gemini5h!!.usedPct) // the "Claude y GPT" group is ignored
+        assertEquals(8, d.geminiWeek!!.usedPct)
+        assertEquals(20981, d.tokensToday)
+        assertEquals(3, d.water)
+        assertEquals("Opus 5.5", d.model)
+    }
+
+    @Test
+    fun parsesPermissionRequest() {
+        val d = parseDesk(sample.replace("\"claudeNecesita\":null",
+            "\"claudeNecesita\":{\"mensaje\":\"Claude needs your permission to use Bash\",\"ts\":77,\"quien\":\"Claude\"}"), 5)
+        assertEquals("Claude needs your permission to use Bash", d.needs)
+        assertEquals(77, d.needsTs)
+    }
+
+    @Test
+    fun buzzesWhenATurnEnds() {
+        var t = Track()
+        var (ev, t1) = deskEvents(null, desk(true, 0), t); t = t1
+        assertTrue(ev.isEmpty())
+        deskEvents(desk(true, 0), desk(true, 60_000), t).also { ev = it.first; t = it.second }
+        assertTrue(ev.isEmpty())
+        deskEvents(desk(true, 60_000), desk(false, 125_000), t).also { ev = it.first; t = it.second }
+        assertEquals(listOf(DeskEvent.Finished("Claude", 125_000)), ev)
+        assertEquals("Trabajó 2 min", eventText(ev[0]).second)
+        assertEquals(0, t.claudeSince)
+    }
+
+    @Test
+    fun shortTurnsAreQuiet() {
+        val (_, t) = deskEvents(null, desk(true, 0), Track())
+        val (ev, _) = deskEvents(desk(true, 0), desk(false, 30_000), t)
+        assertTrue(ev.isEmpty())
+    }
+
+    @Test
+    fun permissionBuzzesOnce() {
+        val a = desk(true, 0, needs = "", needsTs = 9)
+        val (ev, t) = deskEvents(null, a, Track())
+        assertEquals(listOf(DeskEvent.NeedsYou("")), ev)
+        assertEquals("Revisa la PC", eventText(ev[0]).second)
+        assertTrue(deskEvents(a, desk(true, 10_000, needs = "", needsTs = 9), t).first.isEmpty())
+    }
+
+    @Test
+    fun formats() {
+        assertEquals("40 s", fmtSpan(40_000))
+        assertEquals("12 min", fmtSpan(12 * 60_000))
+        assertEquals("1 h 05 min", fmtSpan(65 * 60_000))
+        assertEquals("1.2 M", fmtTokens(1_234_567))
+        assertEquals("350 k", fmtTokens(350_400))
+        val day = 1_796_083_200_000L // a Tuesday 00:00 UTC
+        assertEquals("a las 14:30", fmtReset(day + (14 * 60 + 30) * 60_000L, day, ZoneOffset.UTC))
+        assertEquals("jue 09:00", fmtReset(day + 2 * 86_400_000L + 9 * 3_600_000L, day, ZoneOffset.UTC))
+    }
+}

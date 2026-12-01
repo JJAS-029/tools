@@ -1,0 +1,165 @@
+package com.jjas.tools.wear.desk
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.jjas.tools.wear.MainActivity
+import com.jjas.tools.wear.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * "Avisarme": watches the PC while you are away from it and buzzes when an
+ * agent finishes or Claude needs your permission. Checks often only while an
+ * agent works; stops by itself after [IDLE_STOP_MS] with nobody working.
+ */
+class DeskService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var started = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        DeskRepo.init(this)
+        channels(this)
+        ServiceCompat.startForeground(
+            this, ONGOING_ID, ongoing("Vigilando a tus agentes"),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+        )
+        if (!started) {
+            started = true
+            DeskRepo.holdWifi()
+            scope.launch { loop() }
+        }
+        return START_STICKY
+    }
+
+    private suspend fun loop() {
+        var prev: Desk? = null
+        var track = Track()
+        var lastBusy = System.currentTimeMillis()
+        var fails = 0
+        while (DeskRepo.alerts) {
+            val cur = DeskRepo.fetch()
+            val now = System.currentTimeMillis()
+            if (cur != null) {
+                fails = 0
+                val (events, t) = deskEvents(prev, cur, track)
+                track = t
+                prev = cur
+                events.forEach { alert(it) }
+                if (cur.working) lastBusy = now
+                updateOngoing(cur)
+            } else {
+                fails++
+                updateOngoing(null)
+            }
+            if (now - lastBusy > IDLE_STOP_MS) {
+                Log.i("Desk", "nobody working for a while: stopping")
+                DeskRepo.saveAlerts(false)
+                break
+            }
+            delay(
+                when {
+                    cur?.working == true -> BUSY_EVERY_MS
+                    fails > 3 -> OFFLINE_EVERY_MS
+                    else -> IDLE_EVERY_MS
+                }
+            )
+        }
+        stopSelf()
+    }
+
+    private fun updateOngoing(d: Desk?) {
+        val text = when {
+            d == null -> "Sin conexión con la PC"
+            d.needs != null -> "Claude te necesita"
+            d.who != null -> "${d.who} trabajando"
+            else -> "Nadie trabaja ahora"
+        }
+        getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing(text))
+    }
+
+    private fun ongoing(text: String): Notification =
+        NotificationCompat.Builder(this, CH_ONGOING)
+            .setSmallIcon(R.drawable.ic_stat_agent)
+            .setContentTitle("Agentes")
+            .setContentText(text)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(openApp(this))
+            .build()
+
+    private fun alert(e: DeskEvent) {
+        val (title, text) = eventText(e)
+        val n = NotificationCompat.Builder(this, CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_agent)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(this))
+            .build()
+        runCatching { getSystemService(NotificationManager::class.java).notify(alertId++, n) }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        DeskRepo.releaseWifi()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val CH_ONGOING = "desk_ongoing"
+        private const val CH_ALERTS = "desk_alerts"
+        private const val ONGOING_ID = 41
+        private var alertId = 100
+        const val BUSY_EVERY_MS = 10_000L
+        const val IDLE_EVERY_MS = 60_000L
+        const val OFFLINE_EVERY_MS = 3 * 60_000L
+        const val IDLE_STOP_MS = 2 * 3_600_000L
+
+        fun start(ctx: Context) {
+            DeskRepo.saveAlerts(true)
+            ContextCompat.startForegroundService(ctx, Intent(ctx, DeskService::class.java))
+        }
+
+        fun stop(ctx: Context) {
+            DeskRepo.saveAlerts(false)
+            ctx.stopService(Intent(ctx, DeskService::class.java))
+        }
+
+        private fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java).putExtra("route", "agents"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        private fun channels(ctx: Context) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(CH_ONGOING, "Vigilando agentes", NotificationManager.IMPORTANCE_LOW)
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(CH_ALERTS, "Avisos de agentes", NotificationManager.IMPORTANCE_HIGH).apply {
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 300, 150, 300)
+                }
+            )
+        }
+    }
+}

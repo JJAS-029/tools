@@ -68,4 +68,25 @@ class KoalaCalcTest {
         assertEquals(410, onSleepState(t, false, night + 9 * h + 10 * 60_000, ::day).nightMin)
         assertEquals("6 h 50 min", fmtSleep(410))
     }
+
+    @Test
+    fun codeHalfBlendsIn() {
+        val body = mirror(input(steps = 4000, bike = 1))
+        val code = CodeInput(food = 0, mood = 100, energy = 100, who = null, needsYou = false)
+        val m = mirror(input(steps = 4000, bike = 1).copy(code = code))
+        assertEquals(65, m.food) // 100 body, 0 commits -> 65/35
+        assertTrue(m.energy > body.energy)
+        // No steps yet: the PC alone feeds it.
+        assertEquals(40, mirror(input(steps = -1).copy(code = code.copy(food = 40))).food)
+    }
+
+    @Test
+    fun worksWithYourAgents() {
+        val code = CodeInput(50, 50, 50, who = "Claude", needsYou = false)
+        val m = mirror(input().copy(code = code))
+        assertEquals(Pose.WORK, m.pose)
+        assertEquals("Programando con Claude", m.text)
+        assertEquals("¡Claude te necesita!", mirror(input().copy(code = code.copy(needsYou = true))).text)
+        assertEquals(Pose.SLEEP, mirror(input(asleep = true).copy(code = code)).pose)
+    }
 }

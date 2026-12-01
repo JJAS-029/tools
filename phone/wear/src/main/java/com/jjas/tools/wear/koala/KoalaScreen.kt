@@ -22,11 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,12 +46,15 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.jjas.tools.wear.R
 import com.jjas.tools.wear.battery.BattRepo
+import com.jjas.tools.wear.desk.DeskRepo
+import com.jjas.tools.wear.desk.fmtSpan
 import com.jjas.tools.wear.ui.Tone
 import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
 import com.jjas.tools.wear.ui.info
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -78,6 +83,7 @@ fun KoalaScreen() {
     // Clock for the needs (they change with the time of day); also reloads what
     // the background service saved.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (hasPerm) ActivityRepo.register(ctx) else askPerm.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         while (true) {
@@ -85,6 +91,25 @@ fun KoalaScreen() {
             now = System.currentTimeMillis()
             delay(30_000)
         }
+    }
+    // The coding half: the PC Koala (commits, AI quotas, agents), if reachable.
+    DisposableEffect(Unit) {
+        DeskRepo.holdWifi()
+        onDispose { DeskRepo.releaseWifi() }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            DeskRepo.fetch()
+            now = System.currentTimeMillis()
+            delay(15_000)
+        }
+    }
+    val petBoth = {
+        ActivityRepo.pet(System.currentTimeMillis())
+        now = System.currentTimeMillis()
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        scope.launch { DeskRepo.pet() }
+        Unit
     }
 
     // Two-frame animation.
@@ -108,6 +133,7 @@ fun KoalaScreen() {
             asleepNow = d.asleepNow,
             hour = t.hour + t.minute / 60.0,
             petBoost = petBoostNow(d.petBoost, d.petTs, now),
+            code = DeskRepo.codeInput(now),
         )
     )
     val sprite = when (m.pose) {
@@ -115,6 +141,7 @@ fun KoalaScreen() {
         Pose.SAD -> R.drawable.ko_sad
         Pose.HAPPY -> if (frame == 0) R.drawable.ko_happy_0 else R.drawable.ko_happy_1
         Pose.IDLE -> if (frame == 0) R.drawable.ko_idle_0 else R.drawable.ko_idle_1
+        Pose.WORK -> if (frame == 0) R.drawable.ko_work_0 else R.drawable.ko_work_1
     }
 
     ToolList { spec ->
@@ -128,11 +155,7 @@ fun KoalaScreen() {
                     modifier = Modifier.size(130.dp).clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                    ) {
-                        ActivityRepo.pet(System.currentTimeMillis())
-                        now = System.currentTimeMillis()
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    },
+                    ) { petBoth() },
                 )
                 Text(m.text, style = MaterialTheme.typography.titleMedium)
             }
@@ -166,18 +189,26 @@ fun KoalaScreen() {
         info(spec,
             "$bikeToday ${if (bikeToday == 1) "viaje" else "viajes"} en bici",
             "Ánimo · regístralos en Baterías")
-        action(spec, "Mimar", "Un poco de ánimo · o tócalo", Icons.Rounded.Favorite, Tone.TONAL) {
-            ActivityRepo.pet(System.currentTimeMillis())
-            now = System.currentTimeMillis()
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        }
+        val desk = DeskRepo.desk
+        info(spec,
+            when {
+                desk == null -> "Código: sin PC"
+                desk.who != null -> "${desk.who} trabajando"
+                else -> "Código: comida ${desk.food}%"
+            },
+            when {
+                desk == null -> "Conéctala en Agentes"
+                now - desk.ts > DeskRepo.FRESH_MS -> "Último dato hace ${fmtSpan(now - desk.ts)}"
+                else -> "Tus commits lo alimentan · energía ${desk.energy}%"
+            })
+        action(spec, "Mimar", "Un poco de ánimo · o tócalo", Icons.Rounded.Favorite, Tone.TONAL) { petBoth() }
         action(spec, "Meta: ${fmtSteps(d.stepGoal.toLong())} pasos", "Toca para cambiarla",
             Icons.Rounded.Flag, Tone.VARIANT) {
             val i = GOALS.indexOf(d.stepGoal)
             ActivityRepo.setStepGoal(GOALS[(i + 1) % GOALS.size])
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         }
-        info(spec, "Cómo funciona", "Si tú caminas, duermes y te mueves, él está bien")
+        info(spec, "Cómo funciona", "Si caminas, duermes, te mueves y programas, él está bien")
     }
 }
 

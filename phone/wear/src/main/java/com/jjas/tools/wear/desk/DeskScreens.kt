@@ -1,0 +1,181 @@
+package com.jjas.tools.wear.desk
+
+import android.Manifest
+import android.app.RemoteInput
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
+import androidx.wear.input.RemoteInputIntentHelper
+import com.jjas.tools.wear.ui.Tone
+import com.jjas.tools.wear.ui.ToolList
+import com.jjas.tools.wear.ui.WavyRing
+import com.jjas.tools.wear.ui.action
+import com.jjas.tools.wear.ui.header
+import com.jjas.tools.wear.ui.info
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val CLAUDE = Color(0xFFE08A6A) // terracotta, like the PC panel
+private val GEMINI = Color(0xFF8AB4F8)
+private const val KEY_SERVER = "server"
+
+/** Usage colour: calm until 70 %, then warm, red near the limit. */
+private fun usedColor(pct: Int, base: Color) = when {
+    pct >= 90 -> Color(0xFFFF6B6B)
+    pct >= 70 -> Color(0xFFFFB74D)
+    else -> base
+}
+
+@Composable
+fun AgentsScreen() {
+    val ctx = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // Since when the screen has seen each agent working (for "12 min").
+    var claudeSince by remember { mutableLongStateOf(0L) }
+    var agySince by remember { mutableLongStateOf(0L) }
+
+    DisposableEffect(Unit) {
+        DeskRepo.holdWifi()
+        onDispose { DeskRepo.releaseWifi() }
+    }
+    LaunchedEffect(Unit) {
+        if (DeskRepo.server.isEmpty()) DeskRepo.search()
+        while (true) {
+            val d = DeskRepo.fetch()
+            now = System.currentTimeMillis()
+            if (d != null) {
+                claudeSince = if (d.claude) (if (claudeSince == 0L) now else claudeSince) else 0L
+                agySince = if (d.agy) (if (agySince == 0L) now else agySince) else 0L
+            }
+            delay(5_000)
+        }
+    }
+
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        DeskService.start(ctx)
+    }
+    val typeServer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_SERVER)
+        if (!text.isNullOrBlank()) {
+            DeskRepo.saveServer(text.toString())
+            scope.launch { DeskRepo.fetch() }
+        }
+    }
+
+    val d = DeskRepo.desk
+    val link = DeskRepo.link
+    val fresh = d != null && now - d.ts < 30_000
+    val c5 = d?.claude5h
+
+    ToolList { spec ->
+        item {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val pct = c5?.usedPct ?: 0
+                WavyRing(pct, usedColor(pct, CLAUDE), CLAUDE.copy(alpha = 0.2f), Modifier.size(150.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (c5 != null) "$pct%" else "—", style = MaterialTheme.typography.displaySmall)
+                    Text("Claude · 5 h", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (c5 != null) Text(fmtReset(c5.resetTs, now), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        // Who is working right now.
+        info(spec,
+            when {
+                d == null -> "Sin datos de la PC"
+                d.needs != null -> "✋ Claude te necesita"
+                d.claude && d.agy -> "Claude y Antigravity trabajan"
+                d.claude -> "Claude trabajando"
+                d.agy -> "Antigravity trabajando"
+                else -> "Nadie trabaja ahora"
+            },
+            when {
+                d == null -> ""
+                d.needs != null -> d.needs.ifBlank { "Revisa la PC" }
+                d.claude && claudeSince > 0 && now - claudeSince > 60_000 -> "Va ${fmtSpan(now - claudeSince)}"
+                d.agy && agySince > 0 && now - agySince > 60_000 -> "Va ${fmtSpan(now - agySince)}"
+                !fresh -> "Último dato hace ${fmtSpan(now - d.ts)}"
+                else -> "Al momento"
+            })
+
+        header(spec, "Cuotas")
+        val cw = d?.claudeWeek
+        info(spec, "Claude · semana ${cw?.usedPct?.let { "$it%" } ?: "—"}",
+            cw?.let { "Se reinicia ${fmtReset(it.resetTs, now)}" } ?: "")
+        val g5 = d?.gemini5h
+        val gw = d?.geminiWeek
+        info(spec, "Gemini · 5 h ${g5?.usedPct?.let { "$it%" } ?: "—"}",
+            gw?.let { "Semana ${it.usedPct}% · ${fmtReset(it.resetTs, now)}" } ?: "Antigravity")
+        if (d != null) info(spec, "${fmtTokens(d.tokensToday)} tokens hoy", d.model.ifBlank { "Claude Code" })
+
+        header(spec, "En el reloj")
+        val on = DeskRepo.alerts
+        action(spec, if (on) "Avisos activados" else "Avisarme",
+            if (on) "Toca para apagarlos" else "Vibra cuando terminen o te pidan permiso",
+            if (on) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
+            if (on) Tone.FILLED else Tone.TONAL,
+        ) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (on) DeskService.stop(ctx)
+            else if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else DeskService.start(ctx)
+        }
+
+        header(spec, "PC")
+        info(spec,
+            when (link) {
+                DeskRepo.Link.OK -> "Conectado"
+                DeskRepo.Link.SEARCHING -> "Buscando en tu Wi-Fi..."
+                DeskRepo.Link.OFFLINE -> "La PC no responde"
+                DeskRepo.Link.NOT_FOUND -> "No encontré la PC"
+                DeskRepo.Link.IDLE -> "Conectando..."
+            },
+            DeskRepo.server.removePrefix("http://").ifBlank { "Abre monitor_cel en la PC" })
+        action(spec, "Buscar la PC", "En tu red Wi-Fi", Icons.Rounded.Search, Tone.VARIANT,
+            enabled = link != DeskRepo.Link.SEARCHING) {
+            scope.launch { if (DeskRepo.search()) DeskRepo.fetch() }
+        }
+        action(spec, "Escribir dirección", "Ejemplo: 192.168.1.12", Icons.Rounded.Edit, Tone.VARIANT) {
+            val ri = RemoteInput.Builder(KEY_SERVER).setLabel("IP de la PC").build()
+            val i = RemoteInputIntentHelper.createActionRemoteInputIntent()
+            RemoteInputIntentHelper.putRemoteInputsExtra(i, listOf(ri))
+            typeServer.launch(i)
+        }
+    }
+}

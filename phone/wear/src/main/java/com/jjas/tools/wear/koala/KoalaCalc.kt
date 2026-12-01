@@ -12,7 +12,7 @@ private const val HOUR_MS = 3_600_000.0
 const val MIN_NAP_MS = 20 * 60_000L // shorter "asleep" stretches don't count
 const val SLEEP_GOAL_MIN = 450 // 7.5 h
 
-enum class Pose { SLEEP, SAD, HAPPY, IDLE }
+enum class Pose { SLEEP, SAD, HAPPY, IDLE, WORK }
 
 /** Your day, as the watch measured it. */
 data class DayInput(
@@ -23,7 +23,23 @@ data class DayInput(
     val asleepNow: Boolean,
     val hour: Double, // local time of day, 0..24
     val petBoost: Int, // current boost from pets (already decayed)
+    val code: CodeInput? = null, // your PC (null = not reachable lately)
 )
+
+/**
+ * Your coding day, from the PC Koala (monitor_cel): commits feed it, the AI
+ * quotas left give it energy, and it knows if an agent is working.
+ */
+data class CodeInput(
+    val food: Int,
+    val mood: Int,
+    val energy: Int,
+    val who: String?, // agent working now ("Claude", "Antigravity"...)
+    val needsYou: Boolean, // Claude is waiting for your permission
+)
+
+/** Weight of the coding half in each need (the body weighs the rest). */
+const val CODE_WEIGHT = 0.35
 
 data class Mirror(
     val food: Int,
@@ -38,18 +54,28 @@ private fun clamp(v: Double) = max(0, min(100, Math.round(v).toInt()))
 /** Steps you "should" have by this hour to reach the goal (waking day 7:00-22:00). */
 fun expectedSteps(goal: Int, hour: Double): Double = goal * ((hour - 7.0) / 15.0).coerceIn(0.1, 1.0)
 
+private fun blend(body: Int, code: Int?) =
+    if (code == null) body else clamp(body * (1 - CODE_WEIGHT) + code * CODE_WEIGHT)
+
 fun mirror(d: DayInput): Mirror {
     val steps = max(0L, d.steps)
-    val food = clamp(steps / expectedSteps(d.stepGoal, d.hour) * 100)
+    val bodyFood = clamp(steps / expectedSteps(d.stepGoal, d.hour) * 100)
     val sleepScore = if (d.sleepMin < 0) 70.0 else min(100.0, d.sleepMin * 100.0 / SLEEP_GOAL_MIN)
     val drain = (d.hour - 7.0).coerceIn(0.0, 16.0) * 2.5 // the day wears it out
-    val energy = clamp(sleepScore - drain)
-    val mood = clamp(
+    val bodyEnergy = clamp(sleepScore - drain)
+    val bodyMood = clamp(
         40.0 + d.bikeToday * 20 + d.petBoost +
-            (if (steps >= d.stepGoal) 20 else 0) + (if (food >= 80) 10 else 0)
+            (if (steps >= d.stepGoal) 20 else 0) + (if (bodyFood >= 80) 10 else 0)
     )
+    val c = d.code
+    // Without step data yet, the body doesn't pull the needs down.
+    val food = if (d.steps < 0 && c != null) c.food else blend(bodyFood, c?.food)
+    val energy = blend(bodyEnergy, c?.energy)
+    val mood = blend(bodyMood, c?.mood)
     val (pose, text) = when {
         d.asleepNow -> Pose.SLEEP to "Durmiendo contigo"
+        c?.needsYou == true -> Pose.WORK to "¡Claude te necesita!"
+        c?.who != null -> Pose.WORK to "Programando con ${c.who}"
         d.steps < 0 -> Pose.IDLE to "Conociéndote..."
         energy < 25 -> Pose.SAD to "Tengo sueño"
         food < 30 -> Pose.SAD to "Tengo hambre: ¡camina!"

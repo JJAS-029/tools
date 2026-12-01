@@ -1,5 +1,6 @@
 package com.jjas.tools.wear
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,8 +8,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +29,9 @@ import com.jjas.tools.wear.battery.BattRepo
 import com.jjas.tools.wear.battery.BikeScreen
 import com.jjas.tools.wear.battery.EditKmScreen
 import com.jjas.tools.wear.battery.WatchBatScreen
+import com.jjas.tools.wear.desk.AgentsScreen
+import com.jjas.tools.wear.desk.DeskRepo
+import com.jjas.tools.wear.desk.DeskService
 import com.jjas.tools.wear.koala.ActivityRepo
 import com.jjas.tools.wear.koala.KoalaScreen
 import com.jjas.tools.wear.places.PlaceGoScreen
@@ -42,7 +48,25 @@ class MainActivity : ComponentActivity() {
         BattRepo.init(this)
         ActivityRepo.init(this)
         PlacesRepo.init(this)
-        setContent { WearApp() }
+        DeskRepo.init(this)
+        handle(intent)
+        // The alerts service survives reboots and app updates only if restarted here.
+        if (DeskRepo.alerts) DeskService.start(this)
+        setContent { WearApp(startRoute) }
+    }
+
+    private var startRoute: String? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+        setContent { WearApp(startRoute) }
+    }
+
+    /** Extras: "route" (open a screen) and "server" (PC address, also via adb). */
+    private fun handle(i: Intent?) {
+        i?.getStringExtra("server")?.let { DeskRepo.saveServer(it) }
+        startRoute = i?.getStringExtra("route")
     }
 }
 
@@ -51,15 +75,17 @@ private data class Tool(val name: String, val icon: ImageVector, val route: Stri
 private val TOOLS = listOf(
     Tool("Baterías", Icons.Rounded.BatteryChargingFull, "battery"),
     Tool("Lugares", Icons.Rounded.Place, "places"),
+    Tool("Agentes", Icons.Rounded.SmartToy, "agents"),
     Tool("Koala", Icons.Rounded.Pets, "koala"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
 )
 
 @Composable
-fun WearApp() {
+fun WearApp(startRoute: String? = null) {
     MaterialTheme {
         AppScaffold {
             val nav = rememberSwipeDismissableNavController()
+            LaunchedEffect(startRoute) { if (startRoute != null) nav.navigate(startRoute) }
             SwipeDismissableNavHost(navController = nav, startDestination = "menu") {
                 composable("menu") { MenuScreen { nav.navigate(it) } }
                 composable("battery") {
@@ -70,6 +96,7 @@ fun WearApp() {
                 }
                 composable("watchbat") { WatchBatScreen() }
                 composable("koala") { KoalaScreen() }
+                composable("agents") { AgentsScreen() }
                 composable("places") { PlacesScreen(onGo = { nav.navigate("placego/$it") }) }
                 composable("placego/{idx}") { e ->
                     PlaceGoScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0)
