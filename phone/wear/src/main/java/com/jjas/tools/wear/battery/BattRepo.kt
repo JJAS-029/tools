@@ -1,0 +1,85 @@
+package com.jjas.tools.wear.battery
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.BatteryManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Bike/watch battery state, saved on the watch (SharedPreferences as JSON). */
+object BattRepo {
+    private lateinit var prefs: SharedPreferences
+
+    var bike by mutableStateOf(Bike())
+        private set
+    var watch by mutableStateOf(WatchBat())
+        private set
+
+    /** What the km editor is changing: a use (0..2) or the range (-1). */
+    var editIdx by mutableStateOf(0)
+
+    fun init(ctx: Context) {
+        if (::prefs.isInitialized) return
+        prefs = ctx.applicationContext.getSharedPreferences("battery", Context.MODE_PRIVATE)
+        prefs.getString("bike", null)?.let { runCatching { bike = bikeFromJson(JSONObject(it)) } }
+        prefs.getString("watch", null)?.let { runCatching { watch = watchFromJson(JSONObject(it)) } }
+    }
+
+    fun updateBike(f: (Bike) -> Bike) {
+        bike = f(bike)
+        prefs.edit().putString("bike", bikeToJson(bike).toString()).apply()
+    }
+
+    fun updateWatch(f: (WatchBat) -> WatchBat) {
+        watch = f(watch)
+        prefs.edit().putString("watch", watchToJson(watch).toString()).apply()
+    }
+
+    /** Current level (0-100) and whether it's charging. */
+    fun readBattery(ctx: Context): Pair<Int, Boolean> {
+        val bm = ctx.getSystemService(BatteryManager::class.java)
+        return bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) to bm.isCharging
+    }
+
+    // ---------- JSON ----------
+    private fun bikeToJson(b: Bike) = JSONObject().apply {
+        put("rangeKm", b.rangeKm)
+        put("chargeTs", b.chargeTs)
+        put("avgDaily", b.avgDaily)
+        put("trips", JSONArray().apply {
+            b.trips.forEach { put(JSONObject().put("km", it.km).put("ts", it.ts)) }
+        })
+        put("uses", JSONArray().apply {
+            b.uses.forEach { put(JSONObject().put("n", it.n).put("km", it.km)) }
+        })
+    }
+
+    private fun bikeFromJson(o: JSONObject): Bike {
+        val d = Bike()
+        val trips = o.optJSONArray("trips")?.let { a ->
+            List(a.length()) { a.getJSONObject(it).let { t -> Trip(t.getDouble("km"), t.getLong("ts")) } }
+        } ?: d.trips
+        val uses = o.optJSONArray("uses")?.let { a ->
+            List(a.length()) { a.getJSONObject(it).let { u -> Use(u.getString("n"), u.getInt("km")) } }
+        } ?: d.uses
+        return Bike(
+            rangeKm = o.optInt("rangeKm", d.rangeKm),
+            chargeTs = o.optLong("chargeTs", 0),
+            trips = trips,
+            uses = uses,
+            avgDaily = o.optDouble("avgDaily", 0.0),
+        )
+    }
+
+    private fun watchToJson(w: WatchBat) = JSONObject()
+        .put("chargeTs", w.chargeTs).put("chargeLevel", w.chargeLevel).put("rate", w.rate)
+
+    private fun watchFromJson(o: JSONObject) = WatchBat(
+        chargeTs = o.optLong("chargeTs", 0),
+        chargeLevel = o.optInt("chargeLevel", 100),
+        rate = o.optDouble("rate", 0.0),
+    )
+}
