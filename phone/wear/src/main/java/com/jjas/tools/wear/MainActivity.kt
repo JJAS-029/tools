@@ -7,7 +7,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +53,6 @@ private val TOOLS = listOf(
     Tool("Lugares", Icons.Rounded.Place, "places"),
     Tool("Koala", Icons.Rounded.Pets, "koala"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
-    Tool("Pomodoro", Icons.Rounded.Timer, null),
 )
 
 @Composable

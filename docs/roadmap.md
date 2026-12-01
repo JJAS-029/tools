@@ -1,5 +1,7 @@
 # Plan de funciones (roadmap)
 
+> **Histórico (Huawei Watch Fit 3, vendido).** El plan vigente es [plan-wear-os.md](plan-wear-os.md).
+
 Última actualización: 2026-11-19. Mientras Huawei aprueba **Wear Engine**, solo
 podemos hacer lo que corre **solo en el reloj** o **solo en el teléfono**. Lo que
 necesita a los dos se prueba con el teléfono simulado.

@@ -1,0 +1,133 @@
+# Plan maestro: JJAS Tools en Wear OS (Galaxy Watch Ultra 2)
+
+Última actualización: 2026-11-30. Sustituye a `roadmap.md` como plan vigente.
+`roadmap.md` queda como historial del Huawei Watch Fit 3 (ya vendido).
+
+## Qué cambió con el Ultra 2
+| | Fit 3 (lite JS) | Galaxy Watch Ultra 2 (Wear OS) |
+|---|---|---|
+| Segundo plano | ❌ | ✅ servicios, Health Services pasivo |
+| Internet y Wi‑Fi propio | ❌ | ✅ (puede pedir Wi‑Fi aunque esté por Bluetooth) |
+| Micrófono y voz | ❌ | ✅ dictado en el reloj |
+| Carátula | ❌ | ✅ tiles y complicaciones |
+| Teléfono | Wear Engine (solicitud a Huawei) | Data Layer de Google, sin permisos externos |
+
+Muchas apps del Fit 3 sobran: ya vienen bien hechas en el Galaxy Watch. Este
+plan se centra en **programación, agentes y el Koala espejo**.
+
+## Repositorio
+- **Un solo repo (`tools`).** El módulo `phone/wear` vive en el mismo proyecto
+  Gradle que la app del teléfono porque comparten `applicationId` (lo pide el
+  Data Layer).
+- `watch/` (Huawei) se mueve a `legacy/huawei-watch/` con la etiqueta
+  `huawei-fit3-final` antes del cambio, para poder recuperarlo.
+- **`monitor_cel` sigue aparte**: es el servidor de la PC (Node, puerto 4747).
+  El reloj es **un cliente más**, igual que el Moto G06 y el koala de VS Code.
+
+## La idea central: un Koala, dos mitades
+Hoy existen dos koalas que no se conocen:
+
+| | Koala del reloj | Koala de la PC (`monitor_cel` + `koala_monitor`) |
+|---|---|---|
+| Comida | tus pasos contra la hora | tus commits (+30 por commit) |
+| Energía | tu sueño menos el desgaste del día | lo que queda de tus cuotas de Claude y Gemini (5 h) |
+| Ánimo | bici, meta cumplida, mimos | sube o baja según la energía, mimos |
+| Sabe | si duermes | si Claude o Antigravity trabajan, si **Claude necesita permiso** |
+
+**El Koala unificado** muestra las dos cosas en el reloj:
+- **Cuerpo** (siempre, solo del reloj): pasos, sueño y bici.
+- **Código** (cuando el reloj alcanza la PC por la red de la casa): commits,
+  agentes trabajando y cuotas de IA. Fuera de casa muestra el último dato con su
+  hora.
+- Pose y texto: si un agente trabaja, el koala aparece «en la laptop». Si
+  Claude necesita permiso, vibra y lo dice. Si las cuotas están por acabarse,
+  aparece cansado.
+- Los mimos del reloj se mandan a la PC (`POST /api/action {tipo:"accion",accion:"mimar"}`)
+  para que los tres koalas los vean.
+
+`GET /api/state` del servidor ya entrega `necesidades`, `trabajando`, `claude`,
+`antigravityActivo`, `claudeNecesita`, `uso.cinco/semana` (%), `rutina` y
+`musica`. Para leerlo **no hay que cambiar nada en `monitor_cel`**.
+
+## Fases
+
+### ✅ Fase 0: base (hecha)
+Menú M3 Expressive, Baterías (bici y reloj), Lugares (GPS, brújula, Maps) y
+Koala espejo (pasos y sueño de Health Services, bici y mimos). 15 pruebas.
+
+### Fase 1: el reloj se conecta a la PC ⭐ (lo siguiente)
+1. **Conexión**: dirección del servidor guardada en el reloj (descubierta con
+   NSD/mDNS `_http._tcp` o escrita una vez). El reloj pide Wi‑Fi con
+   `ConnectivityManager.requestNetwork(TRANSPORT_WIFI)` para alcanzar la red de
+   la casa aunque esté por Bluetooth.
+2. **Pantalla «Agentes»**: quién trabaja (Claude o Antigravity) y desde cuándo,
+   cuotas de 5 h y de la semana con su reinicio, y tokens de hoy.
+3. **Avisos que vibran**: «Claude terminó (12 min)» y «Claude necesita
+   permiso: …». Un servicio consulta cada 15 s mientras un agente trabaja; si no
+   hay nadie trabajando, consulta cada 2 min.
+4. **Koala unificado** (sección anterior), con un renglón «Código» en
+   «Tu día lo alimenta».
+- Pruebas: interpretar `/api/state` con un JSON de ejemplo y la fórmula de
+  cuerpo + código.
+
+### Fase 2: aprobar desde la muñeca
+- Hook `PermissionRequest` de Claude Code: deja la petición en el servidor y
+  espera unos segundos la respuesta del reloj («Permitir» / «Denegar»). Si no
+  hay respuesta, sigue el flujo normal en la PC.
+- Seguridad: solo red local y un **token compartido** que el reloj guarda una
+  vez. Sin token, el servidor no acepta respuestas.
+- Requiere cambios en `monitor_cel` (endpoint `/api/permiso`) y en
+  `koala-hook.py`.
+
+### Fase 3: tiles y complicaciones
+- Tile **Koala**: cara y tres barras. Tile **Agentes**: quién trabaja y cuota de
+  5 h. Tile **Bici**: % y «carga el jueves».
+- Complicaciones para la carátula: % de la bici y cuota de Claude.
+
+### Fase 4: bici automática
+- Health Services detecta recorridos en bici (`ExerciseInfo` / estado
+  `USER_ACTIVITY_EXERCISE`) y descuenta los km de Baterías al terminar. Ya no
+  hay que tocar «Trabajo».
+- «Salí en bici» desde el reloj → Data Layer → modo seguro del teléfono (aviso
+  a tu mamá). Requiere volver a instalar la app del teléfono.
+- Recordatorio de cargar la bici cuando baje del 25 %.
+
+### Fase 5: voz y agentes
+- **Pregúntale a Claude**: dictas en el reloj, el servidor de la PC corre
+  `claude -p "…"` con tu suscripción (no hace falta una llave de API en el
+  reloj) y regresa un resumen corto.
+- **Encárgale una tarea**: igual, pero en un repo elegido (por ejemplo «corre
+  las pruebas de tools»). Avisa al terminar con la vibración de la Fase 1.
+- **Libreta de ideas**: lo que dictes se agrega a `docs/ideas.md` del repo que
+  elijas.
+- **«Avísame cuando termine»**: `avisa` en la terminal vibra el reloj con ✅ o
+  ❌ al acabar un comando largo.
+
+### Fase 6: lo del Fit 3 que vale la pena pasar
+| Pasa | Por qué |
+|---|---|
+| Metro CDMX + Tarjeta MI | no hay una buena para Wear OS; los datos ya existen |
+| Bici Kit (mantenimiento por km, checklist) | se conecta con Baterías y la bici automática |
+| Mi jornada (dinero ganado, costo de junta) | rápida y útil |
+| Contador / agua | el Koala de la PC ya tiene meta de agua (`rutina.agua`): se sincroniza |
+| Dividir la cuenta, Para decidir, QR | rápidas, solo reloj |
+| Anki | mejor conectado a AnkiDroid por Data Layer |
+
+**No pasan:** Pomodoro y HIIT (ya tienes una app), Hoy No Circula, Música,
+Spotify, Cámara, Now Brief, teclado con la corona, hora en vibraciones,
+prueba de sensores y Simón (el Galaxy Watch ya los trae o no se usan).
+
+### Fase 7: limpieza
+- README orientado a Wear OS, `watch/` a `legacy/`, retirar la app de
+  AppGallery.
+- Restaurar la pantalla: reloj `screen_off_timeout 15000` y teléfono
+  `svc power stayon false`.
+
+## Riesgos
+| Riesgo | Plan |
+|---|---|
+| El reloj no alcanza la PC estando por Bluetooth | pedir Wi‑Fi (`requestNetwork`); si no, pasar por el teléfono con el Data Layer |
+| `*.local` no resuelve en el reloj | NSD de Android o IP fija guardada |
+| Consultar seguido gasta batería | consultas espaciadas, y solo frecuentes mientras un agente trabaja |
+| Aprobar permisos a distancia es delicado | token, solo red local, y la PC conserva la última palabra si no hay respuesta |
+| Detectar la bici sin abrir un ejercicio | probar el estado pasivo; si no, un botón «Bici» que abre un ejercicio corto |
