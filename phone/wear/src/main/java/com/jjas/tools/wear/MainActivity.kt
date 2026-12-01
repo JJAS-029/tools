@@ -29,6 +29,9 @@ import com.jjas.tools.wear.battery.EditKmScreen
 import com.jjas.tools.wear.battery.WatchBatScreen
 import com.jjas.tools.wear.koala.KoalaRepo
 import com.jjas.tools.wear.koala.KoalaScreen
+import com.jjas.tools.wear.places.PlaceGoScreen
+import com.jjas.tools.wear.places.PlacesRepo
+import com.jjas.tools.wear.places.PlacesScreen
 import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
@@ -39,6 +42,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         BattRepo.init(this)
         KoalaRepo.init(this)
+        PlacesRepo.init(this)
         setContent { WearApp() }
     }
 }
@@ -47,7 +51,7 @@ private data class Tool(val name: String, val icon: ImageVector, val route: Stri
 
 private val TOOLS = listOf(
     Tool("Baterías", Icons.Rounded.BatteryChargingFull, "battery"),
-    Tool("Lugares", Icons.Rounded.Place, null),
+    Tool("Lugares", Icons.Rounded.Place, "places"),
     Tool("Koala", Icons.Rounded.Pets, "koala"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
     Tool("Pomodoro", Icons.Rounded.Timer, null),
@@ -68,6 +72,10 @@ fun WearApp() {
                 }
                 composable("watchbat") { WatchBatScreen() }
                 composable("koala") { KoalaScreen() }
+                composable("places") { PlacesScreen(onGo = { nav.navigate("placego/$it") }) }
+                composable("placego/{idx}") { e ->
+                    PlaceGoScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0)
+                }
                 composable("editkm") { EditKmScreen(onDone = { nav.popBackStack() }) }
             }
         }
