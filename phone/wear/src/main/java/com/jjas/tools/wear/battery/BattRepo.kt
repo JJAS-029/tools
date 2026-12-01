@@ -49,6 +49,7 @@ object BattRepo {
         put("rangeKm", b.rangeKm)
         put("chargeTs", b.chargeTs)
         put("avgDaily", b.avgDaily)
+        put("totalTrips", b.totalTrips)
         put("trips", JSONArray().apply {
             b.trips.forEach { put(JSONObject().put("km", it.km).put("ts", it.ts)) }
         })
@@ -71,6 +72,7 @@ object BattRepo {
             trips = trips,
             uses = uses,
             avgDaily = o.optDouble("avgDaily", 0.0),
+            totalTrips = o.optInt("totalTrips", 0),
         )
     }
 

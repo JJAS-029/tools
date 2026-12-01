@@ -21,6 +21,7 @@ data class Bike(
     val trips: List<Trip> = emptyList(), // since the last charge
     val uses: List<Use> = listOf(Use("Trabajo", 8), Use("Casa Koala", 6), Use("Mandados", 3)),
     val avgDaily: Double = 0.0, // km/day learned in previous charges
+    val totalTrips: Int = 0, // all-time counter (the Koala gets happy with new trips)
 )
 
 data class WatchBat(
@@ -96,10 +97,15 @@ fun bikeAddTrip(b: Bike, idx: Int, now: Long): Bike {
         val a = trips.removeAt(0)
         trips[0] = Trip(a.km + trips[0].km, trips[0].ts)
     }
-    return b.copy(chargeTs = if (b.chargeTs > 0) b.chargeTs else now, trips = trips)
+    return b.copy(
+        chargeTs = if (b.chargeTs > 0) b.chargeTs else now,
+        trips = trips,
+        totalTrips = b.totalTrips + 1,
+    )
 }
 
-fun bikeUndo(b: Bike): Bike = if (b.trips.isEmpty()) b else b.copy(trips = b.trips.dropLast(1))
+fun bikeUndo(b: Bike): Bike =
+    if (b.trips.isEmpty()) b else b.copy(trips = b.trips.dropLast(1), totalTrips = max(0, b.totalTrips - 1))
 
 /**
  * Watch state from its real level. The rate (%/hour) is measured since the last

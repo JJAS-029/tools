@@ -49,7 +49,8 @@ fun TransformingLazyColumnScope.header(spec: TransformationSpec, text: String) =
 /** Big value on top, small label below (Pixel Watch style), no background. */
 fun TransformingLazyColumnScope.info(spec: TransformationSpec, title: String, sub: String) = item {
     Column(
-        Modifier.fillMaxWidth().transformedHeight(this, spec).padding(vertical = 4.dp),
+        // Plain text: no shrink effect (it would overlap the neighbours while scrolling).
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)

@@ -27,6 +27,8 @@ import com.jjas.tools.wear.battery.BattRepo
 import com.jjas.tools.wear.battery.BikeScreen
 import com.jjas.tools.wear.battery.EditKmScreen
 import com.jjas.tools.wear.battery.WatchBatScreen
+import com.jjas.tools.wear.koala.KoalaRepo
+import com.jjas.tools.wear.koala.KoalaScreen
 import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
@@ -36,6 +38,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         BattRepo.init(this)
+        KoalaRepo.init(this)
         setContent { WearApp() }
     }
 }
@@ -45,7 +48,7 @@ private data class Tool(val name: String, val icon: ImageVector, val route: Stri
 private val TOOLS = listOf(
     Tool("Baterías", Icons.Rounded.BatteryChargingFull, "battery"),
     Tool("Lugares", Icons.Rounded.Place, null),
-    Tool("Koala", Icons.Rounded.Pets, null),
+    Tool("Koala", Icons.Rounded.Pets, "koala"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
     Tool("Pomodoro", Icons.Rounded.Timer, null),
 )
@@ -64,6 +67,7 @@ fun WearApp() {
                     BikeScreen(onEdit = { BattRepo.editIdx = it; nav.navigate("editkm") })
                 }
                 composable("watchbat") { WatchBatScreen() }
+                composable("koala") { KoalaScreen() }
                 composable("editkm") { EditKmScreen(onDone = { nav.popBackStack() }) }
             }
         }

@@ -39,7 +39,6 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Picker
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.material3.rememberPickerState
 import com.jjas.tools.wear.ui.Tone
 import com.jjas.tools.wear.ui.ToolList
@@ -98,7 +97,7 @@ fun BikeScreen(onEdit: (Int) -> Unit) {
     ToolList { spec ->
         item {
             RingBlock(
-                Modifier.transformedHeight(this, spec),
+                Modifier,
                 if (s.charged) s.pct else 0,
                 if (s.charged) "${s.pct}%" else "--",
                 if (s.charged) "${fmtKm(s.remaining)} km" else "${b.rangeKm} km",
@@ -161,7 +160,7 @@ fun WatchBatScreen() {
     ToolList { spec ->
         item {
             RingBlock(
-                Modifier.transformedHeight(this, spec), lvl, "$lvl%",
+                Modifier, lvl, "$lvl%",
                 when {
                     charging -> "Cargando"
                     s.hoursLeft > 0 -> "≈ " + fmtDur((s.hoursLeft * HOUR).toLong())

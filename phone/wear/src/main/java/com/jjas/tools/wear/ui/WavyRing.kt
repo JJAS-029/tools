@@ -26,11 +26,11 @@ fun WavyRing(pct: Int, color: Color, track: Color, modifier: Modifier = Modifier
     val p by animateFloatAsState(pct.coerceIn(0, 100) / 100f, tween(700), label = "ring")
     Canvas(modifier) {
         val stroke = 7.dp.toPx()
-        val amp = 2.5.dp.toPx()
+        val amp = 2.dp.toPx()
         val r = size.minDimension / 2 - stroke / 2 - amp
         val start = 145f
         val sweep = 250f
-        val wave = 22f // degrees per wave
+        val wave = 32f // degrees per wave (longer = calmer)
         val active = sweep * p
         val gap = if (p > 0.01f && p < 0.99f) 9f else 0f
 
