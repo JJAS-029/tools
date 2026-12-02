@@ -16,6 +16,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Mic
@@ -103,10 +106,12 @@ fun AgentsScreen() {
     }
     // Voice: the same keyboard/mic screen for the three modes; [voiceMode] remembers which one.
     var voiceMode by remember { mutableStateOf("pregunta") }
+    var voiceFollow by remember { mutableStateOf(false) }
     val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_VOICE)
         if (!text.isNullOrBlank()) scope.launch {
-            val sent = DeskRepo.send(voiceMode, text.toString(), if (voiceMode == "pregunta") null else DeskRepo.repo)
+            val sent = DeskRepo.send(voiceMode, text.toString(),
+                if (voiceMode == "pregunta") null else DeskRepo.repo, follow = voiceFollow)
             Toast.makeText(ctx, when (sent) {
                 DeskRepo.Sent.OK -> if (voiceMode == "idea") "Anotando…" else "Enviado a Claude"
                 DeskRepo.Sent.BUSY -> "Claude sigue con lo anterior"
@@ -116,8 +121,9 @@ fun AgentsScreen() {
             DeskRepo.fetch()
         }
     }
-    val startDictation: (String, String) -> Unit = { mode, label ->
+    val startDictation: (String, String, Boolean) -> Unit = { mode, label, follow ->
         voiceMode = mode
+        voiceFollow = follow
         val ri = RemoteInput.Builder(KEY_VOICE).setLabel(label).build()
         val i = RemoteInputIntentHelper.createActionRemoteInputIntent()
         RemoteInputIntentHelper.putRemoteInputsExtra(i, listOf(ri))
@@ -232,7 +238,8 @@ fun AgentsScreen() {
         header(spec, "Voz")
         val job = d?.job
         if (job != null) info(spec,
-            "${modeLabel(job.mode)}${if (job.mode != "pregunta") " · ${job.repo}" else ""}: " +
+            "${modeLabel(job.mode)}${if (job.agent.isNotEmpty()) " · ${agentLabel(job.agent)}" else ""}" +
+                "${if (job.mode != "pregunta") " · ${job.repo}" else ""}: " +
                 if (job.busy) "Claude trabaja…" else if (job.state == "error") "no se pudo" else "listo",
             if (job.busy) "«${job.text.take(80)}» · ${fmtSpan(now - job.start)}"
             else job.answer.take(400).ifBlank { job.text.take(80) })
@@ -240,16 +247,24 @@ fun AgentsScreen() {
         val noToken = DeskRepo.token.isEmpty()
         action(spec, "Pregúntale a Claude", if (noToken) "Falta el token" else "Dicta o escribe",
             Icons.Rounded.Mic, Tone.TONAL, enabled = !busy && !noToken) {
-            startDictation("pregunta", "¿Qué le preguntas?")
+            startDictation("pregunta", "¿Qué le preguntas?", false)
         }
         action(spec, "Encárgale una tarea", "En ${DeskRepo.repo} · los permisos te llegan aquí",
             Icons.Rounded.Build, Tone.TONAL, enabled = !busy && !noToken) {
-            startDictation("tarea", "¿Qué hace en ${DeskRepo.repo}?")
+            startDictation("tarea", "¿Qué hace en ${DeskRepo.repo}?", false)
         }
         action(spec, "Anota una idea", "En ${DeskRepo.repo}/docs/ideas.md",
             Icons.Rounded.Lightbulb, Tone.TONAL, enabled = !busy && !noToken) {
-            startDictation("idea", "Tu idea")
+            startDictation("idea", "Tu idea", false)
         }
+        // Follow-up in the same conversation (same agent and repo).
+        if (job != null && job.canFollow) action(spec, "Seguir", "Misma conversación con ${agentLabel(job.agent)}",
+            Icons.Rounded.Reply, Tone.FILLED, enabled = !noToken) {
+            startDictation(job.mode, "¿Qué más?", true)
+        }
+        action(spec, "Agente: ${agentLabel(DeskRepo.agent)}",
+            if (DeskRepo.agent == "auto") "Claude, o Gemini si a Claude le queda poco" else "Toca para cambiarlo",
+            Icons.Rounded.Psychology, Tone.VARIANT) { DeskRepo.nextAgent() }
         val repos = d?.repos.orEmpty()
         if (repos.size > 1) action(spec, "Repo: ${DeskRepo.repo}", "Toca para cambiarlo",
             Icons.Rounded.Folder, Tone.VARIANT) {
@@ -261,6 +276,11 @@ fun AgentsScreen() {
         }
 
         header(spec, "PC")
+        if (DeskRepo.pcs.size > 1) action(spec, "PC: ${DeskRepo.pcName}", "Toca para cambiar · ${DeskRepo.pcs.size} guardadas",
+            Icons.Rounded.Computer, Tone.VARIANT) {
+            DeskRepo.nextPc()
+            scope.launch { DeskRepo.fetch() }
+        }
         info(spec,
             when (link) {
                 DeskRepo.Link.OK -> "Conectado"
@@ -270,7 +290,7 @@ fun AgentsScreen() {
                 DeskRepo.Link.IDLE -> "Conectando..."
             },
             DeskRepo.server.removePrefix("http://").ifBlank { "Abre monitor_cel en la PC" })
-        action(spec, "Buscar la PC", "En tu red Wi-Fi", Icons.Rounded.Search, Tone.VARIANT,
+        action(spec, "Buscar la PC", "En tu red Wi-Fi · si es otra, se agrega", Icons.Rounded.Search, Tone.VARIANT,
             enabled = link != DeskRepo.Link.SEARCHING) {
             scope.launch { if (DeskRepo.search()) DeskRepo.fetch() }
         }

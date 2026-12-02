@@ -33,6 +33,7 @@ data class Desk(
     val job: VoiceJob? = null, // last question / task / idea sent from the watch
     val notice: Notice? = null, // last `avisa` from the terminal
     val repos: List<String> = emptyList(), // repos on the PC (for tasks and ideas)
+    val host: String = "", // the PC's name ("iMaps"): tells PCs apart even if their IP changes
 ) {
     val working: Boolean get() = claude || agy
 
@@ -65,12 +66,52 @@ data class VoiceJob(
     val answer: String,
     val start: Long,
     val end: Long,
+    val agent: String = "", // "claude" | "gemini" ("" for ideas)
+    val session: String = "", // conversation id: "Seguir" continues it
 ) {
+    val canFollow: Boolean get() = !busy && session.isNotEmpty() && mode != "idea"
+
     val busy: Boolean get() = state == "trabajando"
 }
 
 /** `avisa` from the terminal: a long command finished. */
 data class Notice(val id: String, val title: String, val ok: Boolean, val detail: String, val ts: Long)
+
+// ---------- Several PCs (home, work…) ----------
+/** A PC the watch knows: its name, last address and its own token. */
+data class Pc(val host: String, val url: String, val token: String) {
+    val label: String get() = host.ifBlank { url.removePrefix("http://").substringBefore(":").ifBlank { "PC" } }
+}
+
+fun pcsToJson(pcs: List<Pc>): String = org.json.JSONArray().apply {
+    pcs.forEach { put(JSONObject().put("host", it.host).put("url", it.url).put("token", it.token)) }
+}.toString()
+
+fun pcsFromJson(s: String?): List<Pc> = runCatching {
+    val a = org.json.JSONArray(s ?: "[]")
+    (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        Pc(o.optString("host"), o.optString("url"), o.optString("token"))
+    }
+}.getOrDefault(emptyList())
+
+/**
+ * Where a server found on the network belongs: the PC with that name, the current
+ * one if it has no name yet, or -1 = a new PC.
+ */
+fun placeFound(pcs: List<Pc>, current: Int, host: String): Int {
+    val known = pcs.indexOfFirst { it.host.isNotBlank() && it.host.equals(host, ignoreCase = true) }
+    if (known >= 0) return known
+    return if (current in pcs.indices && pcs[current].host.isBlank()) current else -1
+}
+
+/** "Claude", "Gemini". */
+fun agentLabel(agent: String): String = when (agent) {
+    "claude" -> "Claude"
+    "gemini" -> "Gemini"
+    "auto" -> "Auto"
+    else -> agent
+}
 
 /** "Pregunta", "Tarea", "Idea". */
 fun modeLabel(mode: String): String = when (mode) {
@@ -133,12 +174,15 @@ fun parseDesk(json: String, now: Long): Desk {
         job = j.optJSONObject("voz")?.optJSONObject("trabajo")?.let { v ->
             VoiceJob(v.optString("id"), v.optString("modo"), v.optString("texto"), v.optString("repo"),
                 v.optString("estado"), v.optString("respuesta"), v.optLong("inicio", 0),
-                if (v.isNull("fin")) 0 else v.optLong("fin", 0))
+                if (v.isNull("fin")) 0 else v.optLong("fin", 0),
+                if (v.isNull("agente")) "" else v.optString("agente"),
+                if (v.isNull("sesion")) "" else v.optString("sesion"))
         }?.takeIf { it.id.isNotEmpty() },
         notice = j.optJSONObject("voz")?.optJSONObject("aviso")?.let { a ->
             Notice(a.optString("id"), a.optString("titulo"), a.optBoolean("ok", true), a.optString("detalle"),
                 a.optLong("ts", 0))
         }?.takeIf { it.id.isNotEmpty() },
+        host = j.optJSONObject("sistema")?.optString("host").orEmpty(),
         repos = j.optJSONObject("voz")?.optJSONArray("repos")?.let { arr ->
             (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
         } ?: emptyList(),
@@ -242,7 +286,7 @@ fun eventText(e: DeskEvent): Pair<String, String> = when (e) {
         "${e.who} terminó" to (if (e.ms >= 0) "Trabajó ${fmtSpan(e.ms)}" else "Ya puedes revisar")
     is DeskEvent.JobDone ->
         (if (e.job.state == "error") "${modeLabel(e.job.mode)}: no se pudo" else when (e.job.mode) {
-            "pregunta" -> "Claude respondió"
+            "pregunta" -> "${agentLabel(e.job.agent).ifBlank { "Claude" }} respondió"
             "tarea" -> "Tarea lista · ${e.job.repo}"
             else -> "Idea anotada"
         }) to e.job.answer.ifBlank { e.job.text }

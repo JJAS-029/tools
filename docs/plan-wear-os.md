@@ -148,6 +148,17 @@ Cómo quedó (monitor_cel `src/voz.js`, `scripts/avisa.py`; reloj: Agentes → V
   normales; lo que pida permiso llega al reloj (Fase 2). Idea: a
   `<repo>/docs/ideas.md`. «Repo: …» cambia entre las carpetas con `.git`.
 - `avisa`: `python ~/.claude/koala/avisa.py npm test` → ✅/❌ y duración en el reloj.
+- **Agente** (2026-12-01): «Agente: Auto / Claude / Gemini». Auto = Claude, salvo
+  que le quede ≤ 25 % de 5 h y Gemini tenga más. Gemini corre con `agy -p` (sin
+  shell; modo `plan` en preguntas, `accept-edits` en tareas).
+- **Seguir**: continúa la última conversación con el mismo agente y repo
+  (`claude --resume` / `agy --conversation`). Probado con los dos.
+- **Varias PCs**: el reloj guarda cada PC por su nombre (`sistema.host`) con su
+  IP y su token. «Buscar la PC» actualiza la conocida o agrega la nueva; si la
+  actual no contesta, prueba las otras. «PC: …» cambia a mano. Para la PC del
+  trabajo: misma red Wi‑Fi que el reloj y visto bueno de sistemas.
+- Las conversaciones se guardan en la PC que las corrió
+  (`~/.claude/projects/…`; `claude --resume` en el repo). No aparecen en claude.ai.
 
 Idea original:
 - **Pregúntale a Claude**: dictas en el reloj, el servidor de la PC corre

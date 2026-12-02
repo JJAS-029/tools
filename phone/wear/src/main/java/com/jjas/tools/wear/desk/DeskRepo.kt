@@ -51,7 +51,7 @@ object DeskRepo {
         private set
     var link by mutableStateOf(Link.IDLE)
         private set
-    var server by mutableStateOf("")
+    var server by mutableStateOf("") // address of the current PC
         private set
     var alerts by mutableStateOf(false) // watch service on (buzz when agents finish)
         private set
@@ -64,32 +64,80 @@ object DeskRepo {
         if (::prefs.isInitialized) return
         app = ctx.applicationContext
         prefs = app.getSharedPreferences("desk", Context.MODE_PRIVATE)
-        server = prefs.getString("server", "") ?: ""
         alerts = prefs.getBoolean("alerts", false)
-        token = prefs.getString("token", "") ?: ""
+        // Several PCs; before there was only one ("server" + "token").
+        pcs = pcsFromJson(prefs.getString("pcs", null)).ifEmpty {
+            val old = prefs.getString("server", "") ?: ""
+            if (old.isEmpty()) emptyList() else listOf(Pc("", old, prefs.getString("token", "") ?: ""))
+        }
+        pcIndex = prefs.getInt("pc", 0).coerceIn(0, (pcs.size - 1).coerceAtLeast(0))
+        applyPc()
         repo = prefs.getString("repo", "tools") ?: "tools"
+        agent = prefs.getString("agent", "auto") ?: "auto"
         // Last reading, to show something while offline.
         prefs.getString("last", null)?.let { s ->
             runCatching { desk = parseDesk(s, prefs.getLong("lastTs", 0)) }
         }
     }
 
-    fun saveServer(url: String) {
-        var u = url.trim().removeSuffix("/")
-        if (u.isEmpty()) return
-        if (!u.startsWith("http")) u = "http://$u"
-        if (!u.substringAfter("://").contains(":")) u = "$u:$PORT"
-        server = u
-        prefs.edit().putString("server", u).apply()
-    }
+    // ---------- PCs ----------
+    var pcs by mutableStateOf<List<Pc>>(emptyList())
+        private set
+    var pcIndex by mutableStateOf(0)
+        private set
 
     /** Watch token (~/.claude/koala/reloj-token on the PC): lets you answer Claude's requests. */
     var token by mutableStateOf("")
         private set
 
-    fun saveToken(t: String) {
-        token = t.trim().lowercase()
-        prefs.edit().putString("token", token).apply()
+    val pcName: String get() = pcs.getOrNull(pcIndex)?.label ?: "PC"
+
+    private fun applyPc() {
+        val p = pcs.getOrNull(pcIndex)
+        server = p?.url.orEmpty()
+        token = p?.token.orEmpty()
+    }
+
+    private fun savePcs(list: List<Pc>, index: Int) {
+        pcs = list
+        pcIndex = index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        applyPc()
+        prefs.edit().putString("pcs", pcsToJson(list)).putInt("pc", pcIndex).apply()
+    }
+
+    private fun updateCurrent(f: (Pc) -> Pc) {
+        val list = pcs.ifEmpty { listOf(Pc("", "", "")) }.toMutableList()
+        val i = pcIndex.coerceIn(0, list.size - 1)
+        list[i] = f(list[i])
+        savePcs(list, i)
+    }
+
+    private fun normalize(url: String): String {
+        var u = url.trim().removeSuffix("/")
+        if (u.isEmpty()) return ""
+        if (!u.startsWith("http")) u = "http://$u"
+        if (!u.substringAfter("://").contains(":")) u = "$u:$PORT"
+        return u
+    }
+
+    /** Address of the current PC (typed, adb or found). */
+    fun saveServer(url: String) {
+        val u = normalize(url)
+        if (u.isNotEmpty()) updateCurrent { it.copy(url = u) }
+    }
+
+    fun saveToken(t: String) = updateCurrent { it.copy(token = t.trim().lowercase()) }
+
+    /** Next saved PC (home, work…). */
+    fun nextPc() {
+        if (pcs.size > 1) { savePcs(pcs, (pcIndex + 1) % pcs.size); desk = null; link = Link.IDLE }
+    }
+
+    /** A server answered at [url] with name [host]: update that PC, or add it. */
+    private fun found(url: String, host: String) {
+        val i = placeFound(pcs, pcIndex, host)
+        if (i < 0) savePcs(pcs + Pc(host, url, ""), pcs.size)
+        else savePcs(pcs.toMutableList().also { it[i] = it[i].copy(host = host, url = url) }, i)
     }
 
     fun saveAlerts(on: Boolean) {
@@ -179,6 +227,18 @@ object DeskRepo {
             }
         }
         if (body == null || !body.contains("necesidades")) {
+            // Maybe you're at the other place: try the other saved PCs.
+            for ((i, p) in pcs.withIndex()) {
+                if (i == pcIndex || p.url.isEmpty()) continue
+                val b = get(net, "${p.url}/api/state", 2500)
+                if (b != null && b.contains("necesidades")) {
+                    savePcs(pcs, i)
+                    body = b
+                    break
+                }
+            }
+        }
+        if (body == null || !body.contains("necesidades")) {
             link = Link.OFFLINE
             return@withContext null
         }
@@ -186,6 +246,7 @@ object DeskRepo {
         val d = runCatching { parseDesk(body, now) }.getOrNull() ?: return@withContext null
         desk = d
         link = Link.OK
+        if (d.host.isNotBlank() && pcs.getOrNull(pcIndex)?.host != d.host) updateCurrent { it.copy(host = d.host) }
         prefs.edit().putString("last", body).putLong("lastTs", now).apply()
         d
     }
@@ -236,7 +297,8 @@ object DeskRepo {
      * Dictated on the watch: [mode] "pregunta" (Claude answers, read-only), "tarea" (Claude does it in [repo];
      * permissions come back to the watch) or "idea" (saved to [repo]/docs/ideas.md).
      */
-    suspend fun send(mode: String, text: String, repo: String?): Sent = withContext(Dispatchers.IO) {
+    suspend fun send(mode: String, text: String, repo: String?, follow: Boolean = false): Sent =
+        withContext(Dispatchers.IO) {
         if (server.isEmpty()) return@withContext Sent.OFFLINE
         runCatching {
             val c = open(waitWifi(), "$server/api/voz", 6000)
@@ -245,6 +307,8 @@ object DeskRepo {
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             val body = org.json.JSONObject().put("modo", mode).put("texto", text)
             if (repo != null) body.put("repo", repo)
+            body.put("agente", agent)
+            if (follow) body.put("seguir", true)
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
             val resp = runCatching { (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText() }
@@ -257,6 +321,15 @@ object DeskRepo {
                 else -> Sent.OFFLINE
             }
         }.getOrDefault(Sent.OFFLINE)
+    }
+
+    /** Who answers: "auto" (Claude unless its quota is low and Gemini has more), "claude" or "gemini". */
+    var agent by mutableStateOf("auto")
+        private set
+
+    fun nextAgent() {
+        agent = when (agent) { "auto" -> "claude"; "claude" -> "gemini"; else -> "auto" }
+        prefs.edit().putString("agent", agent).apply()
     }
 
     /** Repo for tasks and ideas (cycled on the screen). */
@@ -306,8 +379,9 @@ object DeskRepo {
         Log.i(TAG, "search: port $PORT open on $open")
         for (ip in open) {
             val url = "http://$ip:$PORT"
-            if (get(net, "$url/api/state", 3000)?.contains("necesidades") == true) {
-                saveServer(url)
+            val b = get(net, "$url/api/state", 3000)
+            if (b?.contains("necesidades") == true) {
+                found(url, runCatching { parseDesk(b, 0).host }.getOrDefault(""))
                 link = Link.OK
                 Log.i(TAG, "server found at $url")
                 return@withContext true
