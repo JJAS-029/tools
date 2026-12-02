@@ -12,6 +12,7 @@
 | ✅ | Fase 3 · Complicaciones (Claude libre, Bici, Koala) | instaladas; falta ponerlas en una carátula |
 | ✅ | Extras · APK de pruebas 74 → 14 MB, ícono del Koala, cuotas como «% libre» | hecho |
 | ✅ | Fase 7 · `watch/` a `legacy/`, README de Wear OS | hecho |
+| ✅ | Contrato de datos del koala (monitor_cel 2026-12-01): cuotas como «% libre», Claude azul, ⚠ con ≤ 25 %, «Se renueva…» | hecho |
 | ⏭️ | **Fase 2 · Aprobar permisos de Claude desde el reloj** | siguiente (toca hooks y monitor_cel) |
 | ⬜ | Fase 4 · Bici automática y «Salí en bici» | pendiente |
 | ⬜ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | pendiente |
@@ -60,6 +61,16 @@ Hoy existen dos koalas que no se conocen:
   aparece cansado.
 - Los mimos del reloj se mandan a la PC (`POST /api/action {tipo:"accion",accion:"mimar"}`)
   para que los tres koalas los vean.
+
+**Contrato:** todos los koalas siguen `docs/datos-compartidos.md` de
+[koala_monitor](https://github.com/JJAS-029/koala_monitor) (copia en monitor_cel):
+nadie consulta dos veces a Anthropic, `agy`, clima ni música; se revisa antes
+`~/.claude/koala/compartido.json`. El reloj **nunca** consulta a Anthropic: solo
+lee `/api/state` del servidor, así que ya lo cumple. Para verse igual que los
+demás: cuotas como lo que queda, Claude azul `#3987e5`, Gemini naranja `#d95926`,
+ámbar y «⚠» con ≤ 25 % libre, rojo con ≤ 10 %, «Se renueva 16:40» /
+«Se renueva jue 26 19:39». Nada de tokens en `compartido.json` (importa en la
+Fase 2).
 
 `GET /api/state` del servidor ya entrega `necesidades`, `trabajando`, `claude`,
 `antigravityActivo`, `claudeNecesita`, `uso.cinco/semana` (%), `rutina` y

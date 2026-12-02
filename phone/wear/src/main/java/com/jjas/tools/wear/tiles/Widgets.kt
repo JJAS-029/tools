@@ -77,7 +77,7 @@ private val DIM = Color(0xFFC4C7C5)
 private val FOOD = Color(0xFF5BC46A)
 private val MOOD = Color(0xFFFFB0CD)
 private val ENERGY = Color(0xFFFFD27A)
-private val CLAUDE = Color(0xFFE08A6A)
+private val CLAUDE = Color(com.jjas.tools.wear.desk.CLAUDE_ARGB)
 
 private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -248,11 +248,7 @@ class AgentsWidget : GlanceWearWidget() {
         val d = DeskRepo.desk
         val c5 = d?.claude5h
         val pct = c5?.freePct ?: 0 // what's left, not what's used
-        val color = when {
-            pct <= 10 -> Color(0xFFFF6B6B)
-            pct <= 30 -> Color(0xFFFFB74D)
-            else -> CLAUDE
-        }
+        val color = Color(com.jjas.tools.wear.desk.quotaArgb(pct, com.jjas.tools.wear.desk.CLAUDE_ARGB))
         val title = when {
             d == null -> "Sin datos de la PC"
             d.needs != null -> "Claude te necesita"
@@ -262,7 +258,7 @@ class AgentsWidget : GlanceWearWidget() {
         val sub = when {
             d == null -> "Ábrelo para conectar"
             now - d.ts > 10 * 60_000L -> "Hace ${fmtSpan(now - d.ts)}"
-            c5 != null -> "libre · ${fmtReset(c5.resetTs, now)}"
+            c5 != null -> fmtReset(c5.resetTs, now)
             else -> ""
         }
         val value = if (c5 != null) "$pct%" else "—"

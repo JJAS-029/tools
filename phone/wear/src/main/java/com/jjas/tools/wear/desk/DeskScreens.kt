@@ -44,14 +44,14 @@ import com.jjas.tools.wear.ui.info
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val CLAUDE = Color(0xFFE08A6A) // terracotta, like the PC panel
-private val GEMINI = Color(0xFF8AB4F8)
+private val CLAUDE = Color(CLAUDE_ARGB) // same colours as the other Koalas
+private val GEMINI = Color(GEMINI_ARGB)
 private const val KEY_SERVER = "server"
 
 /** Usage colour: calm until 70 %, then warm, red near the limit. */
-private fun freeColor(free: Int, base: Color) = when {
-    free <= 10 -> Color(0xFFFF6B6B)
-    free <= 30 -> Color(0xFFFFB74D)
+private fun freeColor(free: Int, base: Color) = when (quotaLevel(free)) {
+    2 -> Color(RED_ARGB)
+    1 -> Color(AMBER_ARGB)
     else -> base
 }
 
@@ -108,7 +108,7 @@ fun AgentsScreen() {
                 val pct = c5?.freePct ?: 0
                 WavyRing(pct, freeColor(pct, CLAUDE), CLAUDE.copy(alpha = 0.2f), Modifier.size(150.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (c5 != null) "$pct%" else "—", style = MaterialTheme.typography.displaySmall)
+                    Text(if (c5 != null) fmtFree(pct) else "—", style = MaterialTheme.typography.displaySmall)
                     Text("libre · Claude 5 h", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (c5 != null) Text(fmtReset(c5.resetTs, now), style = MaterialTheme.typography.labelSmall,
@@ -138,12 +138,12 @@ fun AgentsScreen() {
 
         header(spec, "Cuotas")
         val cw = d?.claudeWeek
-        info(spec, "Claude · semana ${cw?.freePct?.let { "$it% libre" } ?: "—"}",
-            cw?.let { "Se reinicia ${fmtReset(it.resetTs, now)}" } ?: "")
+        info(spec, "Claude · semana ${cw?.freePct?.let { "${fmtFree(it)} libre" } ?: "—"}",
+            cw?.let { fmtReset(it.resetTs, now) } ?: "")
         val g5 = d?.gemini5h
         val gw = d?.geminiWeek
-        info(spec, "Gemini · 5 h ${g5?.freePct?.let { "$it% libre" } ?: "—"}",
-            gw?.let { "Semana ${it.freePct}% libre · ${fmtReset(it.resetTs, now)}" } ?: "Antigravity")
+        info(spec, "Gemini · 5 h ${g5?.freePct?.let { "${fmtFree(it)} libre" } ?: "—"}",
+            gw?.let { "Semana ${it.freePct}% libre" } ?: "Antigravity")
         if (d != null) info(spec, "${fmtTokens(d.tokensToday)} tokens hoy", d.model.ifBlank { "Claude Code" })
 
         header(spec, "En el reloj")

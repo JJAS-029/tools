@@ -40,6 +40,8 @@ class DeskCalcTest {
         assertEquals(20981, d.tokensToday)
         assertEquals(3, d.water)
         assertEquals("Opus 5.5", d.model)
+        // Once the renewal time passes, the window counts as whole again.
+        assertEquals(100, parseDesk(sample, 1_796_110_200_001L).claude5h!!.freePct)
     }
 
     @Test
@@ -87,8 +89,12 @@ class DeskCalcTest {
         assertEquals("1.2 M", fmtTokens(1_234_567))
         assertEquals("350 k", fmtTokens(350_400))
         val day = 1_796_083_200_000L // a Tuesday 00:00 UTC
-        assertEquals("a las 14:30", fmtReset(day + (14 * 60 + 30) * 60_000L, day, ZoneOffset.UTC))
-        assertEquals("mañana 00:40", fmtReset(day + 86_400_000L + 40 * 60_000L, day, ZoneOffset.UTC))
-        assertEquals("jue 09:00", fmtReset(day + 2 * 86_400_000L + 9 * 3_600_000L, day, ZoneOffset.UTC))
+        assertEquals("Se renueva 14:30", fmtReset(day + (14 * 60 + 30) * 60_000L, day, ZoneOffset.UTC))
+        assertEquals("Se renueva jue 3 09:00", fmtReset(day + 2 * 86_400_000L + 9 * 3_600_000L, day, ZoneOffset.UTC))
+        // Quotas as what's left: amber and ⚠ at 25 % left, red at 10 %.
+        assertEquals("62%", fmtFree(62))
+        assertEquals("⚠ 25%", fmtFree(25))
+        assertEquals(listOf(0, 1, 2), listOf(26, 25, 10).map { quotaLevel(it) })
+        assertEquals(RED_ARGB, quotaArgb(5, CLAUDE_ARGB))
     }
 }

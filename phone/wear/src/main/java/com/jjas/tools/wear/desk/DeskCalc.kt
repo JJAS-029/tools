@@ -42,10 +42,14 @@ data class Desk(
         }
 }
 
-private fun JSONObject.quota(key: String): Quota? {
+/** A window whose renewal time already passed is whole again (100 % left). */
+private fun quotaAt(used: Int, reset: Long, now: Long) =
+    if (reset in 1 until now) Quota(0, reset) else Quota(used, reset)
+
+private fun JSONObject.quota(key: String, now: Long): Quota? {
     val o = optJSONObject(key) ?: return null
     if (!o.has("pct") || o.isNull("pct")) return null
-    return Quota(o.optDouble("pct", 0.0).roundToInt(), o.optLong("reinicio", 0))
+    return quotaAt(o.optDouble("pct", 0.0).roundToInt(), o.optLong("reinicio", 0), now)
 }
 
 private fun need(v: Double) = v.roundToInt().coerceIn(0, 100)
@@ -63,7 +67,7 @@ fun parseDesk(json: String, now: Long): Desk {
         val m = models.optJSONObject(i) ?: continue
         if (!m.optString("grupo").contains("Gemini", ignoreCase = true)) continue
         if (m.isNull("usadoPct")) continue
-        val q = Quota(m.optDouble("usadoPct", 0.0).roundToInt(), m.optLong("reinicio", 0))
+        val q = quotaAt(m.optDouble("usadoPct", 0.0).roundToInt(), m.optLong("reinicio", 0), now)
         if (m.optString("ventana") == "5h") g5 = q else if (m.optString("ventana") == "weekly") gW = q
     }
     val rutina = j.optJSONObject("rutina")
@@ -77,8 +81,8 @@ fun parseDesk(json: String, now: Long): Desk {
         needs = nec?.optString("mensaje", ""),
         needsTs = nec?.optLong("ts", 0) ?: 0,
         model = uso.optString("modelo", ""),
-        claude5h = uso.quota("cinco"),
-        claudeWeek = uso.quota("semana"),
+        claude5h = uso.quota("cinco", now),
+        claudeWeek = uso.quota("semana", now),
         gemini5h = g5,
         geminiWeek = gW,
         tokensToday = j.optJSONObject("hoy")?.optLong("tokens", 0) ?: 0,
@@ -162,15 +166,41 @@ fun eventText(e: DeskEvent): Pair<String, String> = when (e) {
 
 private val DAYS = listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
-/** When a quota resets: "a las 14:30" (today), "mañana 00:40" or "jue 14:30". */
+/**
+ * When a quota renews, as every Koala shows it (docs/datos-compartidos.md in
+ * koala_monitor): "Se renueva 16:40" today, "Se renueva jue 26 19:39" otherwise.
+ */
 fun fmtReset(ts: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
     if (ts <= 0) return ""
     val t = java.time.Instant.ofEpochMilli(ts).atZone(zone)
     val n = java.time.Instant.ofEpochMilli(now).atZone(zone)
     val hm = "%02d:%02d".format(t.hour, t.minute)
-    return when (t.toLocalDate()) {
-        n.toLocalDate() -> "a las $hm"
-        n.toLocalDate().plusDays(1) -> "mañana $hm"
-        else -> "${DAYS[t.dayOfWeek.value - 1]} $hm"
-    }
+    return if (t.toLocalDate() == n.toLocalDate()) "Se renueva $hm"
+    else "Se renueva ${DAYS[t.dayOfWeek.value - 1]} ${t.dayOfMonth} $hm"
+}
+
+// ---------- Quotas shown as what's left (same rules as the other Koalas) ----------
+const val WARN_FREE = 25 // amber and "⚠" at 25 % left or less (75 % used)
+const val CRIT_FREE = 10 // red at 10 % left or less (90 % used)
+
+/** 0 = fine, 1 = amber, 2 = red. */
+fun quotaLevel(free: Int): Int = when {
+    free <= CRIT_FREE -> 2
+    free <= WARN_FREE -> 1
+    else -> 0
+}
+
+/** "62%" or "⚠ 20%". */
+fun fmtFree(free: Int): String = if (free <= WARN_FREE) "⚠ $free%" else "$free%"
+
+/** Model colours (dark theme, colour-blind safe): Claude blue, Gemini orange. */
+const val CLAUDE_ARGB = 0xFF3987E5
+const val GEMINI_ARGB = 0xFFD95926
+const val AMBER_ARGB = 0xFFFFB74D
+const val RED_ARGB = 0xFFFF6B6B
+
+fun quotaArgb(free: Int, base: Long): Long = when (quotaLevel(free)) {
+    2 -> RED_ARGB
+    1 -> AMBER_ARGB
+    else -> base
 }
