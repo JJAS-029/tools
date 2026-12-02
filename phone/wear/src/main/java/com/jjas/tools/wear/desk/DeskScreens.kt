@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
+import android.widget.Toast
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Search
@@ -47,6 +51,7 @@ import kotlinx.coroutines.launch
 private val CLAUDE = Color(CLAUDE_ARGB) // same colours as the other Koalas
 private val GEMINI = Color(GEMINI_ARGB)
 private const val KEY_SERVER = "server"
+private const val KEY_TOKEN = "token"
 
 /** Usage colour: calm until 70 %, then warm, red near the limit. */
 private fun freeColor(free: Int, base: Color) = when (quotaLevel(free)) {
@@ -82,12 +87,24 @@ fun AgentsScreen() {
                 claudeSince = if (d.claude) (if (claudeSince == 0L) now else claudeSince) else 0L
                 agySince = if (d.agy) (if (agySince == 0L) now else agySince) else 0L
             }
-            delay(5_000)
+            // Quicker while Claude works and you can answer from here (it waits 30 s).
+            delay(if (d?.claude == true && DeskRepo.token.isNotEmpty()) 2_500 else 5_000)
         }
     }
 
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         DeskService.start(ctx)
+    }
+    val typeToken = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_TOKEN)
+        if (!text.isNullOrBlank()) DeskRepo.saveToken(text.toString())
+    }
+    val answer: (String, Boolean) -> Unit = { id, allow ->
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        scope.launch {
+            val r = DeskRepo.answer(id, allow)
+            Toast.makeText(ctx, answerText(r, allow), Toast.LENGTH_SHORT).show()
+        }
     }
     val typeServer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_SERVER)
@@ -136,6 +153,19 @@ fun AgentsScreen() {
                 else -> "Al momento"
             })
 
+        // Claude is asking right now: answer from the wrist.
+        val p = d?.permission
+        if (p != null && fresh) {
+            header(spec, "Claude pide permiso")
+            info(spec, p.tool.ifBlank { "Herramienta" }, p.summary.take(120).ifBlank { p.project })
+            if (DeskRepo.token.isEmpty()) {
+                info(spec, "Falta el token", "Escríbelo abajo para responder")
+            } else {
+                action(spec, "Permitir", p.project.ifBlank { null }, Icons.Rounded.Check, Tone.FILLED) { answer(p.id, true) }
+                action(spec, "Denegar", null, Icons.Rounded.Block, Tone.VARIANT) { answer(p.id, false) }
+            }
+        }
+
         header(spec, "Cuotas")
         val cw = d?.claudeWeek
         info(spec, "Claude · semana ${cw?.freePct?.let { "${fmtFree(it)} libre" } ?: "—"}",
@@ -181,6 +211,13 @@ fun AgentsScreen() {
             val i = RemoteInputIntentHelper.createActionRemoteInputIntent()
             RemoteInputIntentHelper.putRemoteInputsExtra(i, listOf(ri))
             typeServer.launch(i)
+        }
+        action(spec, if (DeskRepo.token.isEmpty()) "Token del reloj" else "Token guardado",
+            "Para aprobar a Claude desde aquí", Icons.Rounded.Key, Tone.VARIANT) {
+            val ri = RemoteInput.Builder(KEY_TOKEN).setLabel("Token (8 letras)").build()
+            val i = RemoteInputIntentHelper.createActionRemoteInputIntent()
+            RemoteInputIntentHelper.putRemoteInputsExtra(i, listOf(ri))
+            typeToken.launch(i)
         }
     }
 }

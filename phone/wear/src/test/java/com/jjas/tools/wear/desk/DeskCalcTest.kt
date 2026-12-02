@@ -97,4 +97,21 @@ class DeskCalcTest {
         assertEquals(listOf(0, 1, 2), listOf(26, 25, 10).map { quotaLevel(it) })
         assertEquals(RED_ARGB, quotaArgb(5, CLAUDE_ARGB))
     }
+
+    @Test
+    fun permissionRequestBuzzesOnceWithButtons() {
+        val withAsk = parseDesk(sample.replace("\"claudeNecesita\":null",
+            "\"claudeNecesita\":null,\"permiso\":{\"id\":\"ab12\",\"herramienta\":\"Bash\"," +
+                "\"resumen\":\"npm test\",\"proyecto\":\"tools\",\"ts\":5}"), t0)
+        assertEquals(Permission("ab12", "Bash", "npm test", "tools", 5), withAsk.permission)
+        val (ev, t) = deskEvents(null, withAsk, Track())
+        assertEquals(listOf(DeskEvent.Ask(withAsk.permission!!)), ev)
+        assertEquals("Claude pide: Bash" to "npm test", eventText(ev[0]))
+        // ~6 s later the hook's "needs you" arrives for the same request: no second buzz.
+        val later = withAsk.copy(ts = t0 + 6_000, needs = "Claude needs your permission", needsTs = 9)
+        assertTrue(deskEvents(withAsk, later, t).first.isEmpty())
+        // Answered: the request is gone and a new one would buzz again.
+        val (_, t2) = deskEvents(later, later.copy(permission = null), t)
+        assertEquals("", t2.askId)
+    }
 }

@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     /** Extras: "route" (open a screen) and "server" (PC address, also via adb). */
     private fun handle(i: Intent?) {
         i?.getStringExtra("server")?.let { DeskRepo.saveServer(it) }
+        i?.getStringExtra("token")?.let { DeskRepo.saveToken(it) } // adb: --es token xxxxxxxx
         startRoute = i?.getStringExtra("route")
     }
 }

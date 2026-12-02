@@ -29,6 +29,7 @@ data class Desk(
     val tokensToday: Long,
     val water: Int,
     val waterGoal: Int,
+    val permission: Permission? = null, // Claude asks you right now (answer from the watch)
 ) {
     val working: Boolean get() = claude || agy
 
@@ -41,6 +42,15 @@ data class Desk(
             else -> null
         }
 }
+
+/** A pending permission request from Claude Code (hook PermissionRequest → monitor_cel). */
+data class Permission(
+    val id: String,
+    val tool: String, // "Bash", "Edit"...
+    val summary: String, // the command, file or address
+    val project: String,
+    val ts: Long,
+)
 
 /** A window whose renewal time already passed is whole again (100 % left). */
 private fun quotaAt(used: Int, reset: Long, now: Long) =
@@ -88,6 +98,10 @@ fun parseDesk(json: String, now: Long): Desk {
         tokensToday = j.optJSONObject("hoy")?.optLong("tokens", 0) ?: 0,
         water = rutina?.optInt("agua", 0) ?: 0,
         waterGoal = rutina?.optInt("metaAgua", 8) ?: 8,
+        permission = j.optJSONObject("permiso")?.let { p ->
+            Permission(p.optString("id"), p.optString("herramienta"), p.optString("resumen"),
+                p.optString("proyecto"), p.optLong("ts", 0))
+        }?.takeIf { it.id.isNotEmpty() },
     )
 }
 
@@ -95,6 +109,7 @@ fun parseDesk(json: String, now: Long): Desk {
 sealed interface DeskEvent {
     data class Finished(val who: String, val ms: Long) : DeskEvent // ms = -1 if unknown
     data class NeedsYou(val msg: String) : DeskEvent
+    data class Ask(val p: Permission) : DeskEvent // answer it from the watch
 }
 
 /** What the watch remembers between readings. */
@@ -102,6 +117,7 @@ data class Track(
     val claudeSince: Long = 0,
     val agySince: Long = 0,
     val needsTs: Long = 0,
+    val askId: String = "",
 )
 
 const val MIN_TURN_MS = 45_000L // same as the server: short turns don't buzz
@@ -116,8 +132,15 @@ fun deskEvents(prev: Desk?, cur: Desk, t: Track): Pair<List<DeskEvent>, Track> {
     var agySince = t.agySince
     var needsTs = t.needsTs
 
+    var askId = t.askId
+    val p = cur.permission
+    if (p != null && p.id != t.askId) {
+        out += DeskEvent.Ask(p)
+        askId = p.id
+    }
     if (cur.needs != null && cur.needsTs != t.needsTs) {
-        out += DeskEvent.NeedsYou(cur.needs)
+        // The same request arrives again ~6 s later as "needs you": only buzz once.
+        if (askId.isEmpty() || p == null) out += DeskEvent.NeedsYou(cur.needs)
         needsTs = cur.needsTs
     }
     if (cur.claude && (prev == null || !prev.claude || claudeSince == 0L)) {
@@ -136,7 +159,7 @@ fun deskEvents(prev: Desk?, cur: Desk, t: Track): Pair<List<DeskEvent>, Track> {
     }
     if (!cur.claude) claudeSince = 0
     if (!cur.agy) agySince = 0
-    return out to Track(claudeSince, agySince, needsTs)
+    return out to Track(claudeSince, agySince, needsTs, if (p == null) "" else askId)
 }
 
 /** "12 min", "1 h 05 min", "40 s". */
@@ -160,6 +183,8 @@ fun fmtTokens(n: Long): String = when {
 fun eventText(e: DeskEvent): Pair<String, String> = when (e) {
     is DeskEvent.Finished ->
         "${e.who} terminó" to (if (e.ms >= 0) "Trabajó ${fmtSpan(e.ms)}" else "Ya puedes revisar")
+    is DeskEvent.Ask ->
+        "Claude pide: ${e.p.tool}" to e.p.summary.ifBlank { e.p.project }
     is DeskEvent.NeedsYou ->
         "Claude te necesita" to e.msg.ifBlank { "Revisa la PC" }
 }

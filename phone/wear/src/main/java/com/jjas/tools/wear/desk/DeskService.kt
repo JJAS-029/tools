@@ -65,7 +65,7 @@ class DeskService : Service() {
                 track = t
                 prev = cur
                 events.forEach { alert(it) }
-                if (prev == null || cur.who != lastWho || cur.needs != lastNeeds) {
+                if (prev == null || cur.who != lastWho || cur.needs != lastNeeds || cur.permission != prev.permission) {
                     refreshAgents(this)
                 }
                 lastWho = cur.who
@@ -83,6 +83,8 @@ class DeskService : Service() {
             }
             delay(
                 when {
+                    // Answering needs a quick look: Claude waits 30 s at most.
+                    cur?.claude == true && DeskRepo.token.isNotEmpty() -> ASK_EVERY_MS
                     cur?.working == true -> BUSY_EVERY_MS
                     fails > 3 -> OFFLINE_EVERY_MS
                     else -> IDLE_EVERY_MS
@@ -114,7 +116,8 @@ class DeskService : Service() {
 
     private fun alert(e: DeskEvent) {
         val (title, text) = eventText(e)
-        val n = NotificationCompat.Builder(this, CH_ALERTS)
+        val nid = alertId++
+        val b = NotificationCompat.Builder(this, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_agent)
             .setContentTitle(title)
             .setContentText(text)
@@ -122,8 +125,13 @@ class DeskService : Service() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openApp(this))
-            .build()
-        runCatching { getSystemService(NotificationManager::class.java).notify(alertId++, n) }
+        if (e is DeskEvent.Ask) {
+            b.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            b.setTimeoutAfter(60_000) // the PC stops waiting after 30 s anyway
+            b.addAction(answerAction(this, e.p.id, nid, true))
+            b.addAction(answerAction(this, e.p.id, nid, false))
+        }
+        runCatching { getSystemService(NotificationManager::class.java).notify(nid, b.build()) }
     }
 
     override fun onDestroy() {
@@ -138,6 +146,20 @@ class DeskService : Service() {
         private const val ONGOING_ID = 41
         private var alertId = 100
         const val BUSY_EVERY_MS = 10_000L
+        const val ASK_EVERY_MS = 3_000L
+
+        private fun answerAction(ctx: Context, id: String, nid: Int, allow: Boolean) =
+            NotificationCompat.Action.Builder(
+                0, if (allow) "Permitir" else "Denegar",
+                PendingIntent.getBroadcast(
+                    ctx, nid * 2 + (if (allow) 1 else 0),
+                    Intent(ctx, AnswerReceiver::class.java).setAction(AnswerReceiver.ACTION)
+                        .putExtra(AnswerReceiver.EXTRA_ID, id)
+                        .putExtra(AnswerReceiver.EXTRA_ALLOW, allow)
+                        .putExtra(AnswerReceiver.EXTRA_NOTIF, nid),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            ).build()
         const val IDLE_EVERY_MS = 60_000L
         const val OFFLINE_EVERY_MS = 3 * 60_000L
         const val IDLE_STOP_MS = 2 * 3_600_000L

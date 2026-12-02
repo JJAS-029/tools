@@ -66,6 +66,7 @@ object DeskRepo {
         prefs = app.getSharedPreferences("desk", Context.MODE_PRIVATE)
         server = prefs.getString("server", "") ?: ""
         alerts = prefs.getBoolean("alerts", false)
+        token = prefs.getString("token", "") ?: ""
         // Last reading, to show something while offline.
         prefs.getString("last", null)?.let { s ->
             runCatching { desk = parseDesk(s, prefs.getLong("lastTs", 0)) }
@@ -79,6 +80,15 @@ object DeskRepo {
         if (!u.substringAfter("://").contains(":")) u = "$u:$PORT"
         server = u
         prefs.edit().putString("server", u).apply()
+    }
+
+    /** Watch token (~/.claude/koala/reloj-token on the PC): lets you answer Claude's requests. */
+    var token by mutableStateOf("")
+        private set
+
+    fun saveToken(t: String) {
+        token = t.trim().lowercase()
+        prefs.edit().putString("token", token).apply()
     }
 
     fun saveAlerts(on: Boolean) {
@@ -139,6 +149,8 @@ object DeskRepo {
     private fun open(net: Network?, url: String, timeout: Int): HttpURLConnection {
         val u = URL(url)
         val c = (net?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+        // With the token the server knows the watch is listening (and lets it answer).
+        if (token.isNotEmpty()) c.setRequestProperty("X-Koala-Token", token)
         c.connectTimeout = timeout
         c.readTimeout = timeout
         return c
@@ -189,6 +201,32 @@ object DeskRepo {
             c.responseCode
             c.disconnect()
         }
+    }
+
+    enum class Answer { OK, BAD_TOKEN, GONE, OFFLINE }
+
+    /** Answers Claude's pending request ([allow] = Permitir). */
+    suspend fun answer(id: String, allow: Boolean): Answer = withContext(Dispatchers.IO) {
+        if (server.isEmpty()) return@withContext Answer.OFFLINE
+        val r = runCatching {
+            val c = open(waitWifi(), "$server/api/permiso/responder", 4000)
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            val body = org.json.JSONObject().put("id", id).put("decision", if (allow) "allow" else "deny")
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            val text = runCatching { (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText() }
+                .getOrDefault("")
+            c.disconnect()
+            when {
+                code == 403 -> Answer.BAD_TOKEN
+                text.contains("\"ok\":true") -> Answer.OK
+                else -> Answer.GONE
+            }
+        }.getOrDefault(Answer.OFFLINE)
+        if (r == Answer.OK) desk = desk?.copy(permission = null)
+        r
     }
 
     /** Pets reach the PC Koala too (the VS Code and phone Koalas see them). */

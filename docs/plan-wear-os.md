@@ -13,12 +13,12 @@
 | ✅ | Extras · APK de pruebas 74 → 14 MB, ícono del Koala, cuotas como «% libre» | hecho |
 | ✅ | Fase 7 · `watch/` a `legacy/`, README de Wear OS | hecho |
 | ✅ | Contrato de datos del koala (monitor_cel 2026-12-01): cuotas como «% libre», Claude azul, ⚠ con ≤ 25 %, «Se renueva…» | hecho |
-| ⏭️ | **Fase 2 · Aprobar permisos de Claude desde el reloj** | siguiente (toca hooks y monitor_cel) |
+| ✅ | Fase 2 · Aprobar permisos de Claude desde el reloj | probado con el servidor de prueba; falta reiniciar monitor_cel y probar con un permiso real |
 | ⬜ | Fase 4 · Bici automática y «Salí en bici» | pendiente |
 | ⬜ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | pendiente |
 | ⬜ | Fase 6 · Pasar del Fit 3: Metro, Bici Kit, Mi jornada, agua, cuenta, QR, Anki | pendiente |
 | ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
-| 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets | pendiente |
+| 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets, Fase 2 con un permiso real | pendiente |
 
 ## Qué cambió con el Ultra 2
 | | Fit 3 (lite JS) | Galaxy Watch Ultra 2 (Wear OS) |
@@ -98,14 +98,27 @@ Koala espejo (pasos y sueño de Health Services, bici y mimos). 15 pruebas.
 - Pruebas: interpretar `/api/state` con un JSON de ejemplo y la fórmula de
   cuerpo + código.
 
-### Fase 2: aprobar desde la muñeca
-- Hook `PermissionRequest` de Claude Code: deja la petición en el servidor y
-  espera unos segundos la respuesta del reloj («Permitir» / «Denegar»). Si no
-  hay respuesta, sigue el flujo normal en la PC.
-- Seguridad: solo red local y un **token compartido** que el reloj guarda una
-  vez. Sin token, el servidor no acepta respuestas.
-- Requiere cambios en `monitor_cel` (endpoint `/api/permiso`) y en
-  `koala-hook.py`.
+### ✅ Fase 2: aprobar desde la muñeca (hecha 2026-12-01)
+```
+Claude va a pedir permiso ──► hook PermissionRequest (~/.claude/koala/koala-permiso.py)
+        │ POST /api/permiso (solo localhost)            ▲ allow / deny (o nada → pregunta en la PC)
+        ▼                                               │ GET /api/permiso/<id> cada 0.5 s, máx. 30 s
+monitor_cel (src/permisos.js) ── /api/state: permiso ──► reloj: vibra «Claude pide: Bash · npm test»
+        ▲                                                          │ Permitir / Denegar
+        └──────────── POST /api/permiso/responder + X-Koala-Token ◄┘
+```
+- **Por qué el hook nuevo:** `Notification` («necesita») ya avisaba, pero llega
+  ~6 s tarde y no puede responder; `PermissionRequest` sí puede decir allow/deny.
+  El reloj vibra una sola vez aunque lleguen los dos.
+- **Token** en `~/.claude/koala/reloj-token` (8 letras, nunca en `compartido.json`
+  ni en GitHub). En el reloj: Agentes → Token del reloj (o adb `--es token`).
+  5 tokens malos bloquean esa IP 10 min.
+- **Solo espera si el reloj escucha** (leyó `/api/state` con su token en los
+  últimos 45 s); si no, el hook sale al instante. Sin respuesta en 30 s o sin
+  servidor → Claude pregunta en la PC como siempre.
+- Mientras Claude trabaja y hay token, el reloj revisa cada 2.5–3 s.
+- Por verificar con un permiso real: si el diálogo de la PC espera al hook o
+  aparecen los dos a la vez.
 
 ### ✅ Fase 3: widgets y complicaciones (hecha 2026-12-01)
 - **Widgets de Wear OS 7** (Glance Wear + Remote Compose, alfa): chico 2x1 y

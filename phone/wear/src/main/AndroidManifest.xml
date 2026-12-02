@@ -46,6 +46,11 @@
             android:exported="true"
             android:permission="com.google.android.wearable.healthservices.permission.PASSIVE_DATA_BINDING" />
 
+        <!-- Agentes: Permitir / Denegar buttons of "Claude pide…". -->
+        <receiver
+            android:name=".desk.AnswerReceiver"
+            android:exported="false" />
+
         <!-- Agentes: buzzes when an agent on your PC finishes or needs permission. -->
         <service
             android:name=".desk.DeskService"
