@@ -30,6 +30,9 @@ data class Desk(
     val water: Int,
     val waterGoal: Int,
     val permission: Permission? = null, // Claude asks you right now (answer from the watch)
+    val job: VoiceJob? = null, // last question / task / idea sent from the watch
+    val notice: Notice? = null, // last `avisa` from the terminal
+    val repos: List<String> = emptyList(), // repos on the PC (for tasks and ideas)
 ) {
     val working: Boolean get() = claude || agy
 
@@ -51,6 +54,31 @@ data class Permission(
     val project: String,
     val ts: Long,
 )
+
+/** Something dictated on the watch and handled by `claude -p` on the PC (or an idea saved to a repo). */
+data class VoiceJob(
+    val id: String,
+    val mode: String, // "pregunta" | "tarea" | "idea"
+    val text: String,
+    val repo: String,
+    val state: String, // "trabajando" | "listo" | "error"
+    val answer: String,
+    val start: Long,
+    val end: Long,
+) {
+    val busy: Boolean get() = state == "trabajando"
+}
+
+/** `avisa` from the terminal: a long command finished. */
+data class Notice(val id: String, val title: String, val ok: Boolean, val detail: String, val ts: Long)
+
+/** "Pregunta", "Tarea", "Idea". */
+fun modeLabel(mode: String): String = when (mode) {
+    "pregunta" -> "Pregunta"
+    "tarea" -> "Tarea"
+    "idea" -> "Idea"
+    else -> mode
+}
 
 /** A window whose renewal time already passed is whole again (100 % left). */
 private fun quotaAt(used: Int, reset: Long, now: Long) =
@@ -102,6 +130,18 @@ fun parseDesk(json: String, now: Long): Desk {
             Permission(p.optString("id"), p.optString("herramienta"), p.optString("resumen"),
                 p.optString("proyecto"), p.optLong("ts", 0))
         }?.takeIf { it.id.isNotEmpty() },
+        job = j.optJSONObject("voz")?.optJSONObject("trabajo")?.let { v ->
+            VoiceJob(v.optString("id"), v.optString("modo"), v.optString("texto"), v.optString("repo"),
+                v.optString("estado"), v.optString("respuesta"), v.optLong("inicio", 0),
+                if (v.isNull("fin")) 0 else v.optLong("fin", 0))
+        }?.takeIf { it.id.isNotEmpty() },
+        notice = j.optJSONObject("voz")?.optJSONObject("aviso")?.let { a ->
+            Notice(a.optString("id"), a.optString("titulo"), a.optBoolean("ok", true), a.optString("detalle"),
+                a.optLong("ts", 0))
+        }?.takeIf { it.id.isNotEmpty() },
+        repos = j.optJSONObject("voz")?.optJSONArray("repos")?.let { arr ->
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
+        } ?: emptyList(),
     )
 }
 
@@ -110,6 +150,8 @@ sealed interface DeskEvent {
     data class Finished(val who: String, val ms: Long) : DeskEvent // ms = -1 if unknown
     data class NeedsYou(val msg: String) : DeskEvent
     data class Ask(val p: Permission) : DeskEvent // answer it from the watch
+    data class JobDone(val job: VoiceJob) : DeskEvent // Claude answered / finished the task
+    data class Done(val n: Notice) : DeskEvent // `avisa` from the terminal
 }
 
 /** What the watch remembers between readings. */
@@ -118,6 +160,8 @@ data class Track(
     val agySince: Long = 0,
     val needsTs: Long = 0,
     val askId: String = "",
+    val jobId: String = "", // last finished job already announced
+    val noticeId: String = "",
 )
 
 const val MIN_TURN_MS = 45_000L // same as the server: short turns don't buzz
@@ -133,6 +177,19 @@ fun deskEvents(prev: Desk?, cur: Desk, t: Track): Pair<List<DeskEvent>, Track> {
     var needsTs = t.needsTs
 
     var askId = t.askId
+    // Voice jobs and `avisa`: announce once, and not what was already there on the first reading.
+    var jobId = t.jobId
+    val job = cur.job
+    if (job != null && !job.busy && job.id != t.jobId) {
+        if (prev != null || t.jobId.isNotEmpty()) out += DeskEvent.JobDone(job)
+        jobId = job.id
+    }
+    var noticeId = t.noticeId
+    val n = cur.notice
+    if (n != null && n.id != t.noticeId) {
+        if (prev != null || t.noticeId.isNotEmpty()) out += DeskEvent.Done(n)
+        noticeId = n.id
+    }
     val p = cur.permission
     if (p != null && p.id != t.askId) {
         out += DeskEvent.Ask(p)
@@ -159,7 +216,7 @@ fun deskEvents(prev: Desk?, cur: Desk, t: Track): Pair<List<DeskEvent>, Track> {
     }
     if (!cur.claude) claudeSince = 0
     if (!cur.agy) agySince = 0
-    return out to Track(claudeSince, agySince, needsTs, if (p == null) "" else askId)
+    return out to Track(claudeSince, agySince, needsTs, if (p == null) "" else askId, jobId, noticeId)
 }
 
 /** "12 min", "1 h 05 min", "40 s". */
@@ -183,6 +240,14 @@ fun fmtTokens(n: Long): String = when {
 fun eventText(e: DeskEvent): Pair<String, String> = when (e) {
     is DeskEvent.Finished ->
         "${e.who} terminó" to (if (e.ms >= 0) "Trabajó ${fmtSpan(e.ms)}" else "Ya puedes revisar")
+    is DeskEvent.JobDone ->
+        (if (e.job.state == "error") "${modeLabel(e.job.mode)}: no se pudo" else when (e.job.mode) {
+            "pregunta" -> "Claude respondió"
+            "tarea" -> "Tarea lista · ${e.job.repo}"
+            else -> "Idea anotada"
+        }) to e.job.answer.ifBlank { e.job.text }
+    is DeskEvent.Done ->
+        "${if (e.n.ok) "✅" else "❌"} ${e.n.title}" to e.n.detail
     is DeskEvent.Ask ->
         "Claude pide: ${e.p.tool}" to e.p.summary.ifBlank { e.p.project }
     is DeskEvent.NeedsYou ->

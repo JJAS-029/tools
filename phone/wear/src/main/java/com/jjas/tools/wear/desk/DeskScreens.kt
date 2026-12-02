@@ -15,6 +15,10 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Mic
 import android.widget.Toast
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -53,6 +57,7 @@ private val CLAUDE = Color(CLAUDE_ARGB) // same colours as the other Koalas
 private val GEMINI = Color(GEMINI_ARGB)
 private const val KEY_SERVER = "server"
 private const val KEY_TOKEN = "token"
+private const val KEY_VOICE = "voice"
 
 /** Usage colour: calm until 70 %, then warm, red near the limit. */
 private fun freeColor(free: Int, base: Color) = when (quotaLevel(free)) {
@@ -89,12 +94,34 @@ fun AgentsScreen() {
                 agySince = if (d.agy) (if (agySince == 0L) now else agySince) else 0L
             }
             // Quicker while Claude works and you can answer from here (it waits 30 s).
-            delay(if (d?.claude == true && DeskRepo.token.isNotEmpty()) 2_500 else 5_000)
+            delay(if ((d?.claude == true && DeskRepo.token.isNotEmpty()) || d?.job?.busy == true) 2_500 else 5_000)
         }
     }
 
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         DeskService.start(ctx)
+    }
+    // Voice: the same keyboard/mic screen for the three modes; [voiceMode] remembers which one.
+    var voiceMode by remember { mutableStateOf("pregunta") }
+    val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_VOICE)
+        if (!text.isNullOrBlank()) scope.launch {
+            val sent = DeskRepo.send(voiceMode, text.toString(), if (voiceMode == "pregunta") null else DeskRepo.repo)
+            Toast.makeText(ctx, when (sent) {
+                DeskRepo.Sent.OK -> if (voiceMode == "idea") "Anotando…" else "Enviado a Claude"
+                DeskRepo.Sent.BUSY -> "Claude sigue con lo anterior"
+                DeskRepo.Sent.BAD_TOKEN -> "Token incorrecto"
+                DeskRepo.Sent.OFFLINE -> "Sin conexión con la PC"
+            }, Toast.LENGTH_SHORT).show()
+            DeskRepo.fetch()
+        }
+    }
+    val startDictation: (String, String) -> Unit = { mode, label ->
+        voiceMode = mode
+        val ri = RemoteInput.Builder(KEY_VOICE).setLabel(label).build()
+        val i = RemoteInputIntentHelper.createActionRemoteInputIntent()
+        RemoteInputIntentHelper.putRemoteInputsExtra(i, listOf(ri))
+        dictate.launch(i)
     }
     val typeToken = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_TOKEN)
@@ -146,8 +173,13 @@ fun AgentsScreen() {
                     Text(if (c5 != null) fmtFree(pct) else "—", style = MaterialTheme.typography.displaySmall)
                     Text("libre · Claude 5 h", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (c5 != null) Text(fmtReset(c5.resetTs, now), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Two short lines: the ring is narrow ("Se renueva" / "mié 2 00:40").
+                    if (c5 != null) fmtReset(c5.resetTs, now).let { r ->
+                        Text("Se renueva", style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(r.removePrefix("Se renueva ").trim(), style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -195,6 +227,37 @@ fun AgentsScreen() {
                 PackageManager.PERMISSION_GRANTED
             ) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
             else DeskService.start(ctx)
+        }
+
+        header(spec, "Voz")
+        val job = d?.job
+        if (job != null) info(spec,
+            "${modeLabel(job.mode)}${if (job.mode != "pregunta") " · ${job.repo}" else ""}: " +
+                if (job.busy) "Claude trabaja…" else if (job.state == "error") "no se pudo" else "listo",
+            if (job.busy) "«${job.text.take(80)}» · ${fmtSpan(now - job.start)}"
+            else job.answer.take(400).ifBlank { job.text.take(80) })
+        val busy = job?.busy == true
+        val noToken = DeskRepo.token.isEmpty()
+        action(spec, "Pregúntale a Claude", if (noToken) "Falta el token" else "Dicta o escribe",
+            Icons.Rounded.Mic, Tone.TONAL, enabled = !busy && !noToken) {
+            startDictation("pregunta", "¿Qué le preguntas?")
+        }
+        action(spec, "Encárgale una tarea", "En ${DeskRepo.repo} · los permisos te llegan aquí",
+            Icons.Rounded.Build, Tone.TONAL, enabled = !busy && !noToken) {
+            startDictation("tarea", "¿Qué hace en ${DeskRepo.repo}?")
+        }
+        action(spec, "Anota una idea", "En ${DeskRepo.repo}/docs/ideas.md",
+            Icons.Rounded.Lightbulb, Tone.TONAL, enabled = !busy && !noToken) {
+            startDictation("idea", "Tu idea")
+        }
+        val repos = d?.repos.orEmpty()
+        if (repos.size > 1) action(spec, "Repo: ${DeskRepo.repo}", "Toca para cambiarlo",
+            Icons.Rounded.Folder, Tone.VARIANT) {
+            val i = repos.indexOf(DeskRepo.repo)
+            DeskRepo.saveRepo(repos[(i + 1) % repos.size])
+        }
+        d?.notice?.let { n ->
+            info(spec, "${if (n.ok) "✅" else "❌"} ${n.title}", "${n.detail} · hace ${fmtSpan(now - n.ts)}")
         }
 
         header(spec, "PC")

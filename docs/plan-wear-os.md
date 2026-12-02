@@ -10,12 +10,12 @@
 | ✅ | Fase 1 · Agentes (lee monitor_cel), avisos que vibran, Koala con mitad de código | hecho y probado |
 | ✅ | Fase 3 · Widgets chicos y grandes (Koala, Agentes, Bici) | hecho y probado |
 | ✅ | Fase 3 · Complicaciones (Claude libre, Bici, Koala) | instaladas; falta ponerlas en una carátula |
-| ✅ | Extras · APK de pruebas 74 → 14 MB, ícono del Koala, cuotas como «% libre» | hecho |
+| ✅ | Extras · APK de pruebas 74 → 14 MB, ícono del Koala, cuotas como «% libre», «Se renueva» en dos líneas en el anillo | hecho |
 | ✅ | Fase 7 · `watch/` a `legacy/`, README de Wear OS | hecho |
 | ✅ | Contrato de datos del koala (monitor_cel 2026-12-01): cuotas como «% libre», Claude azul, ⚠ con ≤ 25 %, «Se renueva…» | hecho |
 | ✅ | Fase 2 · Aprobar permisos de Claude desde el reloj | **probado con un permiso real** (2026-12-01): vibró y se aprobó desde el reloj |
 | ⬜ | Fase 4 · Bici automática y «Salí en bici» | pendiente |
-| ⬜ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | pendiente |
+| ✅ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | probado con el servidor de prueba; falta reiniciar monitor_cel y dictar desde el reloj |
 | ⬜ | Fase 6 · Pasar del Fit 3: Metro, Bici Kit, Mi jornada, agua, cuenta, QR, Anki | pendiente |
 | ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
 | 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets | pendiente |
@@ -138,7 +138,18 @@ monitor_cel (src/permisos.js) ── /api/state: permiso ──► reloj: vibra 
   a tu mamá). Requiere volver a instalar la app del teléfono.
 - Recordatorio de cargar la bici cuando baje del 25 %.
 
-### Fase 5: voz y agentes
+### ✅ Fase 5: voz y agentes (hecha 2026-12-01)
+Cómo quedó (monitor_cel `src/voz.js`, `scripts/avisa.py`; reloj: Agentes → Voz):
+- Dictas o escribes en el reloj (teclado/micrófono de Wear OS) → `POST /api/voz`
+  con el token → la PC corre `claude -p` en el repo elegido (lo dictado va por
+  stdin, nunca en el comando) → la respuesta llega como notificación y en la
+  pantalla. Un trabajo a la vez.
+- Pregunta: solo Read/Grep/Glob, máx. 3 frases (probado: 5 s). Tarea: herramientas
+  normales; lo que pida permiso llega al reloj (Fase 2). Idea: a
+  `<repo>/docs/ideas.md`. «Repo: …» cambia entre las carpetas con `.git`.
+- `avisa`: `python ~/.claude/koala/avisa.py npm test` → ✅/❌ y duración en el reloj.
+
+Idea original:
 - **Pregúntale a Claude**: dictas en el reloj, el servidor de la PC corre
   `claude -p "…"` con tu suscripción (no hace falta una llave de API en el
   reloj) y regresa un resumen corto.

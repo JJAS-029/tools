@@ -114,4 +114,28 @@ class DeskCalcTest {
         val (_, t2) = deskEvents(later, later.copy(permission = null), t)
         assertEquals("", t2.askId)
     }
+
+    @Test
+    fun voiceJobsAndNoticesBuzzOnce() {
+        fun withVoz(estado: String, aviso: String = "null") = parseDesk(sample.replace("\"claudeNecesita\":null",
+            "\"claudeNecesita\":null,\"voz\":{\"trabajo\":{\"id\":\"j1\",\"modo\":\"pregunta\"," +
+                "\"texto\":\"¿qué hace DeskRepo?\",\"repo\":\"tools\",\"estado\":\"$estado\"," +
+                "\"respuesta\":\"Habla con la PC.\",\"inicio\":1,\"fin\":null}," +
+                "\"aviso\":$aviso,\"repos\":[\"tools\",\"cel_minitor\"]}"), t0)
+        val busy = withVoz("trabajando")
+        assertTrue(busy.job!!.busy)
+        assertEquals(listOf("tools", "cel_minitor"), busy.repos)
+        var (ev, t) = deskEvents(null, busy, Track())
+        assertTrue(ev.isEmpty())
+        val done = withVoz("listo")
+        deskEvents(busy, done, t).also { ev = it.first; t = it.second }
+        assertEquals(listOf(DeskEvent.JobDone(done.job!!)), ev)
+        assertEquals("Claude respondió" to "Habla con la PC.", eventText(ev[0]))
+        assertTrue(deskEvents(done, done, t).first.isEmpty()) // only once
+        // `avisa` from the terminal.
+        val withNotice = withVoz("listo",
+            "{\"id\":\"a1\",\"titulo\":\"npm test\",\"ok\":false,\"detalle\":\"Falló en 2 min\",\"ts\":3}")
+        val (ev2, _) = deskEvents(done, withNotice, t)
+        assertEquals("❌ npm test" to "Falló en 2 min", eventText(ev2.single()))
+    }
 }

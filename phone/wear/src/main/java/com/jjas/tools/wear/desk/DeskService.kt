@@ -91,6 +91,7 @@ class DeskService : Service() {
                 when {
                     // Answering needs a quick look: Claude waits 30 s at most.
                     cur?.claude == true && DeskRepo.token.isNotEmpty() -> ASK_EVERY_MS
+                    cur?.job?.busy == true -> BUSY_EVERY_MS / 2 // your answer is on its way
                     cur?.working == true -> BUSY_EVERY_MS
                     fails > 3 -> OFFLINE_EVERY_MS
                     else -> IDLE_EVERY_MS
@@ -131,6 +132,7 @@ class DeskService : Service() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openApp(this))
+        if (e is DeskEvent.JobDone) b.setStyle(NotificationCompat.BigTextStyle().bigText(text))
         if (e is DeskEvent.Ask) {
             askNotif?.let { getSystemService(NotificationManager::class.java).cancel(it) }
             askNotif = nid

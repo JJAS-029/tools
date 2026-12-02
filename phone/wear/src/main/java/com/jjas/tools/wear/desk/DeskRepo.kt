@@ -67,6 +67,7 @@ object DeskRepo {
         server = prefs.getString("server", "") ?: ""
         alerts = prefs.getBoolean("alerts", false)
         token = prefs.getString("token", "") ?: ""
+        repo = prefs.getString("repo", "tools") ?: "tools"
         // Last reading, to show something while offline.
         prefs.getString("last", null)?.let { s ->
             runCatching { desk = parseDesk(s, prefs.getLong("lastTs", 0)) }
@@ -227,6 +228,44 @@ object DeskRepo {
         }.getOrDefault(Answer.OFFLINE)
         if (r == Answer.OK) desk = desk?.copy(permission = null)
         r
+    }
+
+    enum class Sent { OK, BUSY, BAD_TOKEN, OFFLINE }
+
+    /**
+     * Dictated on the watch: [mode] "pregunta" (Claude answers, read-only), "tarea" (Claude does it in [repo];
+     * permissions come back to the watch) or "idea" (saved to [repo]/docs/ideas.md).
+     */
+    suspend fun send(mode: String, text: String, repo: String?): Sent = withContext(Dispatchers.IO) {
+        if (server.isEmpty()) return@withContext Sent.OFFLINE
+        runCatching {
+            val c = open(waitWifi(), "$server/api/voz", 6000)
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            val body = org.json.JSONObject().put("modo", mode).put("texto", text)
+            if (repo != null) body.put("repo", repo)
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            val resp = runCatching { (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText() }
+                .getOrDefault("")
+            c.disconnect()
+            when {
+                code == 403 -> Sent.BAD_TOKEN
+                resp.contains("\"ok\":true") -> Sent.OK
+                resp.contains("ocupado") -> Sent.BUSY
+                else -> Sent.OFFLINE
+            }
+        }.getOrDefault(Sent.OFFLINE)
+    }
+
+    /** Repo for tasks and ideas (cycled on the screen). */
+    var repo by mutableStateOf("tools")
+        private set
+
+    fun saveRepo(r: String) {
+        repo = r
+        prefs.edit().putString("repo", r).apply()
     }
 
     /** Pets reach the PC Koala too (the VS Code and phone Koalas see them). */
