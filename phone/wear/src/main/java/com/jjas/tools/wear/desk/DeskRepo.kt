@@ -30,11 +30,20 @@ import com.jjas.tools.wear.koala.CodeInput
  * The watch asks for Wi-Fi even while it is on Bluetooth with the phone,
  * because the Bluetooth proxy can't reach the local network.
  */
+const val LAN_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+
 object DeskRepo {
     private const val TAG = "Desk"
     const val PORT = 4747
     private lateinit var prefs: SharedPreferences
     private lateinit var app: Context
+
+    /** True if the app may talk to devices on the home network (Android 17+). */
+    fun hasLanPermission(ctx: Context): Boolean =
+        android.os.Build.VERSION.SDK_INT < 37 ||
+            ctx.checkSelfPermission(LAN_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private var lastSearch = 0L
 
     enum class Link { IDLE, SEARCHING, OK, OFFLINE, NOT_FOUND }
 
@@ -113,8 +122,18 @@ object DeskRepo {
         wifi = null
     }
 
-    private suspend fun waitWifi(): Network? =
-        wifi ?: withTimeoutOrNull(6_000) { while (wifi == null) delay(200); wifi }
+    /** The requested Wi-Fi, or the current network if it already is Wi-Fi. */
+    private suspend fun waitWifi(): Network? {
+        wifi?.let { return it }
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val active = cm.activeNetwork
+        if (active != null &&
+            cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        ) return active
+        val w = withTimeoutOrNull(8_000) { while (wifi == null) delay(200); wifi }
+        Log.i(TAG, "wifi: ${w ?: "not available"}")
+        return w
+    }
 
     // ---------- HTTP ----------
     private fun open(net: Network?, url: String, timeout: Int): HttpURLConnection {
@@ -130,13 +149,22 @@ object DeskRepo {
         try {
             if (c.responseCode != 200) null else c.inputStream.bufferedReader().readText()
         } finally { c.disconnect() }
-    }.getOrNull()
+    }.onFailure { Log.w(TAG, "GET $url: $it") }.getOrNull()
 
     /** Reads the server. Returns the new reading, or null if it isn't reachable. */
     suspend fun fetch(): Desk? = withContext(Dispatchers.IO) {
-        if (server.isEmpty()) { link = Link.NOT_FOUND; return@withContext null }
+        if (server.isEmpty() && !search()) { link = Link.NOT_FOUND; return@withContext null }
         val net = waitWifi()
-        val body = get(net, "$server/api/state")
+        var body = get(net, "$server/api/state")
+        if (body == null || !body.contains("necesidades")) {
+            // The router gives the PC a new IP now and then: look for it again
+            // (at most every 2 minutes).
+            val t = System.currentTimeMillis()
+            if (t - lastSearch > 120_000 && hasLanPermission(app)) {
+                lastSearch = t
+                if (search()) body = get(net, "$server/api/state")
+            }
+        }
         if (body == null || !body.contains("necesidades")) {
             link = Link.OFFLINE
             return@withContext null
@@ -179,17 +207,18 @@ object DeskRepo {
         val cm = app.getSystemService(ConnectivityManager::class.java)
         val lp: LinkProperties? = net?.let { cm.getLinkProperties(it) }
         val mine = lp?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull()
+        Log.i(TAG, "search: net=$net ip=$mine")
         if (net == null || mine == null) { link = Link.NOT_FOUND; return@withContext false }
         val b = mine.address
         val prefix = "${b[0].toInt() and 255}.${b[1].toInt() and 255}.${b[2].toInt() and 255}."
         val self = b[3].toInt() and 255
         val open = coroutineScope {
-            (1..254).filter { it != self }.chunked(48).flatMap { chunk ->
+            (1..254).filter { it != self }.chunked(64).flatMap { chunk ->
                 chunk.map { h ->
                     async {
                         val ok = runCatching {
                             net.socketFactory.createSocket().use { s: Socket ->
-                                s.connect(InetSocketAddress(prefix + h, PORT), 500); true
+                                s.connect(InetSocketAddress(prefix + h, PORT), 1500); true
                             }
                         }.getOrDefault(false)
                         if (ok) prefix + h else null
@@ -197,6 +226,7 @@ object DeskRepo {
                 }.awaitAll()
             }.filterNotNull()
         }
+        Log.i(TAG, "search: port $PORT open on $open")
         for (ip in open) {
             val url = "http://$ip:$PORT"
             if (get(net, "$url/api/state", 3000)?.contains("necesidades") == true) {

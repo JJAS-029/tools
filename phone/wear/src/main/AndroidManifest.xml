@@ -11,6 +11,8 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Agentes: reads the PC server (monitor_cel) on the home Wi-Fi. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17: talking to devices on your own network needs this (runtime). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

@@ -98,6 +98,7 @@ fun KoalaScreen() {
         onDispose { DeskRepo.releaseWifi() }
     }
     LaunchedEffect(Unit) {
+        if (!DeskRepo.hasLanPermission(ctx)) return@LaunchedEffect // asked in Agentes
         while (true) {
             DeskRepo.fetch()
             now = System.currentTimeMillis()

@@ -69,7 +69,11 @@ fun AgentsScreen() {
         DeskRepo.holdWifi()
         onDispose { DeskRepo.releaseWifi() }
     }
-    LaunchedEffect(Unit) {
+    // Android 17: permission to talk to devices on your own network.
+    var lanOk by remember { mutableStateOf(DeskRepo.hasLanPermission(ctx)) }
+    val askLan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { lanOk = it }
+    LaunchedEffect(lanOk) {
+        if (!lanOk) { askLan.launch(LAN_PERMISSION); return@LaunchedEffect }
         if (DeskRepo.server.isEmpty()) DeskRepo.search()
         while (true) {
             val d = DeskRepo.fetch()
@@ -115,6 +119,7 @@ fun AgentsScreen() {
         // Who is working right now.
         info(spec,
             when {
+                !lanOk -> "Falta el permiso de red local"
                 d == null -> "Sin datos de la PC"
                 d.needs != null -> "✋ Claude te necesita"
                 d.claude && d.agy -> "Claude y Antigravity trabajan"

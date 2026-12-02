@@ -20,6 +20,14 @@ android {
     }
 
     buildTypes {
+        // R8 in debug too: drops the ~2,000 unused Material icons (74 MB -> a few MB),
+        // so installing over Wi-Fi takes seconds.
+        debug {
+            optimization {
+                enable = true
+                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+            }
+        }
         release {
             optimization {
                 enable = true
