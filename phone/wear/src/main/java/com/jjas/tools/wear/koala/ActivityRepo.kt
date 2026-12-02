@@ -11,6 +11,8 @@ import androidx.health.services.client.HealthServices
 import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.UserActivityState
 import androidx.health.services.client.data.PassiveListenerConfig
+import com.jjas.tools.wear.tiles.KoalaTile
+import com.jjas.tools.wear.tiles.refreshTile
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -22,6 +24,7 @@ import java.time.ZoneId
 object ActivityRepo {
     private const val TAG = "KoalaActivity"
     private lateinit var prefs: SharedPreferences
+    private lateinit var app: Context
 
     data class Day(
         val steps: Long = -1,
@@ -44,7 +47,8 @@ object ActivityRepo {
 
     fun init(ctx: Context) {
         if (!::prefs.isInitialized) {
-            prefs = ctx.applicationContext.getSharedPreferences("activity", Context.MODE_PRIVATE)
+            app = ctx.applicationContext
+            prefs = app.getSharedPreferences("activity", Context.MODE_PRIVATE)
         }
         reload()
     }
@@ -73,6 +77,7 @@ object ActivityRepo {
             .putBoolean("sleepSupported", d.sleepSupported).putInt("stepGoal", d.stepGoal)
             .putInt("petBoost", d.petBoost).putLong("petTs", d.petTs)
             .apply()
+        refreshTile(app, KoalaTile::class.java)
     }
 
     /** Today's steps (-1 if the last count is from another day). */

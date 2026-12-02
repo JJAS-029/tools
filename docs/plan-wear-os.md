@@ -55,7 +55,7 @@ Hoy existen dos koalas que no se conocen:
 Menú M3 Expressive, Baterías (bici y reloj), Lugares (GPS, brújula, Maps) y
 Koala espejo (pasos y sueño de Health Services, bici y mimos). 15 pruebas.
 
-### Fase 1: el reloj se conecta a la PC ⭐ (lo siguiente)
+### ✅ Fase 1: el reloj se conecta a la PC (hecha 2026-12-01)
 1. **Conexión**: dirección del servidor guardada en el reloj (descubierta con
    NSD/mDNS `_http._tcp` o escrita una vez). El reloj pide Wi‑Fi con
    `ConnectivityManager.requestNetwork(TRANSPORT_WIFI)` para alcanzar la red de
@@ -79,7 +79,7 @@ Koala espejo (pasos y sueño de Health Services, bici y mimos). 15 pruebas.
 - Requiere cambios en `monitor_cel` (endpoint `/api/permiso`) y en
   `koala-hook.py`.
 
-### Fase 3: tiles y complicaciones
+### Fase 3: tiles ✅ (Koala, Agentes, Bici) y complicaciones (pendiente)
 - Tile **Koala**: cara y tres barras. Tile **Agentes**: quién trabaja y cuota de
   5 h. Tile **Bici**: % y «carga el jueves».
 - Complicaciones para la carátula: % de la bici y cuota de Claude.

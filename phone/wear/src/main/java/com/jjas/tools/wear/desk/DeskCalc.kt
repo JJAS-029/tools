@@ -159,11 +159,15 @@ fun eventText(e: DeskEvent): Pair<String, String> = when (e) {
 
 private val DAYS = listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
-/** When a quota resets: "a las 14:30" (today) or "jue 14:30". */
+/** When a quota resets: "a las 14:30" (today), "mañana 00:40" or "jue 14:30". */
 fun fmtReset(ts: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
     if (ts <= 0) return ""
     val t = java.time.Instant.ofEpochMilli(ts).atZone(zone)
     val n = java.time.Instant.ofEpochMilli(now).atZone(zone)
     val hm = "%02d:%02d".format(t.hour, t.minute)
-    return if (t.toLocalDate() == n.toLocalDate()) "a las $hm" else "${DAYS[t.dayOfWeek.value - 1]} $hm"
+    return when (t.toLocalDate()) {
+        n.toLocalDate() -> "a las $hm"
+        n.toLocalDate().plusDays(1) -> "mañana $hm"
+        else -> "${DAYS[t.dayOfWeek.value - 1]} $hm"
+    }
 }

@@ -88,6 +88,7 @@ class DeskCalcTest {
         assertEquals("350 k", fmtTokens(350_400))
         val day = 1_796_083_200_000L // a Tuesday 00:00 UTC
         assertEquals("a las 14:30", fmtReset(day + (14 * 60 + 30) * 60_000L, day, ZoneOffset.UTC))
+        assertEquals("mañana 00:40", fmtReset(day + 86_400_000L + 40 * 60_000L, day, ZoneOffset.UTC))
         assertEquals("jue 09:00", fmtReset(day + 2 * 86_400_000L + 9 * 3_600_000L, day, ZoneOffset.UTC))
     }
 }

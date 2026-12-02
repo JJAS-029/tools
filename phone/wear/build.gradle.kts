@@ -57,6 +57,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.health:health-services-client:1.1.0-alpha05")
     implementation("com.google.guava:guava:33.3.1-android") // ListenableFuture (Health Services)
+    implementation("androidx.wear.tiles:tiles:1.6.2") // tiles: Koala, Agentes, Bici
+    implementation("androidx.wear.protolayout:protolayout:1.4.2")
     implementation("androidx.wear:wear-input:1.2.0") // keyboard / voice to type the PC address
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303") // real org.json for DeskCalc tests

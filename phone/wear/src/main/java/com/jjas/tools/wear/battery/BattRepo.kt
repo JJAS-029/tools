@@ -6,12 +6,16 @@ import android.os.BatteryManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.jjas.tools.wear.tiles.BikeTile
+import com.jjas.tools.wear.tiles.KoalaTile
+import com.jjas.tools.wear.tiles.refreshTile
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Bike/watch battery state, saved on the watch (SharedPreferences as JSON). */
 object BattRepo {
     private lateinit var prefs: SharedPreferences
+    private lateinit var app: Context
 
     var bike by mutableStateOf(Bike())
         private set
@@ -23,7 +27,8 @@ object BattRepo {
 
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
-        prefs = ctx.applicationContext.getSharedPreferences("battery", Context.MODE_PRIVATE)
+        app = ctx.applicationContext
+        prefs = app.getSharedPreferences("battery", Context.MODE_PRIVATE)
         prefs.getString("bike", null)?.let { runCatching { bike = bikeFromJson(JSONObject(it)) } }
         prefs.getString("watch", null)?.let { runCatching { watch = watchFromJson(JSONObject(it)) } }
     }
@@ -31,6 +36,8 @@ object BattRepo {
     fun updateBike(f: (Bike) -> Bike) {
         bike = f(bike)
         prefs.edit().putString("bike", bikeToJson(bike).toString()).apply()
+        refreshTile(app, BikeTile::class.java)
+        refreshTile(app, KoalaTile::class.java) // bike trips cheer the Koala up
     }
 
     fun updateWatch(f: (WatchBat) -> WatchBat) {

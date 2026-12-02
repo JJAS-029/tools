@@ -53,6 +53,44 @@
                 android:value="Watches your coding agents on your own PC (local network) and buzzes when they finish." />
         </service>
 
+        <!-- Tiles (swipe from the watch face). -->
+        <service
+            android:name=".tiles.KoalaTile"
+            android:exported="true"
+            android:label="Koala"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ko_happy_0" />
+        </service>
+        <service
+            android:name=".tiles.AgentsTile"
+            android:exported="true"
+            android:label="Agentes"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_stat_agent" />
+        </service>
+        <service
+            android:name=".tiles.BikeTile"
+            android:exported="true"
+            android:label="Bici"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_launcher_foreground" />
+        </service>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

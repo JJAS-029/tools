@@ -15,6 +15,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.jjas.tools.wear.MainActivity
 import com.jjas.tools.wear.R
+import com.jjas.tools.wear.tiles.AgentsTile
+import com.jjas.tools.wear.tiles.KoalaTile
+import com.jjas.tools.wear.tiles.refreshTile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,6 +56,8 @@ class DeskService : Service() {
         var track = Track()
         var lastBusy = System.currentTimeMillis()
         var fails = 0
+        var lastWho: String? = null
+        var lastNeeds: String? = null
         while (DeskRepo.alerts) {
             val cur = DeskRepo.fetch()
             val now = System.currentTimeMillis()
@@ -62,6 +67,12 @@ class DeskService : Service() {
                 track = t
                 prev = cur
                 events.forEach { alert(it) }
+                if (prev == null || cur.who != lastWho || cur.needs != lastNeeds) {
+                    refreshTile(this, AgentsTile::class.java)
+                    refreshTile(this, KoalaTile::class.java)
+                }
+                lastWho = cur.who
+                lastNeeds = cur.needs
                 if (cur.working) lastBusy = now
                 updateOngoing(cur)
             } else {
