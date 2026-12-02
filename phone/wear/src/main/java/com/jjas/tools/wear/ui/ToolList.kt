@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
@@ -29,8 +30,10 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 
 /** Scrollable screen with the M3 Expressive list effect (items shrink at the edges). */
 @Composable
-fun ToolList(content: TransformingLazyColumnScope.(TransformationSpec) -> Unit) {
-    val state = rememberTransformingLazyColumnState()
+fun ToolList(
+    state: TransformingLazyColumnState = rememberTransformingLazyColumnState(),
+    content: TransformingLazyColumnScope.(TransformationSpec) -> Unit,
+) {
     val spec = rememberTransformationSpec()
     ScreenScaffold(scrollState = state) { pad ->
         TransformingLazyColumn(state = state, contentPadding = pad) { content(spec) }

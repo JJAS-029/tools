@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 class DeskService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
+    private var askNotif: Int? = null // the "Claude pide…" notification on screen
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -65,6 +66,11 @@ class DeskService : Service() {
                 track = t
                 prev = cur
                 events.forEach { alert(it) }
+                // Answered on the PC (or it expired): take the buttons off the watch.
+                if (cur.permission == null) askNotif?.let {
+                    getSystemService(NotificationManager::class.java).cancel(it)
+                    askNotif = null
+                }
                 if (prev == null || cur.who != lastWho || cur.needs != lastNeeds || cur.permission != prev.permission) {
                     refreshAgents(this)
                 }
@@ -126,6 +132,8 @@ class DeskService : Service() {
             .setAutoCancel(true)
             .setContentIntent(openApp(this))
         if (e is DeskEvent.Ask) {
+            askNotif?.let { getSystemService(NotificationManager::class.java).cancel(it) }
+            askNotif = nid
             b.setStyle(NotificationCompat.BigTextStyle().bigText(text))
             b.setTimeoutAfter(60_000) // the PC stops waiting after 30 s anyway
             b.addAction(answerAction(this, e.p.id, nid, true))

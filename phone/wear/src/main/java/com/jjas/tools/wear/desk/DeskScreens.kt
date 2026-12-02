@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.input.RemoteInputIntentHelper
 import com.jjas.tools.wear.ui.Tone
 import com.jjas.tools.wear.ui.ToolList
@@ -119,7 +120,24 @@ fun AgentsScreen() {
     val fresh = d != null && now - d.ts < 30_000
     val c5 = d?.claude5h
 
-    ToolList { spec ->
+    // A new request scrolls the list to the top, where its card is.
+    val listState = rememberTransformingLazyColumnState()
+    val p = d?.permission
+    LaunchedEffect(p?.id) { if (p != null) listState.animateScrollToItem(0) }
+
+    ToolList(listState) { spec ->
+        // Claude is asking right now: first thing on screen, answer from the wrist.
+        if (p != null && fresh) {
+            header(spec, "Claude pide permiso")
+            info(spec, p.tool.ifBlank { "Herramienta" }, p.summary.take(120).ifBlank { p.project })
+            if (DeskRepo.token.isEmpty()) {
+                info(spec, "Falta el token", "Escríbelo abajo para responder")
+            } else {
+                action(spec, "Permitir", p.project.ifBlank { null }, Icons.Rounded.Check, Tone.FILLED) { answer(p.id, true) }
+                action(spec, "Denegar", null, Icons.Rounded.Block, Tone.VARIANT) { answer(p.id, false) }
+            }
+        }
+
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val pct = c5?.freePct ?: 0
@@ -152,19 +170,6 @@ fun AgentsScreen() {
                 !fresh -> "Último dato hace ${fmtSpan(now - d.ts)}"
                 else -> "Al momento"
             })
-
-        // Claude is asking right now: answer from the wrist.
-        val p = d?.permission
-        if (p != null && fresh) {
-            header(spec, "Claude pide permiso")
-            info(spec, p.tool.ifBlank { "Herramienta" }, p.summary.take(120).ifBlank { p.project })
-            if (DeskRepo.token.isEmpty()) {
-                info(spec, "Falta el token", "Escríbelo abajo para responder")
-            } else {
-                action(spec, "Permitir", p.project.ifBlank { null }, Icons.Rounded.Check, Tone.FILLED) { answer(p.id, true) }
-                action(spec, "Denegar", null, Icons.Rounded.Block, Tone.VARIANT) { answer(p.id, false) }
-            }
-        }
 
         header(spec, "Cuotas")
         val cw = d?.claudeWeek

@@ -13,12 +13,12 @@
 | ✅ | Extras · APK de pruebas 74 → 14 MB, ícono del Koala, cuotas como «% libre» | hecho |
 | ✅ | Fase 7 · `watch/` a `legacy/`, README de Wear OS | hecho |
 | ✅ | Contrato de datos del koala (monitor_cel 2026-12-01): cuotas como «% libre», Claude azul, ⚠ con ≤ 25 %, «Se renueva…» | hecho |
-| ✅ | Fase 2 · Aprobar permisos de Claude desde el reloj | probado con el servidor de prueba; falta reiniciar monitor_cel y probar con un permiso real |
+| ✅ | Fase 2 · Aprobar permisos de Claude desde el reloj | **probado con un permiso real** (2026-12-01): vibró y se aprobó desde el reloj |
 | ⬜ | Fase 4 · Bici automática y «Salí en bici» | pendiente |
 | ⬜ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | pendiente |
 | ⬜ | Fase 6 · Pasar del Fit 3: Metro, Bici Kit, Mi jornada, agua, cuenta, QR, Anki | pendiente |
 | ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
-| 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets, Fase 2 con un permiso real | pendiente |
+| 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets | pendiente |
 
 ## Qué cambió con el Ultra 2
 | | Fit 3 (lite JS) | Galaxy Watch Ultra 2 (Wear OS) |
@@ -117,8 +117,9 @@ monitor_cel (src/permisos.js) ── /api/state: permiso ──► reloj: vibra 
   últimos 45 s); si no, el hook sale al instante. Sin respuesta en 30 s o sin
   servidor → Claude pregunta en la PC como siempre.
 - Mientras Claude trabaja y hay token, el reloj revisa cada 2.5–3 s.
-- Por verificar con un permiso real: si el diálogo de la PC espera al hook o
-  aparecen los dos a la vez.
+- Probado con un permiso real: el reloj vibra y «Permitir» llega a Claude.
+  La tarjeta sale hasta arriba de Agentes (la lista sube sola) y la
+  notificación se borra si respondes en la PC o la petición vence.
 
 ### ✅ Fase 3: widgets y complicaciones (hecha 2026-12-01)
 - **Widgets de Wear OS 7** (Glance Wear + Remote Compose, alfa): chico 2x1 y
