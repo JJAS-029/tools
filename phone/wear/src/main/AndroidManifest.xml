@@ -59,6 +59,7 @@
         <!-- Widgets (Wear OS 7: small and large cards; a full tile on older watches). -->
         <service
             android:name=".tiles.KoalaWidgetService"
+            android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:label="Koala"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
@@ -75,6 +76,7 @@
         </service>
         <service
             android:name=".tiles.AgentsWidgetService"
+            android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:label="Agentes"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
@@ -91,6 +93,7 @@
         </service>
         <service
             android:name=".tiles.BikeWidgetService"
+            android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:label="Bici"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
