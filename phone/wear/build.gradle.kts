@@ -66,6 +66,7 @@ dependencies {
     implementation("androidx.compose.remote:remote-creation-core:1.0.0-alpha20")
     implementation("androidx.compose.remote:remote-core:1.0.0-alpha20")
     implementation("androidx.wear.compose.remote:remote-material3:1.0.0-alpha12")
+    implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.3.0") // complications
     implementation("androidx.wear.tiles:tiles:1.6.2") // tiles: Koala, Agentes, Bici
     implementation("androidx.wear.protolayout:protolayout:1.4.2")
     implementation("androidx.wear:wear-input:1.2.0") // keyboard / voice to type the PC address

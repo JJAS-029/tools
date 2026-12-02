@@ -1,7 +1,23 @@
 # Plan maestro: JJAS Tools en Wear OS (Galaxy Watch Ultra 2)
 
-Última actualización: 2026-11-30. Sustituye a `roadmap.md` como plan vigente.
+Última actualización: 2026-12-01. Sustituye a `roadmap.md` como plan vigente.
 `roadmap.md` queda como historial del Huawei Watch Fit 3 (ya vendido).
+
+## Estado (2026-12-01)
+| | Qué | Estado |
+|---|---|---|
+| ✅ | Fase 0 · Menú, Baterías, Lugares, Koala espejo | hecho y probado en el reloj |
+| ✅ | Fase 1 · Agentes (lee monitor_cel), avisos que vibran, Koala con mitad de código | hecho y probado |
+| ✅ | Fase 3 · Widgets chicos y grandes (Koala, Agentes, Bici) | hecho y probado |
+| ✅ | Fase 3 · Complicaciones (Claude libre, Bici, Koala) | instaladas; falta ponerlas en una carátula |
+| ✅ | Extras · APK de pruebas 74 → 14 MB, ícono del Koala, cuotas como «% libre» | hecho |
+| ✅ | Fase 7 · `watch/` a `legacy/`, README de Wear OS | hecho |
+| ⏭️ | **Fase 2 · Aprobar permisos de Claude desde el reloj** | siguiente (toca hooks y monitor_cel) |
+| ⬜ | Fase 4 · Bici automática y «Salí en bici» | pendiente |
+| ⬜ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | pendiente |
+| ⬜ | Fase 6 · Pasar del Fit 3: Metro, Bici Kit, Mi jornada, agua, cuenta, QR, Anki | pendiente |
+| ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
+| 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets | pendiente |
 
 ## Qué cambió con el Ultra 2
 | | Fit 3 (lite JS) | Galaxy Watch Ultra 2 (Wear OS) |
@@ -56,15 +72,16 @@ Menú M3 Expressive, Baterías (bici y reloj), Lugares (GPS, brújula, Maps) y
 Koala espejo (pasos y sueño de Health Services, bici y mimos). 15 pruebas.
 
 ### ✅ Fase 1: el reloj se conecta a la PC (hecha 2026-12-01)
-1. **Conexión**: dirección del servidor guardada en el reloj (descubierta con
-   NSD/mDNS `_http._tcp` o escrita una vez). El reloj pide Wi‑Fi con
-   `ConnectivityManager.requestNetwork(TRANSPORT_WIFI)` para alcanzar la red de
-   la casa aunque esté por Bluetooth.
+1. **Conexión**: el reloj busca el puerto 4747 en su red Wi‑Fi (/24) y guarda
+   la IP; si la PC cambia de IP (DHCP), la vuelve a buscar sola (máx. cada
+   2 min). También se puede escribir o mandar por adb (`--es server`).
+   `*.local` no resuelve en el reloj. Pide Wi‑Fi con `requestNetwork` y, en
+   Android 17, el permiso `ACCESS_LOCAL_NETWORK` («dispositivos cercanos»).
 2. **Pantalla «Agentes»**: quién trabaja (Claude o Antigravity) y desde cuándo,
    cuotas de 5 h y de la semana con su reinicio, y tokens de hoy.
-3. **Avisos que vibran**: «Claude terminó (12 min)» y «Claude necesita
-   permiso: …». Un servicio consulta cada 15 s mientras un agente trabaja; si no
-   hay nadie trabajando, consulta cada 2 min.
+3. **Avisos que vibran** («Avisarme»): «Claude terminó (12 min)» y «Claude te
+   necesita: …». Servicio en primer plano: cada 10 s si un agente trabaja, cada
+   minuto si no; se apaga solo tras 2 h sin actividad.
 4. **Koala unificado** (sección anterior), con un renglón «Código» en
    «Tu día lo alimenta».
 - Pruebas: interpretar `/api/state` con un JSON de ejemplo y la fórmula de
@@ -79,10 +96,14 @@ Koala espejo (pasos y sueño de Health Services, bici y mimos). 15 pruebas.
 - Requiere cambios en `monitor_cel` (endpoint `/api/permiso`) y en
   `koala-hook.py`.
 
-### Fase 3: tiles ✅ (Koala, Agentes, Bici) y complicaciones (pendiente)
-- Tile **Koala**: cara y tres barras. Tile **Agentes**: quién trabaja y cuota de
-  5 h. Tile **Bici**: % y «carga el jueves».
-- Complicaciones para la carátula: % de la bici y cuota de Claude.
+### ✅ Fase 3: widgets y complicaciones (hecha 2026-12-01)
+- **Widgets de Wear OS 7** (Glance Wear + Remote Compose, alfa): chico 2x1 y
+  grande 2x2, varios por página en el Galaxy; en relojes viejos se ven como tile.
+  Koala (cara, frase y 3 barras), Agentes (anillo con % libre de 5 h) y Bici
+  (anillo, km y «cargar ~jue»). Tocan → abren su pantalla.
+- **Complicaciones** (gauge o texto corto): Claude libre, Bici y Koala
+  (promedio de sus 3 barras).
+- Se actualizan solos: viaje en bici, pasos nuevos o cambio de agente.
 
 ### Fase 4: bici automática
 - Health Services detecta recorridos en bici (`ExerciseInfo` / estado
@@ -118,8 +139,9 @@ Spotify, Cámara, Now Brief, teclado con la corona, hora en vibraciones,
 prueba de sensores y Simón (el Galaxy Watch ya los trae o no se usan).
 
 ### Fase 7: limpieza
-- README orientado a Wear OS, `watch/` a `legacy/`, retirar la app de
-  AppGallery.
+- ✅ README orientado a Wear OS y `watch/` a `legacy/huawei-watch/`
+  (etiqueta `huawei-fit3-final`).
+- Retirar la app de AppGallery.
 - Restaurar la pantalla: reloj `screen_off_timeout 15000` y teléfono
   `svc power stayon false`.
 

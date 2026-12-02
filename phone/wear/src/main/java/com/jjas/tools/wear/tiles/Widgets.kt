@@ -93,9 +93,22 @@ fun refreshWidgets(ctx: Context, vararg widgets: GlanceWearWidget) {
     scope.launch { widgets.forEach { w -> runCatching { w.triggerUpdateAll(app) } } }
 }
 
-fun refreshKoala(ctx: Context) = refreshWidgets(ctx, KoalaWidget())
-fun refreshBike(ctx: Context) = refreshWidgets(ctx, BikeWidget(), KoalaWidget())
-fun refreshAgents(ctx: Context) = refreshWidgets(ctx, AgentsWidget(), KoalaWidget())
+fun refreshKoala(ctx: Context) {
+    refreshWidgets(ctx, KoalaWidget())
+    refreshComplication(ctx, KoalaComplication::class.java)
+}
+
+fun refreshBike(ctx: Context) {
+    refreshWidgets(ctx, BikeWidget(), KoalaWidget())
+    refreshComplication(ctx, BikeComplication::class.java)
+    refreshComplication(ctx, KoalaComplication::class.java)
+}
+
+fun refreshAgents(ctx: Context) {
+    refreshWidgets(ctx, AgentsWidget(), KoalaWidget())
+    refreshComplication(ctx, ClaudeComplication::class.java)
+    refreshComplication(ctx, KoalaComplication::class.java)
+}
 
 private fun openApp(ctx: Context, route: String) = PendingIntentAction {
     PendingIntent.getActivity(

@@ -56,6 +56,56 @@
                 android:value="Watches your coding agents on your own PC (local network) and buzzes when they finish." />
         </service>
 
+        <!-- Complications (data on the watch face). -->
+        <service
+            android:name=".tiles.ClaudeComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_agent"
+            android:label="Claude libre"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="RANGED_VALUE,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="600" />
+        </service>
+        <service
+            android:name=".tiles.BikeComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_bike"
+            android:label="Bici"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="RANGED_VALUE,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="3600" />
+        </service>
+        <service
+            android:name=".tiles.KoalaComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_koala"
+            android:label="Koala"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="RANGED_VALUE,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="1800" />
+        </service>
+
         <!-- Widgets (Wear OS 7: small and large cards; a full tile on older watches). -->
         <service
             android:name=".tiles.KoalaWidgetService"
