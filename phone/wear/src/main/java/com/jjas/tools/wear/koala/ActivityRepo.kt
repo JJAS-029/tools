@@ -11,8 +11,7 @@ import androidx.health.services.client.HealthServices
 import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.UserActivityState
 import androidx.health.services.client.data.PassiveListenerConfig
-import com.jjas.tools.wear.tiles.KoalaTile
-import com.jjas.tools.wear.tiles.refreshTile
+import com.jjas.tools.wear.tiles.refreshKoala
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -77,7 +76,7 @@ object ActivityRepo {
             .putBoolean("sleepSupported", d.sleepSupported).putInt("stepGoal", d.stepGoal)
             .putInt("petBoost", d.petBoost).putLong("petTs", d.petTs)
             .apply()
-        refreshTile(app, KoalaTile::class.java)
+        refreshKoala(app)
     }
 
     /** Today's steps (-1 if the last count is from another day). */

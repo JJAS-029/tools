@@ -31,6 +31,9 @@
         <uses-library
             android:name="com.google.android.wearable"
             android:required="false" />
+        <uses-library
+            android:name="wear-sdk"
+            android:required="false" />
 
         <!-- Works without the phone; the phone adds extras later. -->
         <meta-data
@@ -53,42 +56,54 @@
                 android:value="Watches your coding agents on your own PC (local network) and buzzes when they finish." />
         </service>
 
-        <!-- Tiles (swipe from the watch face). -->
+        <!-- Widgets (Wear OS 7: small and large cards; a full tile on older watches). -->
         <service
-            android:name=".tiles.KoalaTile"
+            android:name=".tiles.KoalaWidgetService"
             android:exported="true"
             android:label="Koala"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
+                <action android:name="androidx.glance.wear.action.BIND_WIDGET_PROVIDER" />
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
             </intent-filter>
             <meta-data
+                android:name="androidx.glance.wear.widget.provider"
+                android:resource="@xml/widget_koala" />
+            <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
-                android:resource="@drawable/ko_happy_0" />
+                android:resource="@drawable/widget_koala_preview" />
         </service>
         <service
-            android:name=".tiles.AgentsTile"
+            android:name=".tiles.AgentsWidgetService"
             android:exported="true"
             android:label="Agentes"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
+                <action android:name="androidx.glance.wear.action.BIND_WIDGET_PROVIDER" />
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
             </intent-filter>
             <meta-data
+                android:name="androidx.glance.wear.widget.provider"
+                android:resource="@xml/widget_agents" />
+            <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
-                android:resource="@drawable/ic_stat_agent" />
+                android:resource="@drawable/widget_agents_preview" />
         </service>
         <service
-            android:name=".tiles.BikeTile"
+            android:name=".tiles.BikeWidgetService"
             android:exported="true"
             android:label="Bici"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
+                <action android:name="androidx.glance.wear.action.BIND_WIDGET_PROVIDER" />
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
             </intent-filter>
             <meta-data
+                android:name="androidx.glance.wear.widget.provider"
+                android:resource="@xml/widget_bike" />
+            <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
-                android:resource="@drawable/ic_launcher_foreground" />
+                android:resource="@drawable/widget_bike_preview" />
         </service>
 
         <activity

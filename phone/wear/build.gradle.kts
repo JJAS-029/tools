@@ -42,6 +42,7 @@ android {
     buildFeatures {
         compose = true
     }
+    useLibrary("wear-sdk") // Wear Widgets
 }
 
 dependencies {
@@ -57,6 +58,14 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.health:health-services-client:1.1.0-alpha05")
     implementation("com.google.guava:guava:33.3.1-android") // ListenableFuture (Health Services)
+    // Wear Widgets (Wear OS 7: small 2x1 / large 2x2 cards, several per page on Galaxy).
+    implementation("androidx.glance.wear:wear:1.0.0-alpha19")
+    implementation("androidx.glance.wear:wear-core:1.0.0-alpha19")
+    implementation("androidx.compose.remote:remote-creation-compose:1.0.0-alpha20")
+    implementation("androidx.compose.remote:remote-creation:1.0.0-alpha20")
+    implementation("androidx.compose.remote:remote-creation-core:1.0.0-alpha20")
+    implementation("androidx.compose.remote:remote-core:1.0.0-alpha20")
+    implementation("androidx.wear.compose.remote:remote-material3:1.0.0-alpha12")
     implementation("androidx.wear.tiles:tiles:1.6.2") // tiles: Koala, Agentes, Bici
     implementation("androidx.wear.protolayout:protolayout:1.4.2")
     implementation("androidx.wear:wear-input:1.2.0") // keyboard / voice to type the PC address
@@ -64,4 +73,10 @@ dependencies {
     testImplementation("org.json:json:20240303") // real org.json for DeskCalc tests
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.wear.compose.ui.tooling)
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions {
+        freeCompilerArgs.add("-opt-in=androidx.compose.remote.creation.compose.ExperimentalRemoteCreationComposeApi")
+    }
 }

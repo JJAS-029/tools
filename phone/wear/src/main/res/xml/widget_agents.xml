@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wearwidget-provider
+    description="Claude y Antigravity en tu PC"
+    group="widget_agents"
+    icon="@mipmap/ic_launcher"
+    label="Agentes"
+    preferredType="SMALL">
+
+    <container
+        type="SMALL"
+        previewImage="@drawable/widget_agents_preview" />
+
+    <container
+        type="LARGE"
+        previewImage="@drawable/widget_agents_preview" />
+
+</wearwidget-provider>

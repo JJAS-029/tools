@@ -6,9 +6,7 @@ import android.os.BatteryManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.jjas.tools.wear.tiles.BikeTile
-import com.jjas.tools.wear.tiles.KoalaTile
-import com.jjas.tools.wear.tiles.refreshTile
+import com.jjas.tools.wear.tiles.refreshBike
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -36,8 +34,7 @@ object BattRepo {
     fun updateBike(f: (Bike) -> Bike) {
         bike = f(bike)
         prefs.edit().putString("bike", bikeToJson(bike).toString()).apply()
-        refreshTile(app, BikeTile::class.java)
-        refreshTile(app, KoalaTile::class.java) // bike trips cheer the Koala up
+        refreshBike(app) // the bike widget, and the Koala (trips cheer it up)
     }
 
     fun updateWatch(f: (WatchBat) -> WatchBat) {
