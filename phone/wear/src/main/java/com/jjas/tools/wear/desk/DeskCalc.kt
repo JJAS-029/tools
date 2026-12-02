@@ -7,7 +7,10 @@ import kotlin.math.roundToInt
  * What the PC server (monitor_cel, `GET /api/state`) says about your agents and
  * the PC Koala. Pure logic (org.json only) so it runs in JUnit.
  */
-data class Quota(val usedPct: Int, val resetTs: Long)
+data class Quota(val usedPct: Int, val resetTs: Long) {
+    /** What's left (shown instead of what's used: "93% libre"). */
+    val freePct: Int get() = (100 - usedPct).coerceIn(0, 100)
+}
 
 data class Desk(
     val ts: Long, // when the watch fetched it

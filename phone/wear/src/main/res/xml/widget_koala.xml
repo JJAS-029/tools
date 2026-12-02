@@ -2,16 +2,16 @@
 <wearwidget-provider
     description="Tu koala: pasos, sueño, bici y código"
     group="widget_koala"
-    icon="@mipmap/ic_launcher"
+    icon="@drawable/ic_app"
     label="Koala"
     preferredType="SMALL">
 
     <container
         type="SMALL"
-        previewImage="@drawable/widget_koala_preview" />
+        previewImage="@drawable/widget_koala_small" />
 
     <container
         type="LARGE"
-        previewImage="@drawable/widget_koala_preview" />
+        previewImage="@drawable/widget_koala_large" />
 
 </wearwidget-provider>

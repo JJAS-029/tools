@@ -234,10 +234,10 @@ class AgentsWidget : GlanceWearWidget() {
         val now = System.currentTimeMillis()
         val d = DeskRepo.desk
         val c5 = d?.claude5h
-        val pct = c5?.usedPct ?: 0
+        val pct = c5?.freePct ?: 0 // what's left, not what's used
         val color = when {
-            pct >= 90 -> Color(0xFFFF6B6B)
-            pct >= 70 -> Color(0xFFFFB74D)
+            pct <= 10 -> Color(0xFFFF6B6B)
+            pct <= 30 -> Color(0xFFFFB74D)
             else -> CLAUDE
         }
         val title = when {
@@ -249,14 +249,14 @@ class AgentsWidget : GlanceWearWidget() {
         val sub = when {
             d == null -> "Ábrelo para conectar"
             now - d.ts > 10 * 60_000L -> "Hace ${fmtSpan(now - d.ts)}"
-            c5 != null -> "5 h · ${fmtReset(c5.resetTs, now)}"
+            c5 != null -> "libre · ${fmtReset(c5.resetTs, now)}"
             else -> ""
         }
         val value = if (c5 != null) "$pct%" else "—"
         val big = large(params)
         return doc {
             if (big) LargeCard(context, "agents", { Ring(pct, color, value, 72) }, title,
-                d?.claudeWeek?.let { "Semana ${it.usedPct}% · $sub" } ?: sub)
+                d?.claudeWeek?.let { "Semana ${it.freePct}% libre" } ?: sub)
             else SmallCard(context, "agents", { Ring(pct, color, value, 44) }, title, sub)
         }
     }

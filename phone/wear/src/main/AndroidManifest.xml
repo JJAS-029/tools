@@ -21,8 +21,8 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@drawable/ic_app"
+        android:roundIcon="@drawable/ic_app"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault"
@@ -59,7 +59,7 @@
         <!-- Widgets (Wear OS 7: small and large cards; a full tile on older watches). -->
         <service
             android:name=".tiles.KoalaWidgetService"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/ic_app"
             android:exported="true"
             android:label="Koala"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
@@ -72,11 +72,11 @@
                 android:resource="@xml/widget_koala" />
             <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
-                android:resource="@drawable/widget_koala_preview" />
+                android:resource="@drawable/widget_koala_large" />
         </service>
         <service
             android:name=".tiles.AgentsWidgetService"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/ic_app"
             android:exported="true"
             android:label="Agentes"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
@@ -89,11 +89,11 @@
                 android:resource="@xml/widget_agents" />
             <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
-                android:resource="@drawable/widget_agents_preview" />
+                android:resource="@drawable/widget_agents_large" />
         </service>
         <service
             android:name=".tiles.BikeWidgetService"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/ic_app"
             android:exported="true"
             android:label="Bici"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
@@ -106,7 +106,7 @@
                 android:resource="@xml/widget_bike" />
             <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
-                android:resource="@drawable/widget_bike_preview" />
+                android:resource="@drawable/widget_bike_large" />
         </service>
 
         <activity
