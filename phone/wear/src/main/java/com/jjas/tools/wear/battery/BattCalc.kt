@@ -92,7 +92,16 @@ fun bikeCharge(b: Bike, now: Long): Bike {
 /** Adds a trip of use [idx]. The first trip ever assumes the bike started full. */
 fun bikeAddTrip(b: Bike, idx: Int, now: Long): Bike {
     val use = b.uses.getOrNull(idx) ?: return b
-    val trips = (b.trips + Trip(use.km.toDouble(), now)).toMutableList()
+    return bikeAddKm(b, use.km.toDouble(), now)
+}
+
+const val MIN_RIDE_KM = 0.2 // shorter rides (a test, a parking lap) aren't logged
+const val CHARGE_WARN_PCT = 25 // "carga la bici" at this level or less
+
+/** A ride measured by the watch (GPS): logs its real km. */
+fun bikeAddKm(b: Bike, km: Double, now: Long): Bike {
+    if (km < MIN_RIDE_KM) return b
+    val trips = (b.trips + Trip(round1(km), now)).toMutableList()
     if (trips.size > MAX_TRIPS) {
         val a = trips.removeAt(0)
         trips[0] = Trip(a.km + trips[0].km, trips[0].ts)
@@ -102,6 +111,14 @@ fun bikeAddTrip(b: Bike, idx: Int, now: Long): Bike {
         trips = trips,
         totalTrips = b.totalTrips + 1,
     )
+}
+
+/** True when this trip took the bike to the charge warning (only once: it was above before). */
+fun bikeNeedsCharge(before: Bike, after: Bike, now: Long): Boolean {
+    if (after.chargeTs == 0L) return false
+    val was = bikeState(before, now).pct
+    val now2 = bikeState(after, now).pct
+    return was > CHARGE_WARN_PCT && now2 <= CHARGE_WARN_PCT
 }
 
 fun bikeUndo(b: Bike): Bike =

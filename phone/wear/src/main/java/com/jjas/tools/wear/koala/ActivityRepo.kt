@@ -88,6 +88,32 @@ object ActivityRepo {
     // ---------- Written by the background service ----------
     fun onSteps(steps: Long, ts: Long) = save(day.copy(steps = steps, stepsDay = dayOf(ts)))
 
+    // ---------- Rides tracked by another app (Samsung Health…) ----------
+    /** Today's distance (passive DISTANCE_DAILY), the baseline for a ride another app tracks. */
+    fun onDistance(meters: Double) { prefs.edit().putFloat("distToday", meters.toFloat()).apply() }
+
+    /**
+     * Another app started / stopped a cycling exercise. When it stops, the distance
+     * walked by the watch meanwhile is the ride: it goes to Baterías.
+     */
+    fun onOtherAppBike(riding: Boolean, ctx: Context) {
+        val dist = prefs.getFloat("distToday", -1f)
+        val start = prefs.getFloat("rideStartM", -1f)
+        if (riding) {
+            if (start < 0 && dist >= 0) prefs.edit().putFloat("rideStartM", dist).apply()
+            return
+        }
+        if (start < 0) return
+        prefs.edit().remove("rideStartM").apply()
+        if (com.jjas.tools.wear.battery.Ride.live.active) return // our own «Rodada» logs itself
+        val km = (dist - start) / 1000.0
+        Log.i(TAG, "other app's bike ride: ${"%.2f".format(km)} km")
+        if (km > 0) {
+            com.jjas.tools.wear.battery.BattRepo.init(ctx)
+            com.jjas.tools.wear.battery.BattRepo.logRide(ctx, km)
+        }
+    }
+
     fun onActivityState(asleep: Boolean, ts: Long) =
         save(day.copy(sleep = onSleepState(day.sleep, asleep, ts, ::dayOf), asleepNow = asleep))
 
@@ -111,11 +137,15 @@ object ActivityRepo {
             val c = runCatching { caps.get() }.getOrNull()
             val sleepOk = c?.supportedUserActivityStates?.contains(UserActivityState.USER_ACTIVITY_ASLEEP) ?: false
             val stepsOk = c?.supportedDataTypesPassiveMonitoring?.contains(DataType.STEPS_DAILY) ?: false
-            Log.i(TAG, "capabilities: steps=$stepsOk sleep=$sleepOk")
+            val distOk = c?.supportedDataTypesPassiveMonitoring?.contains(DataType.DISTANCE_DAILY) ?: false
+            Log.i(TAG, "capabilities: steps=$stepsOk sleep=$sleepOk distance=$distOk")
             save(day.copy(sleepSupported = sleepOk))
             val config = PassiveListenerConfig.builder()
-                .setDataTypes(if (stepsOk) setOf(DataType.STEPS_DAILY) else emptySet())
-                .setShouldUserActivityInfoBeRequested(sleepOk)
+                .setDataTypes(
+                    setOfNotNull(DataType.STEPS_DAILY.takeIf { stepsOk }, DataType.DISTANCE_DAILY.takeIf { distOk })
+                )
+                // Asleep/awake for the Koala, and "exercising" to catch bike rides from other apps.
+                .setShouldUserActivityInfoBeRequested(true)
                 .build()
             val f = client.setPassiveListenerServiceAsync(PassiveService::class.java, config)
             f.addListener({

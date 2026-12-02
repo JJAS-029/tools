@@ -93,9 +93,13 @@ fun WearApp(startRoute: String? = null) {
                     BatteriesScreen(onBike = { nav.navigate("bike") }, onWatch = { nav.navigate("watchbat") })
                 }
                 composable("bike") {
-                    BikeScreen(onEdit = { BattRepo.editIdx = it; nav.navigate("editkm") })
+                    BikeScreen(
+                        onEdit = { BattRepo.editIdx = it; nav.navigate("editkm") },
+                        onRide = { nav.navigate("ride") },
+                    )
                 }
                 composable("watchbat") { WatchBatScreen() }
+                composable("ride") { com.jjas.tools.wear.battery.RideScreen() }
                 composable("koala") { KoalaScreen() }
                 composable("agents") { AgentsScreen() }
                 composable("places") { PlacesScreen(onGo = { nav.navigate("placego/$it") }) }

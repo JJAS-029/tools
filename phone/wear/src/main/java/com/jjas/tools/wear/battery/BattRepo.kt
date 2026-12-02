@@ -37,6 +37,33 @@ object BattRepo {
         refreshBike(app) // the bike widget, and the Koala (trips cheer it up)
     }
 
+    /**
+     * A ride measured by the watch (own «Rodada» or one detected from another app):
+     * logs its km and warns once when the bike drops to 25 %.
+     */
+    fun logRide(ctx: Context, km: Double) {
+        val now = System.currentTimeMillis()
+        val before = bike
+        updateBike { bikeAddKm(it, km, now) }
+        if (bike === before) return // too short
+        android.util.Log.i("Ride", "logged ${fmtKm(km)} km")
+        if (bikeNeedsCharge(before, bike, now)) chargeReminder(ctx, bikeState(bike, now))
+    }
+
+    private fun chargeReminder(ctx: Context, s: BikeState) {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(
+            android.app.NotificationChannel("bike_charge", "Cargar la bici", android.app.NotificationManager.IMPORTANCE_HIGH)
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(ctx, "bike_charge")
+            .setSmallIcon(com.jjas.tools.wear.R.drawable.ic_stat_bike)
+            .setContentTitle("Carga la bici")
+            .setContentText("Le queda ${s.pct}% · ${fmtKm(s.remaining)} km")
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(61, n) }
+    }
+
     fun updateWatch(f: (WatchBat) -> WatchBat) {
         watch = f(watch)
         prefs.edit().putString("watch", watchToJson(watch).toString()).apply()

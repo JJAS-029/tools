@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- «Rodada»: GPS distance while the screen is off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -45,6 +47,12 @@
             android:name=".koala.PassiveService"
             android:exported="true"
             android:permission="com.google.android.wearable.healthservices.permission.PASSIVE_DATA_BINDING" />
+
+        <!-- «Rodada» en bici (Health Services, GPS). -->
+        <service
+            android:name=".battery.RideService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <!-- Agentes: Permitir / Denegar buttons of "Claude pide…". -->
         <receiver

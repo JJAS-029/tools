@@ -80,4 +80,20 @@ class BattCalcTest {
         assertEquals("8", fmtKm(8.0))
         assertEquals(0xFFFFB4AB, levelColor(15))
     }
+
+    @Test
+    fun ridesLogTheirRealKm() {
+        val t = 1_000_000_000L
+        val b = bikeCharge(Bike(rangeKm = 50), t)
+        assertEquals(b, bikeAddKm(b, 0.1, t + 1)) // too short: not logged
+        val after = bikeAddKm(b, 7.46, t + 2)
+        assertEquals(7.5, after.trips.last().km, 0.001)
+        assertEquals(b.totalTrips + 1, after.totalTrips)
+        // Warns once when crossing 25 %: 50 km range, 36 used = 28 %, +2 = 24 %.
+        val near = (1..4).fold(b) { x, i -> bikeAddKm(x, 9.0, t + 10 + i) }
+        assertEquals(false, bikeNeedsCharge(b, near, t + 20))
+        val low = bikeAddKm(near, 2.0, t + 30)
+        assertEquals(true, bikeNeedsCharge(near, low, t + 30))
+        assertEquals(false, bikeNeedsCharge(low, bikeAddKm(low, 1.0, t + 40), t + 40))
+    }
 }

@@ -87,7 +87,7 @@ fun BatteriesScreen(onBike: () -> Unit, onWatch: () -> Unit) {
 }
 
 @Composable
-fun BikeScreen(onEdit: (Int) -> Unit) {
+fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit) {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val b = BattRepo.bike
@@ -111,6 +111,10 @@ fun BikeScreen(onEdit: (Int) -> Unit) {
                 if (s.daily > 0) "Cargar · ${fmtKm(s.daily)} km/día" else "Cuándo cargar")
             info(spec, "Hace ${fmtDur(s.sinceMs)}", "Carga · ${fmtKm(s.used)} km usados")
         }
+        // Measured with GPS: the real km are logged at the end (the fixed uses below stay as a quick option).
+        action(spec, if (Ride.live.active) "Rodada en curso" else "Empezar rodada",
+            if (Ride.live.active) "${fmtKm(Ride.live.meters / 1000)} km · toca para verla" else "Mide los km con el GPS",
+            Icons.Rounded.DirectionsBike, Tone.FILLED) { onRide() }
         b.uses.forEachIndexed { i, u ->
             val left = s.left[i]
             action(spec, u.n,

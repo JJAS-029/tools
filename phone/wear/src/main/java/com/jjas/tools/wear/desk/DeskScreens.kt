@@ -112,13 +112,15 @@ fun AgentsScreen() {
         if (!text.isNullOrBlank()) scope.launch {
             val sent = DeskRepo.send(voiceMode, text.toString(),
                 if (voiceMode == "pregunta") null else DeskRepo.repo, follow = voiceFollow)
+            // In "auto" the PC picks the agent: read it back before saying who got it.
+            val who = if (sent == DeskRepo.Sent.OK) DeskRepo.fetch()?.job?.agent.orEmpty() else ""
+            val name = agentLabel(who.ifBlank { DeskRepo.agent }).takeIf { it != "Auto" } ?: "tu agente"
             Toast.makeText(ctx, when (sent) {
-                DeskRepo.Sent.OK -> if (voiceMode == "idea") "Anotando…" else "Enviado a Claude"
-                DeskRepo.Sent.BUSY -> "Claude sigue con lo anterior"
+                DeskRepo.Sent.OK -> if (voiceMode == "idea") "Anotando…" else "Enviado a $name"
+                DeskRepo.Sent.BUSY -> "Sigue con lo anterior"
                 DeskRepo.Sent.BAD_TOKEN -> "Token incorrecto"
                 DeskRepo.Sent.OFFLINE -> "Sin conexión con la PC"
             }, Toast.LENGTH_SHORT).show()
-            DeskRepo.fetch()
         }
     }
     val startDictation: (String, String, Boolean) -> Unit = { mode, label, follow ->

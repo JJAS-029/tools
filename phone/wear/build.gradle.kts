@@ -58,6 +58,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.health:health-services-client:1.1.0-alpha05")
     implementation("com.google.guava:guava:33.3.1-android") // ListenableFuture (Health Services)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.9.0") // .await() on those futures
     // Wear Widgets (Wear OS 7: small 2x1 / large 2x2 cards, several per page on Galaxy).
     implementation("androidx.glance.wear:wear:1.0.0-alpha19")
     implementation("androidx.glance.wear:wear-core:1.0.0-alpha19")

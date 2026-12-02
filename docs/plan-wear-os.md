@@ -14,7 +14,7 @@
 | ✅ | Fase 7 · `watch/` a `legacy/`, README de Wear OS | hecho |
 | ✅ | Contrato de datos del koala (monitor_cel 2026-12-01): cuotas como «% libre», Claude azul, ⚠ con ≤ 25 %, «Se renueva…» | hecho |
 | ✅ | Fase 2 · Aprobar permisos de Claude desde el reloj | **probado con un permiso real** (2026-12-01): vibró y se aprobó desde el reloj |
-| ⬜ | Fase 4 · Bici automática y «Salí en bici» | pendiente |
+| ✅ | Fase 4 · Bici automática: «Rodada» con GPS, detección de Samsung Health, aviso de carga | probado en casa (empieza, mide, «muy corta»); falta una rodada real. «Salí en bici» al teléfono queda pendiente |
 | ✅ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | **probado dictando desde el reloj** (2026-12-01): pregunta respondida en 5 s; falta probar una tarea con permiso |
 | ⬜ | Fase 6 · Pasar del Fit 3: Metro, Bici Kit, Mi jornada, agua, cuenta, QR, Anki | pendiente |
 | ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
@@ -130,7 +130,20 @@ monitor_cel (src/permisos.js) ── /api/state: permiso ──► reloj: vibra 
   (promedio de sus 3 barras).
 - Se actualizan solos: viaje en bici, pasos nuevos o cambio de agente.
 
-### Fase 4: bici automática
+### ✅ Fase 4: bici automática (hecha 2026-12-01)
+- **«Rodada»** (Bici → Empezar rodada): ejercicio BIKING de Health Services con
+  GPS (distancia y velocidad), sigue con la pantalla apagada (servicio en primer
+  plano tipo location). Al terminar, los km reales van a Baterías (`bikeAddKm`;
+  menos de 0.2 km no cuenta) y alegran al Koala.
+- **Automático**: si otra app (Samsung Health) lleva un ejercicio de bici, el
+  reloj lo nota por `UserActivityInfo` (EXERCISE + BIKING + OTHER_APP) y descuenta
+  la distancia del día (`DISTANCE_DAILY`) recorrida mientras tanto. Por probar:
+  no se sabe si Samsung Health usa Health Services.
+- **Aviso «Carga la bici»** una sola vez al bajar al 25 %.
+- Pendiente: «Salí en bici» → teléfono (modo seguro) cuando se reinstale la app
+  del teléfono.
+
+Idea original:
 - Health Services detecta recorridos en bici (`ExerciseInfo` / estado
   `USER_ACTIVITY_EXERCISE`) y descuenta los km de Baterías al terminar. Ya no
   hay que tocar «Trabajo».
