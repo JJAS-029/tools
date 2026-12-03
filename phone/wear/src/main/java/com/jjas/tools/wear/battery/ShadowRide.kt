@@ -70,9 +70,10 @@ object ShadowRide {
 
     internal fun onFixes(ctx: Context, result: LocationResult) {
         if (!active(ctx)) return
-        var t = load(ctx)
+        val old = load(ctx)
+        var t = old
         for (l in result.locations) t = addFix(t, l.latitude, l.longitude, l.accuracy, l.time)
-        save(ctx, t, true)
+        if (t != old) save(ctx, t, true)
         Log.i(TAG, "shadow ride: ${result.locations.size} fixes, ${"%.0f".format(t.meters)} m")
     }
 

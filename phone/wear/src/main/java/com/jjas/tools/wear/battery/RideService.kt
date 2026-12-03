@@ -145,10 +145,14 @@ class RideService : Service() {
         }
     }
 
+    private var lastText = ""
+
     private fun updateNotif() {
         val l = Ride.live
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIF_ID, notif("${fmtKm(l.meters / 1000)} km · ${"%.0f".format(l.speedMs * 3.6)} km/h"))
+        val text = "${fmtKm(l.meters / 1000)} km · ${"%.0f".format(l.speedMs * 3.6)} km/h"
+        if (text == lastText) return
+        lastText = text
+        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notif(text))
     }
 
     private fun notif(text: String) = NotificationCompat.Builder(this, CHANNEL)

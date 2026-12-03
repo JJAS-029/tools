@@ -243,7 +243,7 @@ class AgentsWidget : GlanceWearWidget() {
     override suspend fun provideWidgetData(context: Context, params: WearWidgetParams): WearWidgetData {
         initRepos(context)
         // A quick reading if the PC is reachable; otherwise the last one saved.
-        if (DeskRepo.hasLanPermission(context)) withTimeoutOrNull(6_000) { DeskRepo.fetch() }
+        // No network here (rule W2): the screen and «Avisarme» keep DeskRepo.desk fresh.
         val now = System.currentTimeMillis()
         val d = DeskRepo.desk
         val c5 = d?.claude5h

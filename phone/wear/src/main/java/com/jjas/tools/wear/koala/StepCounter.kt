@@ -63,7 +63,9 @@ object StepCounter {
         val c = readCounter(ctx) ?: return
         val now = System.currentTimeMillis()
         val bootDay = ActivityRepo.dayOf(now - SystemClock.elapsedRealtime())
-        val t = onCounter(load(ctx), c, ActivityRepo.dayOf(now), bootDay)
+        val old = load(ctx)
+        val t = onCounter(old, c, ActivityRepo.dayOf(now), bootDay)
+        if (t == old) return
         save(ctx, t)
         ActivityRepo.init(ctx)
         ActivityRepo.onSteps(t.today, now)

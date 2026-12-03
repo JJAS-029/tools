@@ -68,6 +68,7 @@ object ActivityRepo {
     }
 
     private fun save(d: Day) {
+        if (d == day) return // nothing changed: no write, no widget redraw
         day = d
         prefs.edit()
             .putLong("steps", d.steps).putLong("stepsDay", d.stepsDay)
@@ -92,7 +93,7 @@ object ActivityRepo {
      */
     fun onSteps(steps: Long, ts: Long) {
         val d = dayOf(ts)
-        if (d == day.stepsDay && steps < day.steps) return
+        if (d == day.stepsDay && steps <= day.steps) return
         save(day.copy(steps = steps, stepsDay = d))
     }
 

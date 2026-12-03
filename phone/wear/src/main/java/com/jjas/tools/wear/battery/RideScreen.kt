@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.jjas.tools.wear.ui.Tone
+import com.jjas.tools.wear.ui.WhileVisible
 import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.info
@@ -36,7 +37,10 @@ fun RideScreen() {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    // The time shows minutes: refresh every 10 s, only while riding and the screen is on.
+    WhileVisible(Ride.live.active) {
+        while (Ride.live.active) { now = System.currentTimeMillis(); delay(10_000) }
+    }
     val needed = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACTIVITY_RECOGNITION)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.all { it }) RideService.start(ctx)

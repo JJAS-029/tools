@@ -11,6 +11,7 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.os.Looper
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,8 +74,9 @@ object PlacesRepo {
 fun rememberLocation(enabled: Boolean): Location? {
     val ctx = LocalContext.current
     var loc by remember { mutableStateOf<Location?>(null) }
-    DisposableEffect(enabled) {
-        if (!enabled) return@DisposableEffect onDispose {}
+    // Resume/Pause: GPS stops when the screen turns off (rule S2), not only on leaving.
+    LifecycleResumeEffect(enabled) {
+        if (!enabled) return@LifecycleResumeEffect onPauseOrDispose {}
         val client = LocationServices.getFusedLocationProviderClient(ctx)
         val cb = object : LocationCallback() {
             override fun onLocationResult(r: LocationResult) {
@@ -84,7 +86,7 @@ fun rememberLocation(enabled: Boolean): Location? {
         client.lastLocation.addOnSuccessListener { last -> if (loc == null && last != null) loc = last }
         val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2_000).build()
         client.requestLocationUpdates(req, cb, Looper.getMainLooper())
-        onDispose { client.removeLocationUpdates(cb) }
+        onPauseOrDispose { client.removeLocationUpdates(cb) }
     }
     return loc
 }
@@ -94,7 +96,7 @@ fun rememberLocation(enabled: Boolean): Location? {
  * corrected to true north when the location is known. -1 if there's no compass.
  */
 @Composable
-fun rememberHeading(loc: Location?): Float {
+fun rememberHeading(loc: Location?, enabled: Boolean = true): Float {
     val ctx = LocalContext.current
     var heading by remember { mutableFloatStateOf(-1f) }
     val declination = remember(loc?.latitude?.toInt(), loc?.longitude?.toInt()) {
@@ -103,7 +105,8 @@ fun rememberHeading(loc: Location?): Float {
                 System.currentTimeMillis()).declination
         } ?: 0f
     }
-    DisposableEffect(declination) {
+    LifecycleResumeEffect(declination, enabled) {
+        if (!enabled) return@LifecycleResumeEffect onPauseOrDispose {}
         val sm = ctx.getSystemService(SensorManager::class.java)
         val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val rot = FloatArray(9)
@@ -119,7 +122,7 @@ fun rememberHeading(loc: Location?): Float {
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
         if (sensor != null) sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
-        onDispose { sm.unregisterListener(listener) }
+        onPauseOrDispose { sm.unregisterListener(listener) }
     }
     return heading
 }

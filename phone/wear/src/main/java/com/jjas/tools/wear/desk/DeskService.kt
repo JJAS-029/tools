@@ -64,6 +64,9 @@ class DeskService : Service() {
                 fails = 0
                 val (events, t) = deskEvents(prev, cur, track)
                 track = t
+                // Compare with the previous reading BEFORE replacing it.
+                val changed = prev == null || cur.who != lastWho || cur.needs != lastNeeds ||
+                    cur.permission != prev?.permission
                 prev = cur
                 events.forEach { alert(it) }
                 // Answered on the PC (or it expired): take the buttons off the watch.
@@ -71,9 +74,7 @@ class DeskService : Service() {
                     getSystemService(NotificationManager::class.java).cancel(it)
                     askNotif = null
                 }
-                if (prev == null || cur.who != lastWho || cur.needs != lastNeeds || cur.permission != prev.permission) {
-                    refreshAgents(this)
-                }
+                if (changed) refreshAgents(this)
                 lastWho = cur.who
                 lastNeeds = cur.needs
                 if (cur.working) lastBusy = now
@@ -108,8 +109,12 @@ class DeskService : Service() {
             d.who != null -> "${d.who} trabajando"
             else -> "Nadie trabaja ahora"
         }
+        if (text == lastOngoing) return // same text: don't wake SystemUI for nothing
+        lastOngoing = text
         getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing(text))
     }
+
+    private var lastOngoing = ""
 
     private fun ongoing(text: String): Notification =
         NotificationCompat.Builder(this, CH_ONGOING)

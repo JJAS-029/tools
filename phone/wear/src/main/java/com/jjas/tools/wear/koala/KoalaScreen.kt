@@ -48,7 +48,9 @@ import com.jjas.tools.wear.R
 import com.jjas.tools.wear.battery.BattRepo
 import com.jjas.tools.wear.desk.DeskRepo
 import com.jjas.tools.wear.desk.fmtSpan
+import com.jjas.tools.wear.ui.HoldWifiWhileVisible
 import com.jjas.tools.wear.ui.Tone
+import com.jjas.tools.wear.ui.WhileVisible
 import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
@@ -86,23 +88,17 @@ fun KoalaScreen() {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (hasPerm) ActivityRepo.register(ctx) else askPerm.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-        while (true) {
-            StepCounter.update(ctx)
-            ActivityRepo.reload()
-            now = System.currentTimeMillis()
-            delay(30_000)
-        }
     }
-    // The coding half: the PC Koala (commits, AI quotas, agents), if reachable.
-    DisposableEffect(Unit) {
-        DeskRepo.holdWifi()
-        onDispose { DeskRepo.releaseWifi() }
-    }
-    LaunchedEffect(Unit) {
-        if (!DeskRepo.hasLanPermission(ctx)) return@LaunchedEffect // asked in Agentes
+    // One loop while the screen is on: steps, saved state and the PC (the coding half).
+    val lan = DeskRepo.hasLanPermission(ctx)
+    HoldWifiWhileVisible(lan)
+    WhileVisible(lan) {
+        var tick = 0
         while (true) {
-            DeskRepo.fetch()
+            if (tick % 2 == 0) { StepCounter.update(ctx); ActivityRepo.reload() } // every 30 s
+            if (lan) DeskRepo.fetch()
             now = System.currentTimeMillis()
+            tick++
             delay(15_000)
         }
     }
@@ -116,9 +112,7 @@ fun KoalaScreen() {
 
     // Two-frame animation.
     var frame by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) { delay(750); frame = 1 - frame }
-    }
+    WhileVisible { while (true) { delay(750); frame = 1 - frame } }
 
     val d = ActivityRepo.day
     val steps = ActivityRepo.stepsToday()

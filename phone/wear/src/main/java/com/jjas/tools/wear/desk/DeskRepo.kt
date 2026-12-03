@@ -189,6 +189,8 @@ object DeskRepo {
         if (active != null &&
             cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         ) return active
+        // Nobody asked for Wi-Fi (a widget, a receiver): don't sit waiting for it.
+        if (holders == 0) return null
         val w = withTimeoutOrNull(8_000) { while (wifi == null) delay(200); wifi }
         Log.i(TAG, "wifi: ${w ?: "not available"}")
         return w
@@ -212,22 +214,19 @@ object DeskRepo {
         } finally { c.disconnect() }
     }.onFailure { Log.w(TAG, "GET $url: $it") }.getOrNull()
 
-    /** Reads the server. Returns the new reading, or null if it isn't reachable. */
-    suspend fun fetch(): Desk? = withContext(Dispatchers.IO) {
-        if (server.isEmpty() && !search()) { link = Link.NOT_FOUND; return@withContext null }
+    /**
+     * Reads the server. Returns the new reading, or null if it isn't reachable.
+     * [allowSearch]: only a visible screen may sweep the network for the PC (253
+     * connections), at most every 2 minutes; services and widgets never do.
+     */
+    suspend fun fetch(allowSearch: Boolean = false): Desk? = withContext(Dispatchers.IO) {
+        val mayScan = allowSearch && hasLanPermission(app) &&
+            System.currentTimeMillis() - lastSearch > SEARCH_EVERY_MS
+        if (server.isEmpty() && !(mayScan && search())) { link = Link.NOT_FOUND; return@withContext null }
         val net = waitWifi()
         var body = get(net, "$server/api/state")
         if (body == null || !body.contains("necesidades")) {
-            // The router gives the PC a new IP now and then: look for it again
-            // (at most every 2 minutes).
-            val t = System.currentTimeMillis()
-            if (t - lastSearch > 120_000 && hasLanPermission(app)) {
-                lastSearch = t
-                if (search()) body = get(net, "$server/api/state")
-            }
-        }
-        if (body == null || !body.contains("necesidades")) {
-            // Maybe you're at the other place: try the other saved PCs.
+            // Maybe you're at the other place: try the other saved PCs first (cheap).
             for ((i, p) in pcs.withIndex()) {
                 if (i == pcIndex || p.url.isEmpty()) continue
                 val b = get(net, "${p.url}/api/state", 2500)
@@ -238,6 +237,10 @@ object DeskRepo {
                 }
             }
         }
+        if ((body == null || !body.contains("necesidades")) && mayScan) {
+            // The router gives the PC a new IP now and then: look for it again.
+            if (search()) body = get(net, "$server/api/state")
+        }
         if (body == null || !body.contains("necesidades")) {
             link = Link.OFFLINE
             return@withContext null
@@ -247,9 +250,17 @@ object DeskRepo {
         desk = d
         link = Link.OK
         if (d.host.isNotBlank() && pcs.getOrNull(pcIndex)?.host != d.host) updateCurrent { it.copy(host = d.host) }
-        prefs.edit().putString("last", body).putLong("lastTs", now).apply()
+        // Saved for offline use; writing ~15 KB on every reading is wasteful (rule A1/A2).
+        if (now - lastPersist > PERSIST_EVERY_MS) {
+            lastPersist = now
+            prefs.edit().putString("last", body).putLong("lastTs", now).apply()
+        }
         d
     }
+
+    private var lastPersist = 0L
+    private const val PERSIST_EVERY_MS = 60_000L
+    private const val SEARCH_EVERY_MS = 120_000L
 
     /** Sends an action to the PC Koala (fire and forget). */
     suspend fun post(json: String) = withContext(Dispatchers.IO) {
@@ -352,6 +363,7 @@ object DeskRepo {
      * 4747 on every address, then confirms with /api/state.
      */
     suspend fun search(): Boolean = withContext(Dispatchers.IO) {
+        lastSearch = System.currentTimeMillis()
         link = Link.SEARCHING
         val net = waitWifi()
         val cm = app.getSystemService(ConnectivityManager::class.java)

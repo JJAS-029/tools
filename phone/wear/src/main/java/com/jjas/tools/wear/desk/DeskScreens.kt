@@ -47,7 +47,9 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.input.RemoteInputIntentHelper
+import com.jjas.tools.wear.ui.HoldWifiWhileVisible
 import com.jjas.tools.wear.ui.Tone
+import com.jjas.tools.wear.ui.WhileVisible
 import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.WavyRing
 import com.jjas.tools.wear.ui.action
@@ -79,18 +81,16 @@ fun AgentsScreen() {
     var claudeSince by remember { mutableLongStateOf(0L) }
     var agySince by remember { mutableLongStateOf(0L) }
 
-    DisposableEffect(Unit) {
-        DeskRepo.holdWifi()
-        onDispose { DeskRepo.releaseWifi() }
-    }
     // Android 17: permission to talk to devices on your own network.
     var lanOk by remember { mutableStateOf(DeskRepo.hasLanPermission(ctx)) }
     val askLan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { lanOk = it }
-    LaunchedEffect(lanOk) {
-        if (!lanOk) { askLan.launch(LAN_PERMISSION); return@LaunchedEffect }
-        if (DeskRepo.server.isEmpty()) DeskRepo.search()
+    LaunchedEffect(lanOk) { if (!lanOk) askLan.launch(LAN_PERMISSION) }
+    // Wi-Fi and reading only while the screen is on (they stop when it turns off).
+    HoldWifiWhileVisible(lanOk)
+    WhileVisible(lanOk) {
+        if (!lanOk) return@WhileVisible
         while (true) {
-            val d = DeskRepo.fetch()
+            val d = DeskRepo.fetch(allowSearch = true)
             now = System.currentTimeMillis()
             if (d != null) {
                 claudeSince = if (d.claude) (if (claudeSince == 0L) now else claudeSince) else 0L

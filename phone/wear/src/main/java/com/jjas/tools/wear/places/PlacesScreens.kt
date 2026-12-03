@@ -137,12 +137,14 @@ fun PlaceGoScreen(idx: Int) {
     val ctx = LocalContext.current
     val perm = rememberLocationPermission()
     val loc = rememberLocation(perm)
-    val heading = rememberHeading(loc)
-    val p = PlacesRepo.places.getOrNull(idx) ?: return
-
-    val dist = loc?.let { haversineM(it.latitude, it.longitude, p.lat, p.lon) }
-    val brg = loc?.let { bearingDeg(it.latitude, it.longitude, p.lat, p.lon) }
+    val p = PlacesRepo.places.getOrNull(idx)
+    val dist = if (p == null) null else loc?.let { haversineM(it.latitude, it.longitude, p.lat, p.lon) }
     val arrived = dist != null && dist <= ARRIVED_M
+    // Once you arrived the arrow isn't shown: turn the compass off.
+    val heading = rememberHeading(loc, enabled = !arrived)
+    if (p == null) return
+
+    val brg = loc?.let { bearingDeg(it.latitude, it.longitude, p.lat, p.lon) }
 
     var buzzed by remember { mutableStateOf(false) }
     LaunchedEffect(arrived) {

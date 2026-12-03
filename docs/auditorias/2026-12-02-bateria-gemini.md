@@ -1,5 +1,15 @@
 # Auditoría de batería (Gemini + EGM), 2026-12-02
 
+## Estado de los arreglos
+- **Tanda 1 (hecha 2026-12-02):** #1 y #2 (pantallas solo trabajan visibles: `ui/Visible.kt`), #4 (GPS y brújula
+  con `LifecycleResumeEffect`, brújula apagada al llegar), #6 (barridos solo desde una pantalla visible, cada
+  2 min, primero las otras PCs), #7 (animación y reloj de Rodada solo visibles; Rodada cada 10 s), #8 (bug de
+  `DeskService`, widget sin red, `waitWifi` no espera si nadie pidió Wi‑Fi), #10 y #11 (guardar/redibujar solo si
+  cambió; estado de la PC a disco cada 60 s; notificaciones solo si cambia el texto). Verificado: con la pantalla
+  apagada la app suelta el Wi‑Fi y no consulta la PC.
+- **Tanda 2 (pendiente):** #5, Wi‑Fi de «Avisarme» entre lecturas, #9, #12, #13, #14.
+- **Tanda 3 (pendiente):** #3 (avisos en vivo por SSE).
+
 Revisores: auditor_bateria (docs/reviewers) y egm-codebase-details, con `agy` en modo solo lectura sobre
 [docs/designs/wear-energia.md](../designs/wear-energia.md) y el código de `phone/wear`. Hallazgos verificados
 por Claude: #6, #8 y #10 confirmados en el código.

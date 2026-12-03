@@ -32,7 +32,9 @@ object BattRepo {
     }
 
     fun updateBike(f: (Bike) -> Bike) {
-        bike = f(bike)
+        val next = f(bike)
+        if (next == bike) return
+        bike = next
         prefs.edit().putString("bike", bikeToJson(bike).toString()).apply()
         refreshBike(app) // the bike widget, and the Koala (trips cheer it up)
     }
@@ -44,8 +46,9 @@ object BattRepo {
     fun logRide(ctx: Context, km: Double) {
         val now = System.currentTimeMillis()
         val before = bike
-        updateBike { bikeAddKm(it, km, now) }
-        if (bike === before) return // too short
+        val next = bikeAddKm(before, km, now)
+        if (next == before) return // too short: nothing to save or redraw
+        updateBike { next }
         android.util.Log.i("Ride", "logged ${fmtKm(km)} km")
         if (bikeNeedsCharge(before, bike, now)) chargeReminder(ctx, bikeState(bike, now))
     }
