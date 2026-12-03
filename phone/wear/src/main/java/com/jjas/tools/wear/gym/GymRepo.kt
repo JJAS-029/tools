@@ -18,8 +18,14 @@ import java.time.format.DateTimeFormatter
 object GymRepo {
     private lateinit var prefs: SharedPreferences
 
+    /** The routine to do: today's from the saved week (or the day you picked); null = nothing saved. */
     var routine by mutableStateOf<Routine?>(null)
         private set
+    /** Today and the next 6 days, so it works without the PC (a day with no exercises = rest). */
+    var week by mutableStateOf<List<Routine>>(emptyList())
+        private set
+    private var picked: String? = null // another day you chose for today (not saved)
+    private var lastRoutine: Routine? = null // older versions: just the downloaded routine
     var session by mutableStateOf<Session?>(null)
         private set
     /** Rest ends at this time (epoch ms); 0 = not resting. */
@@ -34,7 +40,9 @@ object GymRepo {
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("gym", Context.MODE_PRIVATE)
-        routine = prefs.getString("routine", null)?.let { runCatching { parseRoutine(it) }.getOrNull() }
+        lastRoutine = prefs.getString("routine", null)?.let { runCatching { parseRoutine(it) }.getOrNull() }
+        week = prefs.getString("week", null)?.let { parseWeek(it) }.orEmpty()
+        pickToday()
         session = prefs.getString("session", null)?.let { decodeSession(it)?.first }
         restUntil = prefs.getLong("restUntil", 0)
         toCopy = prefs.getString("toCopy", null)?.let { s ->
@@ -44,20 +52,35 @@ object GymRepo {
 
     fun today(): String = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE) // 20261202
 
-    /** Downloads today's routine from the PC (which asks KeepStrong with its key). */
+    /** Today's routine from the saved week; works offline (and the day changes on its own). */
+    fun pickToday() {
+        routine = picked?.let { routineFor(week, it) } ?: routineFor(week, today())
+            ?: lastRoutine?.takeIf { week.isEmpty() || it.day >= (week.lastOrNull()?.day ?: "") }
+    }
+
+    /** Do another day's routine today (e.g. the one you missed). */
+    fun choose(day: String) {
+        picked = day.takeIf { it != today() }
+        pickToday()
+    }
+
+    /** Downloads the week from the PC (which asks KeepStrong with its key). */
     suspend fun load(fresh: Boolean = false) {
         if (DeskRepo.server.isEmpty()) { status = "Sin PC: configúrala en Koala y agentes"; return }
         status = "Descargando…"
         DeskRepo.holdWifi()
         try {
             val json = DeskRepo.getJson(if (fresh) "/api/gym/hoy?fresca=1" else "/api/gym/hoy")
+            val w = json?.let { parseWeek(it) }.orEmpty()
             val r = json?.let { runCatching { parseRoutine(it) }.getOrNull() }
             status = when {
-                json == null -> "No respondió la PC"
-                r == null -> if (json.contains("\"hay\":false")) "Hoy no hay entrenamiento" else "No se pudo leer"
+                json == null -> if (week.isNotEmpty()) "Sin PC: uso la semana guardada" else "No respondió la PC"
+                w.isEmpty() && r == null -> if (json.contains("\"hay\":false")) "Hoy no hay entrenamiento" else "No se pudo leer"
                 else -> ""
             }
-            if (r != null) { routine = r; prefs.edit().putString("routine", routineJson(r).toString()).apply() }
+            if (w.isNotEmpty()) { week = w; prefs.edit().putString("week", weekJson(w)).apply() }
+            if (r != null) { lastRoutine = r; prefs.edit().putString("routine", routineJson(r).toString()).apply() }
+            pickToday()
         } finally { DeskRepo.releaseWifi() }
     }
 

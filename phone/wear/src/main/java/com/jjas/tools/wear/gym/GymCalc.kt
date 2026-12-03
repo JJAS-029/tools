@@ -153,3 +153,29 @@ fun planText(e: Ex): String {
 
 /** "1:05". */
 fun fmtClock(sec: Long): String = "%d:%02d".format(sec / 60, sec % 60)
+
+// ---------- The week (to train without the PC) ----------
+/** Today and the next 6 days from /api/gym/hoy; a day with no exercises is a rest day. */
+fun parseWeek(json: String): List<Routine> = runCatching {
+    val j = JSONObject(json)
+    val plan = j.optString("plan")
+    val a = j.optJSONArray("semana") ?: return emptyList()
+    (0 until a.length()).map { i ->
+        val d = a.getJSONObject(i)
+        parseRoutine(JSONObject(d.toString()).put("ok", true).put("hay", true).put("plan", plan).toString())!!
+    }
+}.getOrDefault(emptyList())
+
+fun weekJson(w: List<Routine>): String = JSONObject().put("plan", w.firstOrNull()?.plan.orEmpty())
+    .put("semana", JSONArray().apply { w.forEach { put(routineJson(it)) } }).toString()
+
+/** The routine for [day] (yyyyMMdd) in the saved week, if it's there. */
+fun routineFor(week: List<Routine>, day: String): Routine? = week.firstOrNull { it.day == day }
+
+/** "20261203" → "jue 3 dic". */
+fun fmtDayStr(day: String): String = runCatching {
+    val d = java.time.LocalDate.parse(day, java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+    val w = listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")[d.dayOfWeek.value - 1]
+    val m = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")[d.monthValue - 1]
+    "$w ${d.dayOfMonth} $m"
+}.getOrDefault(day)

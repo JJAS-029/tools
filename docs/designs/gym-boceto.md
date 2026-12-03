@@ -85,4 +85,8 @@ pantalla siempre negra (AMOLED).
   encendida, vibra al final → al terminar las series pasa al siguiente ejercicio →
   resumen con inicio→fin, kg×reps y ✎ en lo distinto al plan → **Copiado ✓** (mantener).
 - La sesión a medias sobrevive si se cierra la app.
+- **Semana sin conexión:** la PC manda hoy y los 6 días siguientes (calendario del ciclo y
+  plantillas de KeepStrong); el reloj la guarda y cada día toma la suya sin la PC. En
+  «Semana» puedes elegir otro día para hacerlo hoy. Al abrir Gym se actualiza si hay PC;
+  «Actualizar rutina» se salta la caché de 10 min (para cuando cambias la rutina en `gym`).
 - Pendiente opcional: fijar el peso de la próxima vez en KeepStrong (con tu confirmación).

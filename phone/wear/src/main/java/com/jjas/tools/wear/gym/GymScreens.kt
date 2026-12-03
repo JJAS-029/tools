@@ -62,6 +62,7 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         GymRepo.init(ctx)
+        GymRepo.pickToday() // the saved week already has today's (works without the PC)
         // Each time you open Gym (not mid-session): the PC caches 10 min, so a routine you updated shows up.
         if (GymRepo.session == null) GymRepo.load()
     }
@@ -76,9 +77,10 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
                 Icons.Rounded.PlayArrow, Tone.FILLED) { onSession() }
         }
         if (GymRepo.status.isNotEmpty()) info(spec, GymRepo.status, "")
-        if (r != null && s == null) {
+        if (r != null && s == null && r.exercises.isEmpty()) info(spec, "Hoy toca descanso", "Elige otro día abajo si quieres entrenar")
+        if (r != null && s == null && r.exercises.isNotEmpty()) {
             info(spec, r.name.ifEmpty { "Entrenamiento" },
-                "${r.exercises.size} ejercicios · ${if (r.day == GymRepo.today()) "hoy" else "rutina del ${r.day.takeLast(2)}"}")
+                "${r.exercises.size} ejercicios · ${if (r.day == GymRepo.today()) "hoy" else fmtDayStr(r.day)}")
             action(spec, "Empezar", null, Icons.Rounded.PlayArrow, Tone.FILLED) {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 GymRepo.start(System.currentTimeMillis())
@@ -94,6 +96,19 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
         if (s == null) {
             // Straight from KeepStrong (skips the PC's 10 min cache): picks up a routine you just updated.
             action(spec, "Actualizar rutina", r?.plan, Icons.Rounded.Refresh) { scope.launch { GymRepo.load(fresh = true) } }
+        }
+
+        if (s == null && GymRepo.week.size > 1) {
+            header(spec, "Semana")
+            GymRepo.week.filter { it.day != r?.day }.forEach { d ->
+                val rest = d.exercises.isEmpty()
+                action(spec, if (rest) "Descanso" else d.name.ifEmpty { "Entrenamiento" },
+                    "${fmtDayStr(d.day)}${if (rest) "" else " · ${d.exercises.size} ejercicios"}",
+                    Icons.Rounded.FitnessCenter, Tone.VARIANT, enabled = !rest) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    GymRepo.choose(d.day) // do this one today
+                }
+            }
         }
 
         if (GymRepo.toCopy.isNotEmpty()) {

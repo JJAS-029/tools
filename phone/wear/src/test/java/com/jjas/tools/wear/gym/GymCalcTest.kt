@@ -72,4 +72,18 @@ class GymCalcTest {
         assertEquals("2 dic", fmtDay(1_764_633_600_000, ZoneOffset.UTC))
         assertEquals("1:05", fmtClock(65))
     }
+
+    @Test
+    fun weekWorksOffline() {
+        val wk = """{"ok":true,"hay":true,"plan":"Plan V3","semana":[
+          {"dia":"20261202","nombre":"Miércoles: Homb","ejercicios":[{"id":"a","nombre":"Press","series":[{"kg":30,"reps":10}]}]},
+          {"dia":"20261205","nombre":"","ejercicios":[]}]}"""
+        val w = parseWeek(wk)
+        assertEquals(2, w.size)
+        assertEquals("Plan V3", w[0].plan)
+        assertTrue(routineFor(w, "20261205")!!.exercises.isEmpty()) // rest day
+        assertNull(routineFor(w, "20261210"))
+        assertEquals(w, parseWeek(weekJson(w)))
+        assertEquals("jue 3 dic", fmtDayStr("20261203"))
+    }
 }
