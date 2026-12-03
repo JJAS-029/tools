@@ -33,7 +33,6 @@ import com.jjas.tools.wear.desk.AgentsScreen
 import com.jjas.tools.wear.desk.DeskRepo
 import com.jjas.tools.wear.desk.DeskService
 import com.jjas.tools.wear.koala.ActivityRepo
-import com.jjas.tools.wear.koala.KoalaScreen
 import com.jjas.tools.wear.places.PlaceGoScreen
 import com.jjas.tools.wear.places.PlacesRepo
 import com.jjas.tools.wear.places.PlacesScreen
@@ -78,8 +77,7 @@ private data class Tool(val name: String, val icon: ImageVector, val route: Stri
 private val TOOLS = listOf(
     Tool("Baterías", Icons.Rounded.BatteryChargingFull, "battery"),
     Tool("Lugares", Icons.Rounded.Place, "places"),
-    Tool("Agentes", Icons.Rounded.SmartToy, "agents"),
-    Tool("Koala", Icons.Rounded.Pets, "koala"),
+    Tool("Koala y agentes", Icons.Rounded.Pets, "koala"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
 )
 
@@ -104,7 +102,8 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                 }
                 composable("watchbat") { WatchBatScreen() }
                 composable("ride") { com.jjas.tools.wear.battery.RideScreen() }
-                composable("koala") { KoalaScreen() }
+                // Koala and agents are one screen now (widgets and notifications use both routes).
+                composable("koala") { AgentsScreen() }
                 composable("agents") { AgentsScreen() }
                 composable("places") { PlacesScreen(onGo = { nav.navigate("placego/$it") }) }
                 composable("placego/{idx}") { e ->

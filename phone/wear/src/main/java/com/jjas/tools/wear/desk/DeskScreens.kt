@@ -1,6 +1,5 @@
 package com.jjas.tools.wear.desk
 
-import android.Manifest
 import android.app.RemoteInput
 import android.content.pm.PackageManager
 import android.os.Build
@@ -47,6 +46,20 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.input.RemoteInputIntentHelper
+import android.Manifest
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.padding
+import com.jjas.tools.wear.battery.BattRepo
+import com.jjas.tools.wear.koala.ActivityRepo
+import com.jjas.tools.wear.koala.KoalaRainbow
+import com.jjas.tools.wear.koala.NeedsBars
+import com.jjas.tools.wear.koala.QuotaArc
+import com.jjas.tools.wear.koala.QuotaLegend
+import com.jjas.tools.wear.koala.SLEEP_GOAL_MIN
+import com.jjas.tools.wear.koala.fmtSleep
+import com.jjas.tools.wear.koala.koalaNow
+import com.jjas.tools.wear.koala.koalaSprite
 import com.jjas.tools.wear.ui.HoldWifiWhileVisible
 import com.jjas.tools.wear.ui.Tone
 import com.jjas.tools.wear.ui.WhileVisible
@@ -85,12 +98,35 @@ fun AgentsScreen() {
     var lanOk by remember { mutableStateOf(DeskRepo.hasLanPermission(ctx)) }
     val askLan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { lanOk = it }
     LaunchedEffect(lanOk) { if (!lanOk) askLan.launch(LAN_PERMISSION) }
+    // ---- Koala: asleep/awake from Health Services, pets, two-frame animation ----
+    var actOk by remember {
+        mutableStateOf(ctx.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) ==
+            PackageManager.PERMISSION_GRANTED)
+    }
+    val askAct = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        actOk = it
+        if (it) ActivityRepo.register(ctx)
+    }
+    LaunchedEffect(Unit) {
+        if (actOk) ActivityRepo.register(ctx) else askAct.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+    }
+    var frame by remember { mutableStateOf(0) }
+    WhileVisible { while (true) { delay(750); frame = 1 - frame } }
+    val petBoth = {
+        ActivityRepo.pet(System.currentTimeMillis())
+        now = System.currentTimeMillis()
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        scope.launch { DeskRepo.pet() }
+        Unit
+    }
+
     // Wi-Fi and reading only while the screen is on (they stop when it turns off).
     HoldWifiWhileVisible(lanOk)
     WhileVisible(lanOk) {
         if (!lanOk) return@WhileVisible
         while (true) {
             val d = DeskRepo.fetch(allowSearch = true)
+            ActivityRepo.reload() // what the background service saved (sleep)
             now = System.currentTimeMillis()
             if (d != null) {
                 claudeSince = if (d.claude) (if (claudeSince == 0L) now else claudeSince) else 0L
@@ -173,24 +209,20 @@ fun AgentsScreen() {
             }
         }
 
+        // The Koala in the middle, the quota rainbow over it (what's left), its needs below.
+        val m = koalaNow(now)
+        val arcs = listOf(
+            QuotaArc("5 h", c5?.freePct, Color(quotaArgb(c5?.freePct ?: 100, CLAUDE_ARGB))),
+            QuotaArc("sem", d?.claudeWeek?.freePct, Color(quotaArgb(d?.claudeWeek?.freePct ?: 100, 0xFF8AB4F8))),
+            QuotaArc("Gem", d?.gemini5h?.freePct, Color(quotaArgb(d?.gemini5h?.freePct ?: 100, GEMINI_ARGB))),
+        )
+        item { KoalaRainbow(arcs, koalaSprite(m.pose, frame), petBoth) }
+        item { QuotaLegend(arcs) }
         item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val pct = c5?.freePct ?: 0
-                WavyRing(pct, freeColor(pct, CLAUDE), CLAUDE.copy(alpha = 0.2f), Modifier.size(150.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (c5 != null) fmtFree(pct) else "—", style = MaterialTheme.typography.displaySmall)
-                    Text("libre · Claude 5 h", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    // Two short lines: the ring is narrow ("Se renueva" / "mié 2 00:40").
-                    if (c5 != null) fmtReset(c5.resetTs, now).let { r ->
-                        Text("Se renueva", style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(r.removePrefix("Se renueva ").trim(), style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            Text(m.text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         }
+        item { NeedsBars(m) }
         // Who is working right now.
         info(spec,
             when {
@@ -210,6 +242,25 @@ fun AgentsScreen() {
                 !fresh -> "Último dato hace ${fmtSpan(now - d.ts)}"
                 else -> "Al momento"
             })
+
+        header(spec, "Tu día lo alimenta")
+        val sleep = ActivityRepo.sleepLastNight()
+        if (!actOk) info(spec, "Falta el permiso de actividad", "Para saber cuándo duermes")
+        info(spec,
+            if (sleep >= 0) "Dormiste ${fmtSleep(sleep)}" else "Sueño: sin dato",
+            when {
+                !ActivityRepo.day.sleepSupported -> "El reloj no comparte el sueño"
+                sleep < 0 -> "Energía · se mide esta noche"
+                else -> "Energía · meta ${fmtSleep(SLEEP_GOAL_MIN)}"
+            })
+        val todayStart = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault())
+            .toInstant().toEpochMilli()
+        val bikeToday = BattRepo.bike.trips.count { it.ts >= todayStart }
+        info(spec, "$bikeToday ${if (bikeToday == 1) "viaje" else "viajes"} en bici",
+            "Comida y ánimo · rodada o Baterías")
+        if (d != null) info(spec, "Koala de la PC: comida ${d.food}%", "Tus commits lo alimentan")
+        action(spec, "Mimar", "Un poco de ánimo · o tócalo", Icons.Rounded.Favorite, Tone.TONAL) { petBoth() }
+        info(spec, "Cómo funciona", "Si duermes, sales en bici y programas, él está bien")
 
         header(spec, "Cuotas")
         val cw = d?.claudeWeek
