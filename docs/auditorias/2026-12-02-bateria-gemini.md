@@ -15,7 +15,10 @@
   navega sin reconstruir la app).
 - **#9 resuelto quitando los pasos:** el Koala ya no cuenta pasos (sin sensor ni alarmas); Health Services solo
   entrega el estado de actividad.
-- **Tanda 3 (pendiente):** #3 (avisos en vivo por SSE).
+- **Tanda 3 (hecha 2026-12-02):** #3. monitor_cel tiene `/events/reloj` (SSE ligero: ~0.5 KB, solo cambios,
+  latido 25 s). «Avisarme» lo usa mientras un agente trabaja (hasta 90 s después) en lugar de consultar cada
+  3–10 s; si el servidor no lo tiene, vuelve a consultar y reintenta en 10 min. Medido: un permiso llegó al reloj
+  en 0.75 s y sin conexiones repetidas.
 
 Revisores: auditor_bateria (docs/reviewers) y egm-codebase-details, con `agy` en modo solo lectura sobre
 [docs/designs/wear-energia.md](../designs/wear-energia.md) y el código de `phone/wear`. Hallazgos verificados

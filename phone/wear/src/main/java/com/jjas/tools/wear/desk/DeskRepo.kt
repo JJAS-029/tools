@@ -262,6 +262,46 @@ object DeskRepo {
     private const val PERSIST_EVERY_MS = 60_000L
     private const val SEARCH_EVERY_MS = 120_000L
 
+    /**
+     * Live channel `/events/reloj` (monitor_cel): the PC pushes a small reading (~0.5 KB)
+     * only when something changes, plus a heartbeat every 25 s. Calls [onEvent] with each
+     * reading (null on a heartbeat) until it returns false or the connection drops.
+     * Returns false if it couldn't connect at all (old server, PC off).
+     */
+    suspend fun stream(onEvent: suspend (Desk?) -> Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (server.isEmpty()) return@withContext false
+        val c = runCatching { open(waitWifi(), "$server/events/reloj", LIVE_READ_TIMEOUT_MS) }.getOrNull()
+            ?: return@withContext false
+        try {
+            if (c.responseCode != 200) return@withContext false
+            c.inputStream.bufferedReader().use { r ->
+                while (true) {
+                    val line = r.readLine() ?: break
+                    val keep = when {
+                        line.startsWith("data: ") -> {
+                            val d = runCatching { parseDesk(line.substring(6), System.currentTimeMillis()) }
+                                .getOrNull() ?: continue
+                            desk = d
+                            link = Link.OK
+                            onEvent(d)
+                        }
+                        line.startsWith(":") -> onEvent(null) // heartbeat
+                        else -> true
+                    }
+                    if (!keep) break
+                }
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "live channel dropped: $e")
+            true // it did connect; the caller goes back to polling
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private const val LIVE_READ_TIMEOUT_MS = 60_000 // heartbeat every 25 s
+
     /** Sends an action to the PC Koala (fire and forget). */
     suspend fun post(json: String) = withContext(Dispatchers.IO) {
         if (server.isEmpty()) return@withContext

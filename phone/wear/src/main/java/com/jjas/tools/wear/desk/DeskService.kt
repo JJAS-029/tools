@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * "Avisarme": watches the PC while you are away from it and buzzes when an
@@ -57,32 +58,46 @@ class DeskService : Service() {
         var fails = 0
         var lastWho: String? = null
         var lastNeeds: String? = null
+        var liveFailedAt = 0L
+
+        /** One reading (polled or pushed): alerts, widgets and the ongoing notification. */
+        fun handle(cur: Desk) {
+            fails = 0
+            val (events, t) = deskEvents(prev, cur, track)
+            track = t
+            // Compare with the previous reading BEFORE replacing it.
+            val changed = prev == null || cur.who != lastWho || cur.needs != lastNeeds ||
+                cur.permission != prev?.permission
+            prev = cur
+            events.forEach { alert(it) }
+            // Answered on the PC (or it expired): take the buttons off the watch.
+            if (cur.permission == null) askNotif?.let {
+                getSystemService(NotificationManager::class.java).cancel(it)
+                askNotif = null
+            }
+            if (changed) refreshAgents(this)
+            lastWho = cur.who
+            lastNeeds = cur.needs
+            if (cur.working || cur.job?.busy == true) lastBusy = System.currentTimeMillis()
+            updateOngoing(cur)
+        }
+
         while (DeskRepo.alerts) {
             val cur = DeskRepo.fetch()
-            val now = System.currentTimeMillis()
-            if (cur != null) {
-                fails = 0
-                val (events, t) = deskEvents(prev, cur, track)
-                track = t
-                // Compare with the previous reading BEFORE replacing it.
-                val changed = prev == null || cur.who != lastWho || cur.needs != lastNeeds ||
-                    cur.permission != prev?.permission
-                prev = cur
-                events.forEach { alert(it) }
-                // Answered on the PC (or it expired): take the buttons off the watch.
-                if (cur.permission == null) askNotif?.let {
-                    getSystemService(NotificationManager::class.java).cancel(it)
-                    askNotif = null
+            if (cur != null) handle(cur) else { fails++; updateOngoing(null) }
+
+            // Someone works: instead of asking every few seconds, listen to the PC's live
+            // channel; it pushes only changes. Leave it ~90 s after the work stops.
+            val busy = cur != null && (cur.working || cur.job?.busy == true)
+            if (busy && System.currentTimeMillis() - liveFailedAt > LIVE_RETRY_MS) {
+                val connected = DeskRepo.stream { d ->
+                    withContext(Dispatchers.Main) { if (d != null) handle(d) }
+                    DeskRepo.alerts && System.currentTimeMillis() - lastBusy < LIVE_LINGER_MS
                 }
-                if (changed) refreshAgents(this)
-                lastWho = cur.who
-                lastNeeds = cur.needs
-                if (cur.working) lastBusy = now
-                updateOngoing(cur)
-            } else {
-                fails++
-                updateOngoing(null)
+                if (!connected) liveFailedAt = System.currentTimeMillis() // old server: poll for a while
+                else continue // back to a normal reading, then decide again
             }
+            val now = System.currentTimeMillis()
             if (now - lastBusy > IDLE_STOP_MS) {
                 Log.i("Desk", "nobody working for a while: stopping")
                 DeskRepo.saveAlerts(false)
@@ -164,6 +179,8 @@ class DeskService : Service() {
         private const val ONGOING_ID = 41
         private var alertId = 100
         const val BUSY_EVERY_MS = 10_000L
+        const val LIVE_LINGER_MS = 90_000L // stay on the live channel this long after work stops
+        const val LIVE_RETRY_MS = 10 * 60_000L // live channel unavailable: poll, retry later
         const val ASK_EVERY_MS = 3_000L
 
         private fun answerAction(ctx: Context, id: String, nid: Int, allow: Boolean) =
