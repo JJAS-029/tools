@@ -51,6 +51,15 @@ object GymRepo {
         }.orEmpty()
     }
 
+    /** Exercises whose machine is in pounds (you switched them to lb once). */
+    fun inLb(id: String): Boolean = prefs.getStringSet("lbEx", emptySet())!!.contains(id)
+
+    fun setLb(id: String, on: Boolean) {
+        val set = prefs.getStringSet("lbEx", emptySet())!!.toMutableSet()
+        if (on) set += id else set -= id
+        prefs.edit().putStringSet("lbEx", set).apply()
+    }
+
     fun today(): String = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE) // 20261202
 
     /** Today's routine from the saved week; works offline (and the day changes on its own). */

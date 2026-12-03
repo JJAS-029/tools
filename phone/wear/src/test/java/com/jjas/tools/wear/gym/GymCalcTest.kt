@@ -98,4 +98,19 @@ class GymCalcTest {
         assertNull(routineLooped(days.take(5), 7, "20261210")) // incomplete cycle: don't guess
         assertEquals(7, parseCycle(weekJson(days)))
     }
+
+    @Test
+    fun poundsAndKilos() {
+        assertEquals(31.75, lbToKg(70.0), 0.0)
+        assertEquals(70.0, kgToLb(31.8), 0.0)
+        assertEquals(39.5, kgToLb(18.0), 0.0) // 39.68 → nearest half pound
+        var s = Session(parseRoutine(json)!!, start = 0)
+        repeat(3) { s = logSet(s, GSet(lbToKg(70.0), s.nextSet()!!.reps, lb = 70.0)) }
+        assertEquals(70.0, s.done[0][1].lb!!, 0.0)
+        val l = summary(s)[0]
+        assertFalse(l.changed) // 70 lb = 31.75 kg counts as the plan's 31.8
+        assertEquals("31.75×10 (70 lb) · 31.75×10 (70 lb) · 31.75×8 (70 lb)", l.sets)
+        assertEquals(s, decodeSession(encodeSession(s))!!.first) // pounds survive saving
+        assertTrue(sessionJson(s).contains("\"lb\":70"))
+    }
 }

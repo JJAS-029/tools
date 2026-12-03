@@ -1,6 +1,7 @@
 package com.jjas.tools.wear.gym
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -138,6 +139,9 @@ fun GymSetScreen(onFinished: () -> Unit) {
     val next = s.nextSet()
     // What you're about to log; starts with the plan (or your last set) for each new set.
     var kg by remember(s.exIdx, s.setNumber()) { mutableStateOf(next?.kg ?: 0.0) }
+    // Machines in pounds: you type lb, it's saved as kg for KeepStrong (and the lb are kept). Remembered per exercise.
+    var inLb by remember(ex?.id) { mutableStateOf(ex != null && GymRepo.inLb(ex.id)) }
+    var lb by remember(s.exIdx, s.setNumber()) { mutableStateOf(next?.lb ?: kgToLb(next?.kg ?: 0.0)) }
     var reps by remember(s.exIdx, s.setNumber()) { mutableStateOf(next?.reps ?: 0) }
 
     // Rest: screen on and a ticking clock only while it runs; vibrates at the end.
@@ -172,7 +176,7 @@ fun GymSetScreen(onFinished: () -> Unit) {
                     Text(fmtClock((GymRepo.restUntil - now + 999) / 1_000), style = MaterialTheme.typography.displayMedium,
                         color = MaterialTheme.colorScheme.primary)
                     if (ex != null && next != null) {
-                        Text("Sig.: ${ex.name} · ${next.reps} × ${fmtKg(next.kg)} ${ex.unit}",
+                        Text("Sig.: ${ex.name} · ${next.reps} × ${if (inLb) "${fmtKg(next.lb ?: kgToLb(next.kg))} lb" else "${fmtKg(next.kg)} ${ex.unit}"}",
                             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                     }
                 }
@@ -194,16 +198,23 @@ fun GymSetScreen(onFinished: () -> Unit) {
         header(spec, ex.name)
         val planned = ex.sets.getOrNull(s.setNumber() - 1)
         info(spec, "Serie ${s.setNumber()} de ${ex.sets.size}",
-            planned?.let { "Plan: ${it.reps} × ${fmtKg(it.kg)} ${ex.unit}" } ?: "Serie extra")
-        stepper(spec, "${fmtKg(kg)} ${ex.unit}",
-            onMinus = { kg = (kg - kgStep(kg - 0.01)).coerceAtLeast(0.0) },
-            onPlus = { kg += kgStep(kg) })
-        stepper(spec, "$reps reps",
+            planned?.let { "Plan: ${it.reps} × ${fmtKg(it.kg)} ${ex.unit}${if (inLb) " (${fmtKg(kgToLb(it.kg))} lb)" else ""}" } ?: "Serie extra")
+        // Tap the weight to switch kg ↔ lb (the value converts; this machine stays in that unit).
+        val toggle = {
+            if (inLb) kg = lbToKg(lb) else lb = kgToLb(kg)
+            inLb = !inLb
+            GymRepo.setLb(ex.id, inLb)
+        }
+        if (inLb) stepper(spec, "${fmtKg(lb)} lb", "= ${fmtKg(lbToKg(lb))} kg · toca: kg", toggle,
+            onMinus = { lb = (lb - 5).coerceAtLeast(0.0) }, onPlus = { lb += 5 })
+        else stepper(spec, "${fmtKg(kg)} ${ex.unit}", "= ${fmtKg(kgToLb(kg))} lb · toca: lb", toggle,
+            onMinus = { kg = (kg - kgStep(kg - 0.01)).coerceAtLeast(0.0) }, onPlus = { kg += kgStep(kg) })
+        stepper(spec, "$reps reps", null, null,
             onMinus = { reps = (reps - 1).coerceAtLeast(0) },
             onPlus = { reps += 1 })
         action(spec, "Hecha", null, Icons.Rounded.CheckCircle, Tone.FILLED) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            var n = logSet(s, GSet(Math.round(kg * 100) / 100.0, reps))
+            var n = logSet(s, if (inLb) GSet(lbToKg(lb), reps, lb) else GSet(Math.round(kg * 100) / 100.0, reps))
             val last = n.done[n.exIdx].size >= ex.sets.size
             if (last) n = nextExercise(n) // planned sets done: on to the next exercise (go back for an extra set)
             GymRepo.update(n)
@@ -211,7 +222,7 @@ fun GymSetScreen(onFinished: () -> Unit) {
         }
         if (s.done[s.exIdx].isNotEmpty()) {
             val l = s.done[s.exIdx].last()
-            action(spec, "Deshacer última", "${l.reps} × ${fmtKg(l.kg)}", Icons.Rounded.Undo) { GymRepo.update(undoSet(s)) }
+            action(spec, "Deshacer última", setText(l), Icons.Rounded.Undo) { GymRepo.update(undoSet(s)) }
         }
         action(spec, "Siguiente ejercicio", s.routine.exercises.getOrNull(s.exIdx + 1)?.name ?: "Terminar",
             Icons.Rounded.SkipNext, Tone.VARIANT) { GymRepo.rest(0); GymRepo.update(nextExercise(s)) }
@@ -269,9 +280,10 @@ fun GymSummaryScreen(idx: Int, onDone: () -> Unit) {
     }
 }
 
-/** "−  31.8 kg  +" in one row. */
+/** "−  31.8 kg  +" in one row; [sub] and [onValue] (tap the value) are optional. */
 private fun TransformingLazyColumnScope.stepper(
-    spec: TransformationSpec, value: String, onMinus: () -> Unit, onPlus: () -> Unit,
+    spec: TransformationSpec, value: String, sub: String?, onValue: (() -> Unit)?,
+    onMinus: () -> Unit, onPlus: () -> Unit,
 ) = item {
     val haptics = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
@@ -279,7 +291,15 @@ private fun TransformingLazyColumnScope.stepper(
         FilledTonalIconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onMinus() }) {
             Icon(Icons.Rounded.Remove, contentDescription = "Menos")
         }
-        Text(value, style = MaterialTheme.typography.titleLarge)
+        Column(
+            if (onValue == null) Modifier else Modifier.clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm); onValue()
+            },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(value, style = MaterialTheme.typography.titleLarge)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         FilledTonalIconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onPlus() }) {
             Icon(Icons.Rounded.Add, contentDescription = "Más")
         }

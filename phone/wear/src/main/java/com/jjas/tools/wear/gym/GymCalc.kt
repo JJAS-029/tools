@@ -8,7 +8,28 @@ import org.json.JSONObject
  * KeepStrong's API can't save a finished workout, so the session ends in a summary
  * to copy by hand into the phone app. Pure logic (org.json only) for JUnit.
  */
-data class GSet(val kg: Double, val reps: Int)
+/** A set: [kg] always (KeepStrong works in kg); [lb] = what you typed if the machine is in pounds. */
+data class GSet(val kg: Double, val reps: Int, val lb: Double? = null)
+
+const val KG_PER_LB = 0.45359237
+
+/** Pounds → kg, 2 decimals like KeepStrong (70 lb → 31.75). */
+fun lbToKg(lb: Double): Double = Math.round(lb * KG_PER_LB * 100) / 100.0
+
+/** Kg → pounds, to the nearest half pound (31.8 kg → 70). */
+fun kgToLb(kg: Double): Double = Math.round(kg / KG_PER_LB * 2) / 2.0
+
+/** A set as you did it: "31.75×10 (70 lb)" or "18×13". */
+fun setText(g: GSet): String = "${fmtKg(g.kg)}×${g.reps}" + (g.lb?.let { " (${fmtKg(it)} lb)" } ?: "")
+
+/** Same as the plan, allowing for the kg↔lb rounding (70 lb = 31.75 vs the plan's 31.8). */
+fun samePlan(did: List<GSet>, plan: List<GSet>): Boolean =
+    did.size == plan.size && did.zip(plan).all { (a, b) -> a.reps == b.reps && Math.abs(a.kg - b.kg) < 0.15 }
+
+private fun setJson(g: GSet): JSONObject = JSONObject().put("kg", g.kg).put("reps", g.reps).apply { g.lb?.let { put("lb", it) } }
+
+private fun setFrom(o: JSONObject): GSet =
+    GSet(o.optDouble("kg"), o.optInt("reps"), if (o.has("lb")) o.optDouble("lb") else null)
 
 data class Ex(
     val id: String,
@@ -53,7 +74,7 @@ data class Session(
         val ex = current ?: return null
         val last = done[exIdx].lastOrNull()
         val plan = ex.sets.getOrNull(done[exIdx].size) ?: return last ?: ex.sets.lastOrNull()
-        return if (last != null) plan.copy(kg = last.kg) else plan
+        return if (last != null) plan.copy(kg = last.kg, lb = last.lb) else plan
     }
 
     fun setNumber(): Int = done.getOrNull(exIdx)?.size?.plus(1) ?: 1
@@ -88,8 +109,8 @@ fun summary(s: Session): List<SummaryLine> = s.routine.exercises.mapIndexed { i,
     val did = s.done.getOrElse(i) { emptyList() }
     SummaryLine(
         ex.name, ex.original,
-        if (did.isEmpty()) "no hecho" else did.joinToString(" · ") { "${fmtKg(it.kg)}×${it.reps}" },
-        did != ex.sets,
+        if (did.isEmpty()) "no hecho" else did.joinToString(" · ") { setText(it) },
+        !samePlan(did, ex.sets),
         ex.sets.joinToString(" · ") { "${fmtKg(it.kg)}×${it.reps}" },
     )
 }
@@ -100,7 +121,7 @@ fun sessionJson(s: Session): String = JSONObject()
     .put("ejercicios", JSONArray().apply {
         s.routine.exercises.forEachIndexed { i, ex ->
             put(JSONObject().put("id", ex.id).put("nombre", ex.name).put("series", JSONArray().apply {
-                s.done.getOrElse(i) { emptyList() }.forEach { put(JSONObject().put("kg", it.kg).put("reps", it.reps)) }
+                s.done.getOrElse(i) { emptyList() }.forEach { put(setJson(it)) }
             }))
         }
     }).toString()
@@ -120,7 +141,7 @@ fun routineJson(r: Routine): JSONObject = JSONObject()
 fun encodeSession(s: Session, sent: Boolean = false): String = JSONObject()
     .put("r", routineJson(s.routine)).put("s", s.start).put("e", s.end).put("i", s.exIdx).put("sent", sent)
     .put("d", JSONArray().apply {
-        s.done.forEach { l -> put(JSONArray().apply { l.forEach { put(JSONObject().put("kg", it.kg).put("reps", it.reps)) } }) }
+        s.done.forEach { l -> put(JSONArray().apply { l.forEach { put(setJson(it)) } }) }
     }).toString()
 
 fun decodeSession(json: String): Pair<Session, Boolean>? = runCatching {
@@ -129,7 +150,7 @@ fun decodeSession(json: String): Pair<Session, Boolean>? = runCatching {
     val d = j.optJSONArray("d") ?: JSONArray()
     val done = r.exercises.indices.map { i ->
         val l = d.optJSONArray(i) ?: JSONArray()
-        (0 until l.length()).map { k -> l.getJSONObject(k).let { GSet(it.optDouble("kg"), it.optInt("reps")) } }
+        (0 until l.length()).map { k -> setFrom(l.getJSONObject(k)) }
     }
     Session(r, j.optLong("s"), j.optLong("e"), done, j.optInt("i").coerceIn(0, r.exercises.size)) to j.optBoolean("sent")
 }.getOrNull()
