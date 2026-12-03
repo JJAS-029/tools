@@ -4,8 +4,8 @@ App **JJAS Tools** para Galaxy Watch Ultra 2 (Wear OS 7, API 37), módulo
 `phone/wear`. Este documento describe todo lo que la app hace con la red, la
 CPU, los sensores y la pantalla, para auditarlo contra
 [`docs/standards/bateria-wear.md`](../standards/bateria-wear.md).
-Versión 2 (2026-12-02), después de aplicar la
-[auditoría 1](../auditorias/2026-12-02-bateria-gemini.md).
+Versión 3 (2026-12-02), después de las auditorías
+[1](../auditorias/2026-12-02-bateria-gemini.md) y [2](../auditorias/2026-12-02-bateria-gemini-2.md).
 
 Rutas de código relativas a `phone/wear/src/main/java/com/jjas/tools/wear/`.
 
@@ -37,8 +37,12 @@ pide Wi‑Fi en una pantalla se detiene al apagarse la pantalla.
   Wi‑Fi, regresa de inmediato.
 - **`DeskRepo.stream()`**: lee `/events/reloj` (timeout de lectura 60 s) y entrega
   cada evento; se corta cuando el llamador lo pide o se cae la conexión.
-- **Pantalla Agentes (`DeskScreens.kt`)**: con la pantalla visible, Wi‑Fi y una
-  lectura cada 5 s (2.5 s si Claude trabaja con token o hay un trabajo de voz).
+- **Pantalla «Koala y agentes» (`DeskScreens.kt`, única; `KoalaScreen` ya no existe)**:
+  con la pantalla visible pide Wi‑Fi, hace una lectura y luego escucha
+  `/events/reloj`; el vigilante de `stream()` cierra el socket al pausarse. Sin PC:
+  espera creciente 5→30 s; solo la primera lectura sin PC conocida puede barrer.
+  Dictado, IP escrita y respuesta a permisos piden su propio Wi‑Fi (`AnswerReceiver`:
+  máx. 7 s). Animación del Koala cada 750 ms con la pantalla visible.
 - **«Avisarme» (`DeskService.kt`)**, servicio en primer plano (`specialUse`) que
   enciende el usuario:
   - una lectura; si alguien trabaja, abre `/events/reloj` y procesa cada cambio
@@ -47,7 +51,9 @@ pide Wi‑Fi en una pantalla se detiene al apagarse la pantalla.
     5 s (voz) o 10 s (agente) y reintenta el canal en 10 min;
   - sin nadie trabajando: cada 60 s; tras 3 fallos, cada 3 min; en esas pausas
     suelta el Wi‑Fi (`releaseWifi` / `holdWifi` alrededor del `delay`);
-  - se apaga tras 2 h sin agentes ni trabajos de voz;
+  - se apaga tras 2 h sin agentes ni trabajos de voz, a las 6 h en total o tras
+    30 min sin alcanzar la PC; su Wi‑Fi lo lleva con una bandera propia (sin fugas);
+  - si el canal no conecta o se cae en < 15 s, consulta y reintenta en 2 min;
   - notificación en curso solo si cambia su texto; widgets solo si cambia quién
     trabaja, el aviso o el permiso.
 - **`AnswerReceiver`**: responde un permiso (POST con timeout 4 s); el Wi‑Fi lo
@@ -58,8 +64,7 @@ pide Wi‑Fi en una pantalla se detiene al apagarse la pantalla.
   `UserActivityInfo` (dormido, despierto, ejercicio). `PassiveService` calcula el
   sueño y detecta bici de otra app.
 - `ActivityRepo.save()` no escribe ni redibuja si el estado no cambió.
-- Pantalla Koala: con la pantalla visible, una lectura de la PC cada 15 s y
-  recarga del estado cada 30 s; animación de dos cuadros cada 750 ms.
+- `BootReceiver` también vuelve a registrar Health Services tras reiniciar.
 - `BootReceiver`: tras reiniciar, olvida una bici de otra app a medias.
 
 ### 3. Bici (`battery/`)
@@ -78,7 +83,7 @@ pide Wi‑Fi en una pantalla se detiene al apagarse la pantalla.
 ### 5. Widgets y complicaciones (`tiles/`)
 - Widgets (Glance Wear) de Koala, Agentes y Bici: **sin red**, solo datos
   guardados.
-- Complicaciones: Bici `UPDATE_PERIOD_SECONDS` 0 (solo por empuje), Claude 3600,
+- Complicaciones: Bici y Claude `UPDATE_PERIOD_SECONDS` 0 (solo por empuje),
   Koala 3600, más empujes desde `refreshKoala/Bike/Agents`.
 
 ## Decisiones (y por qué)
