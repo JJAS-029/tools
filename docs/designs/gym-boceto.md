@@ -89,4 +89,6 @@ pantalla siempre negra (AMOLED).
   plantillas de KeepStrong); el reloj la guarda y cada día toma la suya sin la PC. En
   «Semana» puedes elegir otro día para hacerlo hoy. Al abrir Gym se actualiza si hay PC;
   «Actualizar rutina» se salta la caché de 10 min (para cuando cambias la rutina en `gym`).
+- **Mucho tiempo sin la PC:** se repite el ciclo (7 días) con los últimos pesos bajados, con
+  el aviso «Repitiendo el ciclo»; al conectarte se baja la semana nueva.
 - Pendiente opcional: fijar el peso de la próxima vez en KeepStrong (con tu confirmación).

@@ -24,6 +24,7 @@ object GymRepo {
     /** Today and the next 6 days, so it works without the PC (a day with no exercises = rest). */
     var week by mutableStateOf<List<Routine>>(emptyList())
         private set
+    private var cycle = 7 // days the plan's cycle lasts
     private var picked: String? = null // another day you chose for today (not saved)
     private var lastRoutine: Routine? = null // older versions: just the downloaded routine
     var session by mutableStateOf<Session?>(null)
@@ -41,7 +42,7 @@ object GymRepo {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("gym", Context.MODE_PRIVATE)
         lastRoutine = prefs.getString("routine", null)?.let { runCatching { parseRoutine(it) }.getOrNull() }
-        week = prefs.getString("week", null)?.let { parseWeek(it) }.orEmpty()
+        week = prefs.getString("week", null)?.let { cycle = parseCycle(it); parseWeek(it) }.orEmpty()
         pickToday()
         session = prefs.getString("session", null)?.let { decodeSession(it)?.first }
         restUntil = prefs.getLong("restUntil", 0)
@@ -54,9 +55,18 @@ object GymRepo {
 
     /** Today's routine from the saved week; works offline (and the day changes on its own). */
     fun pickToday() {
-        routine = picked?.let { routineFor(week, it) } ?: routineFor(week, today())
+        routine = picked?.let { routineLooped(week, cycle, it) } ?: routineLooped(week, cycle, today())
             ?: lastRoutine?.takeIf { week.isEmpty() || it.day >= (week.lastOrNull()?.day ?: "") }
     }
+
+    /** Today and the next 6 days (repeating the cycle if the saved week is old). */
+    fun upcoming(): List<Routine> {
+        val t = LocalDate.now()
+        return (0L..6L).mapNotNull { routineLooped(week, cycle, t.plusDays(it).format(DateTimeFormatter.BASIC_ISO_DATE)) }
+    }
+
+    /** The saved week is old: the routine comes from repeating the cycle (no new weights). */
+    val looping: Boolean get() = week.isNotEmpty() && routineFor(week, today()) == null && routine != null
 
     /** Do another day's routine today (e.g. the one you missed). */
     fun choose(day: String) {
@@ -78,7 +88,7 @@ object GymRepo {
                 w.isEmpty() && r == null -> if (json.contains("\"hay\":false")) "Hoy no hay entrenamiento" else "No se pudo leer"
                 else -> ""
             }
-            if (w.isNotEmpty()) { week = w; prefs.edit().putString("week", weekJson(w)).apply() }
+            if (w.isNotEmpty()) { week = w; cycle = parseCycle(json!!); prefs.edit().putString("week", weekJson(w, cycle)).apply() }
             if (r != null) { lastRoutine = r; prefs.edit().putString("routine", routineJson(r).toString()).apply() }
             pickToday()
         } finally { DeskRepo.releaseWifi() }

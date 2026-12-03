@@ -166,11 +166,26 @@ fun parseWeek(json: String): List<Routine> = runCatching {
     }
 }.getOrDefault(emptyList())
 
-fun weekJson(w: List<Routine>): String = JSONObject().put("plan", w.firstOrNull()?.plan.orEmpty())
+fun weekJson(w: List<Routine>, cycle: Int = 7): String = JSONObject().put("plan", w.firstOrNull()?.plan.orEmpty()).put("ciclo", cycle)
     .put("semana", JSONArray().apply { w.forEach { put(routineJson(it)) } }).toString()
 
 /** The routine for [day] (yyyyMMdd) in the saved week, if it's there. */
 fun routineFor(week: List<Routine>, day: String): Routine? = week.firstOrNull { it.day == day }
+
+/**
+ * Without the PC for longer than the saved days: the plan repeats every [cycle] days, so the day
+ * [cycle] after the first saved one is the same routine again (with the last weights it downloaded).
+ */
+fun routineLooped(week: List<Routine>, cycle: Int, day: String): Routine? {
+    routineFor(week, day)?.let { return it }
+    val first = week.firstOrNull() ?: return null
+    if (cycle <= 0 || week.size < cycle) return null
+    val f = java.time.format.DateTimeFormatter.BASIC_ISO_DATE
+    val n = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(first.day, f), java.time.LocalDate.parse(day, f)) }
+        .getOrNull() ?: return null
+    if (n < 0) return null
+    return week[(n % cycle).toInt()].copy(day = day)
+}
 
 /** "20261203" → "jue 3 dic". */
 fun fmtDayStr(day: String): String = runCatching {
@@ -179,3 +194,5 @@ fun fmtDayStr(day: String): String = runCatching {
     val m = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")[d.monthValue - 1]
     "$w ${d.dayOfMonth} $m"
 }.getOrDefault(day)
+
+fun parseCycle(json: String): Int = runCatching { JSONObject(json).optInt("ciclo", 7) }.getOrDefault(7)

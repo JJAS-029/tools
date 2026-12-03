@@ -86,4 +86,16 @@ class GymCalcTest {
         assertEquals(w, parseWeek(weekJson(w)))
         assertEquals("jue 3 dic", fmtDayStr("20261203"))
     }
+
+    @Test
+    fun cycleRepeatsWithoutThePc() {
+        val days = (2..8).map { d -> Routine("202612%02d".format(d), "P", if (d in 5..6) "" else "D$d", emptyList()) }
+        assertEquals("D2", routineLooped(days, 7, "20261209")!!.name) // a week later: same as the 2nd
+        assertEquals("20261209", routineLooped(days, 7, "20261209")!!.day)
+        assertEquals("D4", routineLooped(days, 7, "20270108")!!.name) // a month later (37 days = 5 cycles + 2)
+        assertEquals("D3", routineLooped(days, 7, "20261203")!!.name)
+        assertNull(routineLooped(days, 7, "20261201")) // before the saved week
+        assertNull(routineLooped(days.take(5), 7, "20261210")) // incomplete cycle: don't guess
+        assertEquals(7, parseCycle(weekJson(days)))
+    }
 }

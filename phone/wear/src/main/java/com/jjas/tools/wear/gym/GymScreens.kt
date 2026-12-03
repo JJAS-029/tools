@@ -99,8 +99,9 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
         }
 
         if (s == null && GymRepo.week.size > 1) {
+            if (GymRepo.looping) info(spec, "Repitiendo el ciclo", "Guardado el ${fmtDayStr(GymRepo.week.first().day)} · conéctate para pesos nuevos")
             header(spec, "Semana")
-            GymRepo.week.filter { it.day != r?.day }.forEach { d ->
+            GymRepo.upcoming().filter { it.day != r?.day }.forEach { d ->
                 val rest = d.exercises.isEmpty()
                 action(spec, if (rest) "Descanso" else d.name.ifEmpty { "Entrenamiento" },
                     "${fmtDayStr(d.day)}${if (rest) "" else " · ${d.exercises.size} ejercicios"}",
