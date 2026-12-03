@@ -74,9 +74,6 @@ import java.time.ZoneId
 private val BG = Color(0xFF1E1F22)
 private val WHITE = Color.White
 private val DIM = Color(0xFFC4C7C5)
-private val FOOD = Color(0xFF5BC46A)
-private val MOOD = Color(0xFFFFB0CD)
-private val ENERGY = Color(0xFFFFD27A)
 private val CLAUDE = Color(com.jjas.tools.wear.desk.CLAUDE_ARGB)
 
 private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -223,7 +220,9 @@ class KoalaWidget : GlanceWearWidget() {
         }
         val bars: @Composable @RemoteComposable () -> Unit = {
             RemoteRow(horizontalArrangement = RemoteArrangement.spacedBy(4.rdp)) {
-                Bar(m.food, FOOD); Bar(m.mood, MOOD); Bar(m.energy, ENERGY)
+                Bar(m.food, Color(com.jjas.tools.wear.desk.needArgb(m.food)))
+                Bar(m.mood, Color(com.jjas.tools.wear.desk.needArgb(m.mood)))
+                Bar(m.energy, Color(com.jjas.tools.wear.desk.needArgb(m.energy)))
             }
         }
         return doc {

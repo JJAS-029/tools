@@ -37,13 +37,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import com.jjas.tools.wear.desk.needArgb
 
 /** One quota arc of the rainbow: [free] % left (null = no data), its colour and a short label. */
 data class QuotaArc(val label: String, val free: Int?, val color: Color)
 
-private val FOOD = Color(0xFF5BC46A)
-private val MOOD = Color(0xFFFFB0CD)
-private val ENERGY = Color(0xFFFFD27A)
 
 /**
  * The Koala in the middle with a rainbow of quota arcs over it (outer to inner),
@@ -51,12 +49,13 @@ private val ENERGY = Color(0xFFFFD27A)
  */
 @Composable
 fun KoalaRainbow(arcs: List<QuotaArc>, sprite: Int, onPet: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.BottomCenter) {
+    // Box as tall as the outer arc (radius ~ width / 2): no empty band above it.
+    Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.BottomCenter) {
         val anim = arcs.map { a ->
             val v by animateFloatAsState((a.free ?: 0).coerceIn(0, 100) / 100f, tween(700), label = a.label)
             v
         }
-        Canvas(Modifier.size(width = 210.dp, height = 150.dp)) {
+        Canvas(Modifier.size(width = 210.dp, height = 112.dp)) {
             val stroke = 9.dp.toPx()
             val gap = 4.dp.toPx()
             val cx = size.width / 2
@@ -81,7 +80,7 @@ fun KoalaRainbow(arcs: List<QuotaArc>, sprite: Int, onPet: () -> Unit) {
             bitmap = ImageBitmap.imageResource(sprite),
             contentDescription = "Koala",
             filterQuality = FilterQuality.None,
-            modifier = Modifier.size(92.dp).offset(y = 4.dp).clickable(
+            modifier = Modifier.size(86.dp).offset(y = 4.dp).clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onPet,
@@ -115,9 +114,10 @@ fun NeedsBars(m: Mirror) {
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        NeedBar("Comida", m.food, FOOD, Modifier.weight(1f))
-        NeedBar("Ánimo", m.mood, MOOD, Modifier.weight(1f))
-        NeedBar("Energía", m.energy, ENERGY, Modifier.weight(1f))
+        // Colour by level, like the panel: green, amber below 50, red below 25.
+        NeedBar("Comida", m.food, Color(needArgb(m.food)), Modifier.weight(1f))
+        NeedBar("Ánimo", m.mood, Color(needArgb(m.mood)), Modifier.weight(1f))
+        NeedBar("Energía", m.energy, Color(needArgb(m.energy)), Modifier.weight(1f))
     }
 }
 

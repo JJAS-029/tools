@@ -327,11 +327,20 @@ fun quotaLevel(free: Int): Int = when {
 /** "62%" or "⚠ 20%". */
 fun fmtFree(free: Int): String = if (free <= WARN_FREE) "⚠ $free%" else "$free%"
 
-/** Model colours (dark theme, colour-blind safe): Claude blue, Gemini orange. */
-const val CLAUDE_ARGB = 0xFF3987E5
-const val GEMINI_ARGB = 0xFFD95926
-const val AMBER_ARGB = 0xFFFFB74D
-const val RED_ARGB = 0xFFFF6B6B
+/** Same colours as the monitor_cel panel (style.css): Claude terracotta, Gemini blue. */
+const val CLAUDE_ARGB = 0xFFF49D73 // --md-claude
+const val CLAUDE_WEEK_ARGB = 0xFFF8C4AA // lighter tint of --md-claude for the weekly arc
+const val GEMINI_ARGB = 0xFF7CACF8 // --md-gemini
+const val AMBER_ARGB = 0xFFF5CC53 // --md-amber
+const val RED_ARGB = 0xFFF26868 // --md-red-strong
+const val GREEN_ARGB = 0xFF6DD58C // --md-green
+
+/** Needs bar colour like the panel (koala.js colorBarra): red < 25, amber < 50, green. */
+fun needArgb(v: Int): Long = when {
+    v < 25 -> RED_ARGB
+    v < 50 -> AMBER_ARGB
+    else -> GREEN_ARGB
+}
 
 fun quotaArgb(free: Int, base: Long): Long = when (quotaLevel(free)) {
     2 -> RED_ARGB

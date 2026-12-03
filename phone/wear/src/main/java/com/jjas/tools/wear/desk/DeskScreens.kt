@@ -220,7 +220,8 @@ fun AgentsScreen() {
     val p = d?.permission
     LaunchedEffect(p?.id) { if (p != null) listState.animateScrollToItem(0) }
 
-    ToolList(listState) { spec ->
+    // Less empty space at the top: the rainbow starts right under the clock.
+    ToolList(listState, topPadding = 26.dp) { spec ->
         // Claude is asking right now: first thing on screen, answer from the wrist.
         if (p != null && fresh) {
             header(spec, "Claude pide permiso")
@@ -237,7 +238,7 @@ fun AgentsScreen() {
         val m = koalaNow(now)
         val arcs = listOf(
             QuotaArc("5 h", c5?.freePct, Color(quotaArgb(c5?.freePct ?: 100, CLAUDE_ARGB))),
-            QuotaArc("Sem.", d?.claudeWeek?.freePct, Color(quotaArgb(d?.claudeWeek?.freePct ?: 100, 0xFF8AB4F8))),
+            QuotaArc("Sem.", d?.claudeWeek?.freePct, Color(quotaArgb(d?.claudeWeek?.freePct ?: 100, CLAUDE_WEEK_ARGB))),
             QuotaArc("Gem.", d?.gemini5h?.freePct, Color(quotaArgb(d?.gemini5h?.freePct ?: 100, GEMINI_ARGB))),
         )
         item { KoalaRainbow(arcs, koalaSprite(m.pose, frame), petBoth) }

@@ -62,6 +62,12 @@ Hoy existen dos koalas que no se conocen:
 - Los mimos del reloj se mandan a la PC (`POST /api/action {tipo:"accion",accion:"mimar"}`)
   para que los tres koalas los vean.
 
+**Colores del reloj = monitor_cel (2026-12-02):** Claude terracota `#f49d73`
+(semana en tono claro `#f8c4aa`), Gemini azul `#7cacf8`, ámbar `#f5cc53` con ≤ 25 %
+libre, rojo `#f26868` con ≤ 10 %; barras del Koala por nivel como el panel (verde
+`#6dd58c`, ámbar < 50, rojo < 25). Nota: el contrato de datos decía Claude azul y
+Gemini naranja; se homologó con lo que muestra el panel del celular.
+
 **Contrato:** todos los koalas siguen `docs/datos-compartidos.md` de
 [koala_monitor](https://github.com/JJAS-029/koala_monitor) (copia en monitor_cel):
 nadie consulta dos veces a Anthropic, `agy`, clima ni música; se revisa antes

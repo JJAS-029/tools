@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -32,11 +34,17 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 @Composable
 fun ToolList(
     state: TransformingLazyColumnState = rememberTransformingLazyColumnState(),
+    topPadding: androidx.compose.ui.unit.Dp? = null, // smaller than the default to start higher
     content: TransformingLazyColumnScope.(TransformationSpec) -> Unit,
 ) {
     val spec = rememberTransformationSpec()
     ScreenScaffold(scrollState = state) { pad ->
-        TransformingLazyColumn(state = state, contentPadding = pad) { content(spec) }
+        val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val padding = if (topPadding == null) pad else androidx.compose.foundation.layout.PaddingValues(
+            start = pad.calculateStartPadding(dir), end = pad.calculateEndPadding(dir),
+            top = topPadding, bottom = pad.calculateBottomPadding(),
+        )
+        TransformingLazyColumn(state = state, contentPadding = padding) { content(spec) }
     }
 }
 
