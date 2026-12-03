@@ -77,7 +77,7 @@ fun KoalaScreen() {
     }
     val askPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasPerm = it
-        if (it) ActivityRepo.register(ctx)
+        if (it) { ActivityRepo.register(ctx); StepCounter.updateAsync(ctx) }
     }
 
     // Clock for the needs (they change with the time of day); also reloads what
@@ -87,6 +87,7 @@ fun KoalaScreen() {
     LaunchedEffect(Unit) {
         if (hasPerm) ActivityRepo.register(ctx) else askPerm.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         while (true) {
+            StepCounter.update(ctx)
             ActivityRepo.reload()
             now = System.currentTimeMillis()
             delay(30_000)

@@ -89,4 +89,19 @@ class KoalaCalcTest {
         assertEquals("¡Claude te necesita!", mirror(input().copy(code = code.copy(needsYou = true))).text)
         assertEquals(Pose.SLEEP, mirror(input(asleep = true).copy(code = code)).pose)
     }
+
+    @Test
+    fun hardwareStepCounter() {
+        var t = onCounter(StepTrack(), 50_000, 10) // first reading: baseline only
+        assertEquals(0, t.today)
+        t = onCounter(t, 50_800, 10)
+        assertEquals(800, t.today)
+        t = onCounter(t, 300, 10) // the watch rebooted: counter from 0
+        assertEquals(1_100, t.today)
+        t = onCounter(t, 500, 11) // new day starts from what happened since
+        assertEquals(200, t.today)
+        assertEquals(11, t.day)
+        // First reading on the day the watch booted: all of the counter is today's.
+        assertEquals(4_000, onCounter(StepTrack(), 4_000, 12, bootDay = 12).today)
+    }
 }

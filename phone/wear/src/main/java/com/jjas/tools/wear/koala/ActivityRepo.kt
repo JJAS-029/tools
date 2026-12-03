@@ -86,7 +86,15 @@ object ActivityRepo {
     fun sleepLastNight(): Int = if (day.sleep.nightDay == today()) day.sleep.nightMin else -1
 
     // ---------- Written by the background service ----------
-    fun onSteps(steps: Long, ts: Long) = save(day.copy(steps = steps, stepsDay = dayOf(ts)))
+    /**
+     * Today's steps from any source (hardware counter, Health Services). Same day: the
+     * larger one wins, because Health Services reports 0 on Galaxy watches.
+     */
+    fun onSteps(steps: Long, ts: Long) {
+        val d = dayOf(ts)
+        if (d == day.stepsDay && steps < day.steps) return
+        save(day.copy(steps = steps, stepsDay = d))
+    }
 
     // ---------- Rides tracked by another app (Samsung Health…) ----------
     /** Today's distance (passive DISTANCE_DAILY), the baseline for a ride another app tracks. */

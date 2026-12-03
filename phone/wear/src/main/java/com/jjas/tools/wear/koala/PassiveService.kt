@@ -22,6 +22,7 @@ class PassiveService : PassiveListenerService() {
 
     override fun onUserActivityInfoReceived(info: UserActivityInfo) {
         ActivityRepo.init(this)
+        StepCounter.updateAsync(this) // a good moment to read the hardware counter
         // A bike ride tracked by another app (Samsung Health…): log its km when it ends.
         val ex = info.exerciseInfo
         val otherBike = info.userActivityState == UserActivityState.USER_ACTIVITY_EXERCISE &&

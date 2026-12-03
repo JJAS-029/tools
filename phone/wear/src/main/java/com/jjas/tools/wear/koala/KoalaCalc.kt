@@ -128,3 +128,25 @@ fun fmtSleep(min: Int): String = if (min < 60) "$min min" else "${min / 60} h ${
 
 /** "8,000" (thousands separator, no Locale surprises). */
 fun fmtSteps(n: Long): String = "%,d".format(n)
+
+// ---------- Steps from the watch's hardware counter (Health Services shares 0 on Galaxy) ----------
+/**
+ * TYPE_STEP_COUNTER counts since the watch booted. We keep the last reading and add
+ * the difference to the day of each reading; a smaller value means the watch rebooted.
+ */
+data class StepTrack(
+    val day: Long = -1, // local epoch day of [today]
+    val today: Long = 0,
+    val last: Long = -1, // last counter value (-1 = never read)
+)
+
+/** [bootDay] = day the watch started: if it's today, the whole counter is today's steps. */
+fun onCounter(t: StepTrack, counter: Long, day: Long, bootDay: Long = -1): StepTrack {
+    val delta = when {
+        t.last < 0 -> if (bootDay == day) counter else 0L // first reading: a baseline (or all, if booted today)
+        counter >= t.last -> counter - t.last
+        else -> counter // rebooted: the counter started again from 0
+    }
+    val base = if (day == t.day) t.today else 0L
+    return StepTrack(day, base + delta, counter)
+}
