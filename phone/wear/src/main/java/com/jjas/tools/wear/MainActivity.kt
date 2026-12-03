@@ -67,8 +67,13 @@ class MainActivity : ComponentActivity() {
 
     /** Extras: "route" (open a screen) and "server" (PC address, also via adb). */
     private fun handle(i: Intent?) {
-        i?.getStringExtra("server")?.let { DeskRepo.saveServer(it) }
-        i?.getStringExtra("token")?.let { DeskRepo.saveToken(it) } // adb: --es token xxxxxxxx
+        // "server" and "token" from outside (adb) only in debug builds: in release another app on the
+        // watch could point us to its own server and collect the token (security audit 2026-12-02, S10).
+        val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (debuggable) {
+            i?.getStringExtra("server")?.let { DeskRepo.saveServer(it) }
+            i?.getStringExtra("token")?.let { DeskRepo.saveToken(it) } // adb: --es token xxxxxxxx
+        }
         startRoute = i?.getStringExtra("route")
     }
 }

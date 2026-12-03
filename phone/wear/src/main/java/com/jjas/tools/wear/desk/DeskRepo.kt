@@ -205,18 +205,24 @@ object DeskRepo {
     }
 
     // ---------- HTTP ----------
-    private fun open(net: Network?, url: String, timeout: Int, readTimeout: Int = timeout): HttpURLConnection {
+    /**
+     * [authToken]: the token of THIS server (default: the current PC's). Searching sends none,
+     * and each saved PC only ever gets its own token (security audit 2026-12-02, S8/S10).
+     */
+    private fun open(
+        net: Network?, url: String, timeout: Int, readTimeout: Int = timeout, authToken: String = token,
+    ): HttpURLConnection {
         val u = URL(url)
         val c = (net?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
         // With the token the server knows the watch is listening (and lets it answer).
-        if (token.isNotEmpty()) c.setRequestProperty("X-Koala-Token", token)
+        if (authToken.isNotEmpty()) c.setRequestProperty("X-Koala-Token", authToken)
         c.connectTimeout = timeout
         c.readTimeout = readTimeout
         return c
     }
 
-    private fun get(net: Network?, url: String, timeout: Int = 4000): String? = runCatching {
-        val c = open(net, url, timeout)
+    private fun get(net: Network?, url: String, timeout: Int = 4000, authToken: String = token): String? = runCatching {
+        val c = open(net, url, timeout, authToken = authToken)
         try {
             if (c.responseCode != 200) null else c.inputStream.bufferedReader().readText()
         } finally { c.disconnect() }
@@ -238,7 +244,7 @@ object DeskRepo {
             // Maybe you're at the other place: try the other saved PCs first (cheap).
             for ((i, p) in pcs.withIndex()) {
                 if (i == pcIndex || p.url.isEmpty()) continue
-                val b = get(net, "${p.url}/api/state", 2500)
+                val b = get(net, "${p.url}/api/state", 2500, authToken = p.token)
                 if (b != null && b.contains("necesidades")) {
                     savePcs(pcs, i)
                     body = b
@@ -339,6 +345,17 @@ object DeskRepo {
         }
 
     private const val LIVE_READ_TIMEOUT_MS = 60_000 // heartbeat every 25 s
+
+    /** True if the server at [url] knows [tok]: it answers HMAC-SHA256(tok, challenge) without us sending tok. */
+    private fun provesToken(net: Network?, url: String, tok: String): Boolean = runCatching {
+        val n = java.util.UUID.randomUUID().toString().replace("-", "")
+        val body = get(net, "$url/api/identidad?n=$n", 3000, authToken = "") ?: return false
+        val h = org.json.JSONObject(body).optString("h")
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(tok.toByteArray(), "HmacSHA256"))
+        val expected = mac.doFinal(n.toByteArray()).joinToString("") { "%02x".format(it) }
+        java.security.MessageDigest.isEqual(expected.toByteArray(), h.toByteArray())
+    }.getOrDefault(false)
 
     /** Sends an action to the PC Koala (fire and forget). */
     suspend fun post(json: String) = withContext(Dispatchers.IO) {
@@ -470,9 +487,18 @@ object DeskRepo {
         Log.i(TAG, "search: port $PORT open on $open")
         for (ip in open) {
             val url = "http://$ip:$PORT"
-            val b = get(net, "$url/api/state", 3000)
+            // No token while searching: anything with port 4747 open could be listening.
+            val b = get(net, "$url/api/state", 3000, authToken = "")
             if (b?.contains("necesidades") == true) {
-                found(url, runCatching { parseDesk(b, 0).host }.getOrDefault(""))
+                val host = runCatching { parseDesk(b, 0).host }.getOrDefault("")
+                // A known PC with a token must PROVE it knows it (HMAC of a random challenge)
+                // before we move it to a new address: the token itself never travels.
+                val tok = pcs.getOrNull(placeFound(pcs, pcIndex, host))?.token.orEmpty()
+                if (tok.isNotEmpty() && !provesToken(net, url, tok)) {
+                    Log.w(TAG, "search: $url says it is $host but doesn't know its token: ignored")
+                    continue
+                }
+                found(url, host)
                 link = Link.OK
                 Log.i(TAG, "server found at $url")
                 return@withContext true

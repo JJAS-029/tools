@@ -1,6 +1,15 @@
 # Auditoría de seguridad (Gemini + EGM), 2026-12-02: control remoto de agentes
 
-**Pendiente de arreglar** (tanda de seguridad).
+## Estado (tanda de seguridad, 2026-12-02)
+- **#1 (S1):** `/api/action` exige el token; todo POST debe ser `application/json` (CSRF) y las rutas `/api` y
+  `/events` solo responden a un `Host` propio (DNS rebinding). El panel del celular pide el token una vez.
+- **#2 (S5):** las tareas van siempre con Claude (hook de permisos); Gemini solo responde preguntas.
+- **#3 (S10):** `server`/`token` por extras solo en versiones de pruebas (`FLAG_DEBUGGABLE`).
+- **#4 (S8/S10):** el token solo va a su PC; buscar no manda token; una PC conocida que aparece en otra IP debe
+  probar que conoce el token con `GET /api/identidad?n=reto` → HMAC-SHA256 (el token no viaja).
+- **#8:** `allowBackup="false"`. **#9:** al vencer, `taskkill /T /F` del árbol de procesos.
+- Probado (servidor de prueba): acción sin token 403, con token 200, POST no-JSON 415, Host ajeno 403, HMAC correcto.
+- Pendiente (medio/bajo): datos visibles en la red local sin token (#5), HTTP en claro (#7), topes de entrada (#10).
 
 Auditoría ejecutada mediante agente Goldfish (`auditor_seguridad`) contra [seguridad-agentes.md](../../docs/standards/seguridad-agentes.md) sobre `cel_minitor` y `tools/phone/wear` (solo lectura, sin ediciones).
 
