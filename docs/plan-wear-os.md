@@ -17,7 +17,8 @@
 | ✅ | Fase 4 · Bici automática: «Rodada» con GPS, detección de Samsung Health, aviso de carga | probado en casa (empieza, mide, «muy corta»); falta una rodada real. «Salí en bici» al teléfono queda pendiente |
 | ✅ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | **probado dictando desde el reloj** (2026-12-01): pregunta respondida en 5 s; falta probar una tarea con permiso |
 | ✅ | Batería: 4 auditorías de Gemini (EGM) y 5 tandas de arreglos; veredicto «lista» | hecho (docs/auditorias) |
-| ⏭️ | Fase 6 · Pasar del Fit 3: Metro, Agua, Bici Kit, Mi jornada, cuenta, QR, Anki | bocetos en docs/designs/fase6-bocetos.md |
+| ✅ | Fase 6 · Bici Kit: odómetro de rodadas y viajes, mantenimiento por km (aviso al registrar un viaje), checklist diario | hecho 2026-12-02 |
+| ⬜ | Fase 6 · Metro CDMX, Mi jornada, Dividir cuenta, QR, Anki (Agua descartada) | bocetos en docs/designs/fase6-bocetos.md |
 | ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
 | 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets | pendiente |
 

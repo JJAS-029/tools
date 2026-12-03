@@ -22,7 +22,11 @@ data class Bike(
     val uses: List<Use> = listOf(Use("Trabajo", 8), Use("Casa Koala", 6), Use("Mandados", 3)),
     val avgDaily: Double = 0.0, // km/day learned in previous charges
     val totalTrips: Int = 0, // all-time counter (the Koala gets happy with new trips)
+    val odoKm: Double = -1.0, // odometer for Bici Kit (-1 = not started: the current charge's km)
 )
+
+/** Total km ridden (Bici Kit). Before the odometer existed, it starts from this charge's trips. */
+fun bikeOdo(b: Bike): Double = if (b.odoKm >= 0) b.odoKm else round1(b.trips.sumOf { it.km })
 
 data class WatchBat(
     val chargeTs: Long = 0,
@@ -110,6 +114,7 @@ fun bikeAddKm(b: Bike, km: Double, now: Long): Bike {
         chargeTs = if (b.chargeTs > 0) b.chargeTs else now,
         trips = trips,
         totalTrips = b.totalTrips + 1,
+        odoKm = round1(bikeOdo(b) + km),
     )
 }
 
@@ -122,7 +127,11 @@ fun bikeNeedsCharge(before: Bike, after: Bike, now: Long): Boolean {
 }
 
 fun bikeUndo(b: Bike): Bike =
-    if (b.trips.isEmpty()) b else b.copy(trips = b.trips.dropLast(1), totalTrips = max(0, b.totalTrips - 1))
+    if (b.trips.isEmpty()) b else b.copy(
+        trips = b.trips.dropLast(1),
+        totalTrips = max(0, b.totalTrips - 1),
+        odoKm = round1(max(0.0, bikeOdo(b) - b.trips.last().km)),
+    )
 
 /**
  * Watch state from its real level. The rate (%/hour) is measured since the last

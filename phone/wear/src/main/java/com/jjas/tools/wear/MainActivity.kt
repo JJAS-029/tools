@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.SmartToy
@@ -78,6 +79,7 @@ private val TOOLS = listOf(
     Tool("Baterías", Icons.Rounded.BatteryChargingFull, "battery"),
     Tool("Lugares", Icons.Rounded.Place, "places"),
     Tool("Koala y agentes", Icons.Rounded.Pets, "koala"),
+    Tool("Bici Kit", Icons.Rounded.Build, "bikekit"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
 )
 
@@ -98,9 +100,11 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                     BikeScreen(
                         onEdit = { BattRepo.editIdx = it; nav.navigate("editkm") },
                         onRide = { nav.navigate("ride") },
+                        onKit = { nav.navigate("bikekit") },
                     )
                 }
                 composable("watchbat") { WatchBatScreen() }
+                composable("bikekit") { com.jjas.tools.wear.battery.BikeKitScreen() }
                 composable("ride") { com.jjas.tools.wear.battery.RideScreen() }
                 // Koala and agents are one screen now (widgets and notifications use both routes).
                 composable("koala") { AgentsScreen() }

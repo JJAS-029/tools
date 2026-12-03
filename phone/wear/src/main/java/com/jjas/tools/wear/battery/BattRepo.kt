@@ -34,7 +34,11 @@ object BattRepo {
     fun updateBike(f: (Bike) -> Bike) {
         val next = f(bike)
         if (next == bike) return
+        val odoBefore = bikeOdo(bike)
         bike = next
+        // Bici Kit: warn once when a part reaches its service km (rides and manual trips).
+        KitRepo.init(app)
+        KitRepo.warnIfDue(app, odoBefore, bikeOdo(next))
         prefs.edit().putString("bike", bikeToJson(bike).toString()).apply()
         refreshBike(app) // the bike widget, and the Koala (trips cheer it up)
     }
@@ -84,6 +88,7 @@ object BattRepo {
         put("chargeTs", b.chargeTs)
         put("avgDaily", b.avgDaily)
         put("totalTrips", b.totalTrips)
+        put("odoKm", b.odoKm)
         put("trips", JSONArray().apply {
             b.trips.forEach { put(JSONObject().put("km", it.km).put("ts", it.ts)) }
         })
@@ -107,6 +112,7 @@ object BattRepo {
             uses = uses,
             avgDaily = o.optDouble("avgDaily", 0.0),
             totalTrips = o.optInt("totalTrips", 0),
+            odoKm = o.optDouble("odoKm", -1.0),
         )
     }
 

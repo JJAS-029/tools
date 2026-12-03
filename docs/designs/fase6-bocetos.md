@@ -28,7 +28,7 @@ estación antes de bajar. Muestra el saldo que anotaste de la Tarjeta MI.
   (alarma exacta única, no periódica).
 - **Esfuerzo:** medio (los datos ya están; la ruta y la UI son nuevas).
 
-## 2. Agua 💧 (sincronizada con el Koala de la PC)
+## 2. ~~Agua 💧~~ (descartada 2026-12-02)
 **Qué hace:** un vaso por toque; anillo de la meta diaria. El servidor ya tiene
 `rutina.agua` / `metaAgua` y la acción `{tipo:"agua"}`: el mismo conteo en la PC,
 VS Code y el reloj, y alimenta al Koala.
@@ -45,7 +45,7 @@ VS Code y el reloj, y alimenta al Koala.
   hay PC, se guarda y se manda luego.
 - **Esfuerzo:** bajo. Puede ir dentro de «Koala y agentes» como una fila más.
 
-## 3. Bici Kit 🔧
+## 3. Bici Kit 🔧 ✅ (hecho 2026-12-02)
 **Qué hace:** mantenimiento por km (cadena, frenos, llantas) usando los km reales
 de Baterías y Rodada; checklist rápido antes de salir.
 

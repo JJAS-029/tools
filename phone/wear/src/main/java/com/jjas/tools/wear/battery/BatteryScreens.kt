@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
@@ -87,7 +88,7 @@ fun BatteriesScreen(onBike: () -> Unit, onWatch: () -> Unit) {
 }
 
 @Composable
-fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit) {
+fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit, onKit: () -> Unit) {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val b = BattRepo.bike
@@ -115,6 +116,7 @@ fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit) {
         action(spec, if (Ride.live.active) "Rodada en curso" else "Empezar rodada",
             if (Ride.live.active) "${fmtKm(Ride.live.meters / 1000)} km · toca para verla" else "Mide los km con el GPS",
             Icons.Rounded.DirectionsBike, Tone.FILLED) { onRide() }
+        action(spec, "Bici Kit", "Mantenimiento y checklist", Icons.Rounded.Build, Tone.TONAL) { onKit() }
         b.uses.forEachIndexed { i, u ->
             val left = s.left[i]
             action(spec, u.n,
