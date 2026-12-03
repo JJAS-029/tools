@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
  */
 class DeskService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var started = false
+    private var loopJob: kotlinx.coroutines.Job? = null
     private var askNotif: Int? = null // the "Claude pide…" notification on screen
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -43,10 +43,10 @@ class DeskService : Service() {
             this, ONGOING_ID, ongoing("Vigilando a tus agentes"),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
-        if (!started) {
-            started = true
+        // (Re)start the loop if it isn't running, e.g. «Avisarme» toggled off and on quickly.
+        if (loopJob?.isActive != true) {
             acquireWifi()
-            scope.launch { loop() }
+            loopJob = scope.launch { try { loop() } finally { dropWifi() } }
         }
         return START_STICKY
     }
@@ -85,6 +85,12 @@ class DeskService : Service() {
         }
 
         while (DeskRepo.alerts) {
+            // The 6 h cap applies whatever path we take (also right after the live channel).
+            if (System.currentTimeMillis() - startedAt > MAX_RUN_MS) {
+                Log.i("Desk", "max run time: stopping")
+                DeskRepo.saveAlerts(false)
+                break
+            }
             val cur = DeskRepo.fetch()
             if (cur != null) handle(cur) else { fails++; updateOngoing(null) }
 
@@ -94,8 +100,13 @@ class DeskService : Service() {
             if (busy && System.currentTimeMillis() - liveFailedAt > LIVE_RETRY_MS) {
                 val t0 = System.currentTimeMillis()
                 val connected = DeskRepo.stream { d ->
-                    withContext(Dispatchers.Main) { if (d != null) handle(d) }
-                    DeskRepo.alerts && System.currentTimeMillis() - lastBusy < LIVE_LINGER_MS
+                    withContext(Dispatchers.Main) {
+                        if (d != null) handle(d)
+                        // Heartbeat while someone still works (no change to push): still busy.
+                        else if (prev?.working == true || prev?.job?.busy == true) lastBusy = System.currentTimeMillis()
+                    }
+                    val t = System.currentTimeMillis()
+                    DeskRepo.alerts && t - lastBusy < LIVE_LINGER_MS && t - startedAt < MAX_RUN_MS
                 }
                 // Couldn't connect, or it dropped right away: poll for a while instead of retrying in a loop.
                 if (!connected || System.currentTimeMillis() - t0 < 15_000) liveFailedAt = System.currentTimeMillis()

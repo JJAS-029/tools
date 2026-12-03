@@ -197,7 +197,9 @@ class RideService : Service() {
 
     override fun onDestroy() {
         if (!ended) {
-            // Stopped from outside mid-ride: don't leave a GPS exercise open in Health Services.
+            // Stopped from outside mid-ride: don't leave a GPS exercise open in Health Services,
+            // and don't leave the screen (and a new start) believing a ride is running.
+            Ride.live = Ride.Live()
             runCatching { client.endExerciseAsync() }
             runCatching { client.clearUpdateCallbackAsync(callback) }
         }

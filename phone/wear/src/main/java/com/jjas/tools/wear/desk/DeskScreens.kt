@@ -69,6 +69,8 @@ import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
 import com.jjas.tools.wear.ui.info
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private val CLAUDE = Color(CLAUDE_ARGB) // same colours as the other Koalas
@@ -122,7 +124,7 @@ fun AgentsScreen() {
 
     // Wi-Fi and reading only while the screen is on (they stop when it turns off).
     HoldWifiWhileVisible(lanOk)
-    WhileVisible(lanOk) {
+    WhileVisible(lanOk, DeskRepo.server) { // a new PC restarts the loop (and closes the old channel)
         if (!lanOk) return@WhileVisible
         var firstTry = true
         var backoff = 5_000L
@@ -140,9 +142,11 @@ fun AgentsScreen() {
             }
             backoff = 5_000L
             // Live channel while the screen is on: the PC pushes only changes (rule R3).
+            // «Avisarme» already listens live: its readings update DeskRepo.desk, the screen follows it.
+            if (DeskRepo.liveOpen > 0) { delay(15_000); continue }
             val t0 = System.currentTimeMillis()
             DeskRepo.stream { e ->
-                if (e != null) {
+                if (e != null) withContext(Dispatchers.Main) {
                     now = System.currentTimeMillis()
                     claudeSince = if (e.claude) (if (claudeSince == 0L) now else claudeSince) else 0L
                     agySince = if (e.agy) (if (agySince == 0L) now else agySince) else 0L

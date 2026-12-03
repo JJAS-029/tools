@@ -17,6 +17,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
@@ -282,14 +283,13 @@ object DeskRepo {
         // Connect fast (4 s); then a read may wait up to 60 s (the heartbeat is every 25 s).
         val c = runCatching { open(net, "$server/events/reloj", 4_000, LIVE_READ_TIMEOUT_MS) }.getOrNull()
             ?: return@withContext false
-        // A watcher that closes the socket the moment we're cancelled: readLine() blocks and
-        // would otherwise keep the connection (and the Wi-Fi) until the next heartbeat or more.
-        val closer = launch {
-            try { kotlinx.coroutines.awaitCancellation() } finally { runCatching { c.disconnect() } }
-        }
         try {
+            blockingIo(c) {
             val ok = runCatching { c.responseCode == 200 }.getOrDefault(false)
-            if (!ok) return@withContext false // couldn't connect: not "connected"
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (!ok) return@blockingIo false // couldn't connect: not "connected"
+            liveOpen++
+            try {
             c.inputStream.bufferedReader().use { r ->
                 while (true) {
                     val line = r.readLine() ?: break
@@ -307,17 +307,36 @@ object DeskRepo {
                     if (!keep) break
                 }
             }
+            } finally { liveOpen-- }
             true
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive() // closed because we were cancelled
             Log.w(TAG, "live channel dropped: $e")
             true // it did connect; the caller goes back to polling
-        } finally {
-            closer.cancel()
-            c.disconnect()
         }
     }
+
+    /** Live channels open right now («Avisarme» and/or the screen): avoid opening a second one. */
+    @Volatile var liveOpen = 0
+        private set
+
+    /**
+     * Runs blocking I/O on [c]. If the coroutine is cancelled (screen off, timeout, service
+     * stopped) the socket is closed at once, exactly once, so a blocked read returns.
+     */
+    private suspend fun <T> blockingIo(c: HttpURLConnection, block: suspend () -> T): T =
+        kotlinx.coroutines.coroutineScope {
+            val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun close() { if (closed.compareAndSet(false, true)) runCatching { c.disconnect() } }
+            // UNDISPATCHED: the watcher is in place before any I/O starts (no start-up race).
+            val watcher = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                try { kotlinx.coroutines.awaitCancellation() } finally { close() }
+            }
+            try { block() } finally { watcher.cancel(); close() }
+        }
 
     private const val LIVE_READ_TIMEOUT_MS = 60_000 // heartbeat every 25 s
 
@@ -340,8 +359,10 @@ object DeskRepo {
     /** Answers Claude's pending request ([allow] = Permitir). */
     suspend fun answer(id: String, allow: Boolean): Answer = withContext(Dispatchers.IO) {
         if (server.isEmpty()) return@withContext Answer.OFFLINE
-        val r = runCatching {
-            val c = open(waitWifi(), "$server/api/permiso/responder", 4000)
+        val net = waitWifi() ?: return@withContext Answer.OFFLINE // never over Bluetooth
+        val c = runCatching { open(net, "$server/api/permiso/responder", 4000) }.getOrNull()
+            ?: return@withContext Answer.OFFLINE
+        val r = try { blockingIo(c) {
             c.requestMethod = "POST"
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
@@ -350,13 +371,12 @@ object DeskRepo {
             val code = c.responseCode
             val text = runCatching { (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText() }
                 .getOrDefault("")
-            c.disconnect()
             when {
                 code == 403 -> Answer.BAD_TOKEN
                 text.contains("\"ok\":true") -> Answer.OK
                 else -> Answer.GONE
             }
-        }.getOrDefault(Answer.OFFLINE)
+        } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Answer.OFFLINE }
         if (r == Answer.OK) desk = desk?.copy(permission = null)
         r
     }
@@ -370,8 +390,9 @@ object DeskRepo {
     suspend fun send(mode: String, text: String, repo: String?, follow: Boolean = false): Sent =
         withContext(Dispatchers.IO) {
         if (server.isEmpty()) return@withContext Sent.OFFLINE
-        runCatching {
-            val c = open(waitWifi(), "$server/api/voz", 6000)
+        val net = waitWifi() ?: return@withContext Sent.OFFLINE // never over Bluetooth
+        val c = runCatching { open(net, "$server/api/voz", 6000) }.getOrNull() ?: return@withContext Sent.OFFLINE
+        try { blockingIo(c) {
             c.requestMethod = "POST"
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -383,14 +404,13 @@ object DeskRepo {
             val code = c.responseCode
             val resp = runCatching { (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText() }
                 .getOrDefault("")
-            c.disconnect()
             when {
                 code == 403 -> Sent.BAD_TOKEN
                 resp.contains("\"ok\":true") -> Sent.OK
                 resp.contains("ocupado") -> Sent.BUSY
                 else -> Sent.OFFLINE
             }
-        }.getOrDefault(Sent.OFFLINE)
+        } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Sent.OFFLINE }
     }
 
     /** Who answers: "auto" (Claude unless its quota is low and Gemini has more), "claude" or "gemini". */

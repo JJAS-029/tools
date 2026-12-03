@@ -1,5 +1,18 @@
 # Tercera auditoría de batería (Gemini + EGM), 2026-12-02
 
+## Estado de los arreglos (tanda 5, 2026-12-02)
+- **A1:** el tope de 6 h se revisa al inicio de cada vuelta y dentro del canal en vivo; los latidos con un agente
+  aún trabajando mantienen el canal abierto (ya no se cierra y reabre cada 90 s).
+- **A2:** `DeskRepo.blockingIo()`: vigilante `UNDISPATCHED` + cierre idempotente (`AtomicBoolean`); la cancelación
+  se relanza (`ensureActive`).
+- **A3:** `answer()` y `send()` no salen por Bluetooth (sin Wi‑Fi → OFFLINE) y usan `blockingIo`, así el tope de 7 s
+  de `AnswerReceiver` sí corta la conexión.
+- **M1:** la pantalla no abre un segundo canal si «Avisarme» ya escucha (`liveOpen`); reinicia al cambiar de PC;
+  el estado de la UI se actualiza en el hilo principal.
+- **M3:** el ciclo de «Avisarme» se relanza si no está activo (`loopJob`) y suelta su Wi‑Fi al terminar.
+- **M4:** si el sistema destruye la Rodada, `Ride.live` vuelve a inactivo.
+- Verificado en el reloj: 1 conexión en vivo con la pantalla abierta, 0 al salir, 1 al volver.
+
 ### 1. Estado de hallazgos N1–N16
 
 **Resumen:** **6 resueltos** (N1, N3, N4, N11, N12, N16) · **8 parciales** (N2, N5, N6, N7, N8, N9, N10, N15) · **2 sin resolver** (N13, N14).
