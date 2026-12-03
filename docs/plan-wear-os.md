@@ -146,8 +146,11 @@ monitor_cel (src/permisos.js) ── /api/state: permiso ──► reloj: vibra 
   **pasivo** (`ShadowRide`, `PRIORITY_PASSIVE`: no prende el GPS, usa las
   ubicaciones que ya pide Samsung Health) y suma la distancia (`addFix`: descarta
   > 30 m de precisión, < 3 m y saltos > 90 km/h). Necesita ubicación «todo el
-  tiempo» (Rodada → Activar automático). Si el modo pasivo no recibe nada:
-  plan B = leer la ruta de Samsung Health por Health Connect en el teléfono.
+  tiempo» (Rodada → Activar automático; ya concedido). **Probado en casa
+  (2026-12-02):** detectó el ciclismo de Samsung Health, recibió sus ubicaciones
+  en pasivo y sumó 4 m (no se registra: < 0.2 km). Falta una ruta real. Si queda
+  muy corto: plan B = leer la ruta de Samsung Health por Health Connect en una
+  app del teléfono **básica** (solo eso + Data Layer al reloj).
 - El Koala tampoco ve pasos por lo mismo; opción: sensor `TYPE_STEP_COUNTER`.
 - **Aviso «Carga la bici»** una sola vez al bajar al 25 %.
 - Pendiente: «Salí en bici» → teléfono (modo seguro) cuando se reinstale la app
