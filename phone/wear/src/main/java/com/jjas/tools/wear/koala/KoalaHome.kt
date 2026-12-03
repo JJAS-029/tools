@@ -90,23 +90,19 @@ fun KoalaRainbow(arcs: List<QuotaArc>, sprite: Int, onPet: () -> Unit) {
     }
 }
 
-/** Legend under the rainbow: a coloured dot and "5 h 42%" for each arc. */
+/** Legend under the rainbow: one column per arc, its label and the % left in the arc's colour. */
 @Composable
 fun QuotaLegend(arcs: List<QuotaArc>) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 30.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         arcs.forEach { a ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(a.color))
-                Text(
-                    " ${a.label} ${a.free?.let { "$it%" } ?: "—"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(a.label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(a.free?.let { "$it%" } ?: "—", style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1, color = a.color, textAlign = TextAlign.Center)
             }
         }
     }
