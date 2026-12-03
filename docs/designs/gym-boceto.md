@@ -51,6 +51,27 @@ KeepStrong ◄── llave (PC, .env) ── monitor_cel /api/gym/hoy ◄── 
 3. Pedirle a KeepStrong una ruta para guardar entrenamientos (fuera de nuestro
    control).
 
+## Decisión (2026-12-02): opción 4 «registro para copiar»
+El reloj **baja la rutina de hoy, guía la sesión y anota todo**; al final muestra un
+resumen pensado para **copiarlo a mano en la app de KeepStrong** del teléfono:
+
+```
+ ╭──────────────────────╮
+ │  Pierna A · 2 dic    │
+ │  15:04 → 15:52 (48m) │  hora de inicio, fin y duración
+ │  Sentadilla          │
+ │   80×8 · 80×8 · 82.5×7│  serie por serie: kg × reps
+ │  Prensa              │
+ │   140×12 · 140×12 ·… │
+ │  [ Copiado ✓ ]       │  se queda en «Por copiar» hasta que lo marques
+ ╰──────────────────────╯
+```
+- Lo que hiciste **distinto al plan** (peso, reps, series de más o de menos) se marca
+  para que lo veas al copiar.
+- Las sesiones quedan en una lista «Por copiar» en el reloj hasta que las marques.
+- Además la PC puede guardarlas en `gym/mis_entrenamientos.json` para `analisis.py`
+  y, si quieres, **fijar el peso de la próxima vez** (eso sí lo permite la API).
+
 ## Batería
 Igual que el resto: sin red durante la sesión, descansos sin servicios largos,
 pantalla siempre negra (AMOLED).
