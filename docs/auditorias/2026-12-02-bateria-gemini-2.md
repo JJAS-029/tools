@@ -1,5 +1,18 @@
 # Segunda auditoría de batería (Gemini + EGM), 2026-12-02
 
+## Estado de los arreglos (tanda 4, 2026-12-02)
+- **Hechos:** N1 (Wi‑Fi de «Avisarme» con bandera propia: sin fuga al apagarlo en una pausa; `holdWifi/releaseWifi`
+  sincronizados), N2 (canal en vivo: conexión en 4 s, lectura 60 s, «no conectó» ≠ «se cayó», reintento en 2 min si
+  cae enseguida, cierre inmediato del socket al cancelar), N3/N8 (la pantalla usa el canal en vivo mientras está
+  visible; sin barridos salvo la primera lectura sin PC; espera creciente 5→30 s sin conexión), N4 (Rodada: «sin
+  moverse» = 30 min sin avanzar 20 m desde el último movimiento), N5 (cierra el ejercicio si el servicio se destruye;
+  `stop()` siempre termina), N6 (dictado, IP y respuesta desde la notificación piden su propio Wi‑Fi; respuesta
+  acotada a 7 s), N7 (tope de 6 h y parada tras 30 min sin PC), N9 (al reiniciar se vuelve a registrar Health
+  Services), N11, N12 (complicación de Claude solo por empuje), N15 (texto del widget), N16 (`launchSingleTop`).
+- **Pendiente de verificar en el reloj:** que la conexión en vivo de la pantalla se cierre al salir (arreglo del
+  vigilante del socket).
+- **Sin cambio:** N10 parcial, N13 (plan de medición), N14 (recomposiciones, fondo de widgets).
+
 Verifica los arreglos de la [primera](2026-12-02-bateria-gemini.md) y busca problemas nuevos.
 
 # Segunda auditoría de batería — [wear-energia.md](../../docs/designs/wear-energia.md#L1-L92) vs. `phone/wear`

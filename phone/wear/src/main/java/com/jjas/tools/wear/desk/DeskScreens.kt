@@ -124,28 +124,48 @@ fun AgentsScreen() {
     HoldWifiWhileVisible(lanOk)
     WhileVisible(lanOk) {
         if (!lanOk) return@WhileVisible
+        var firstTry = true
+        var backoff = 5_000L
         while (true) {
-            val d = DeskRepo.fetch(allowSearch = true)
+            // Only the first reading may sweep the network for the PC (rule R5).
+            val d = DeskRepo.fetch(allowSearch = firstTry && DeskRepo.server.isEmpty())
+            firstTry = false
             ActivityRepo.reload() // what the background service saved (sleep)
             now = System.currentTimeMillis()
-            if (d != null) {
-                claudeSince = if (d.claude) (if (claudeSince == 0L) now else claudeSince) else 0L
-                agySince = if (d.agy) (if (agySince == 0L) now else agySince) else 0L
+            if (d == null) {
+                // PC unreachable: wait longer each time (5, 10, 20, 30 s).
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(30_000)
+                continue
             }
-            // Quicker while Claude works and you can answer from here (it waits 30 s).
-            delay(if ((d?.claude == true && DeskRepo.token.isNotEmpty()) || d?.job?.busy == true) 2_500 else 5_000)
+            backoff = 5_000L
+            // Live channel while the screen is on: the PC pushes only changes (rule R3).
+            val t0 = System.currentTimeMillis()
+            DeskRepo.stream { e ->
+                if (e != null) {
+                    now = System.currentTimeMillis()
+                    claudeSince = if (e.claude) (if (claudeSince == 0L) now else claudeSince) else 0L
+                    agySince = if (e.agy) (if (agySince == 0L) now else agySince) else 0L
+                }
+                true // until the screen turns off (cancellation closes the socket)
+            }
+            // The channel isn't there (old server) or dropped at once: poll calmly instead.
+            if (System.currentTimeMillis() - t0 < 15_000) delay(15_000)
         }
     }
 
-    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        DeskService.start(ctx)
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) DeskService.start(ctx) // without notifications «Avisarme» can't warn you
     }
     // Voice: the same keyboard/mic screen for the three modes; [voiceMode] remembers which one.
     var voiceMode by remember { mutableStateOf("pregunta") }
     var voiceFollow by remember { mutableStateOf(false) }
     val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_VOICE)
+        // The keyboard/mic screen paused us (Wi-Fi released): hold it ourselves while sending.
         if (!text.isNullOrBlank()) scope.launch {
+            DeskRepo.holdWifi()
+            try {
             val sent = DeskRepo.send(voiceMode, text.toString(),
                 if (voiceMode == "pregunta") null else DeskRepo.repo, follow = voiceFollow)
             // In "auto" the PC picks the agent: read it back before saying who got it.
@@ -157,6 +177,7 @@ fun AgentsScreen() {
                 DeskRepo.Sent.BAD_TOKEN -> "Token incorrecto"
                 DeskRepo.Sent.OFFLINE -> "Sin conexión con la PC"
             }, Toast.LENGTH_SHORT).show()
+            } finally { DeskRepo.releaseWifi() }
         }
     }
     val startDictation: (String, String, Boolean) -> Unit = { mode, label, follow ->
@@ -182,7 +203,10 @@ fun AgentsScreen() {
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_SERVER)
         if (!text.isNullOrBlank()) {
             DeskRepo.saveServer(text.toString())
-            scope.launch { DeskRepo.fetch() }
+            scope.launch {
+                DeskRepo.holdWifi()
+                try { DeskRepo.fetch() } finally { DeskRepo.releaseWifi() }
+            }
         }
     }
 

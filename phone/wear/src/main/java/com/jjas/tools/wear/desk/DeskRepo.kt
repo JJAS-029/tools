@@ -16,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
@@ -56,9 +57,9 @@ object DeskRepo {
     var alerts by mutableStateOf(false) // watch service on (buzz when agents finish)
         private set
 
-    private var wifi: Network? = null
+    @Volatile private var wifi: Network? = null
     private var wifiCb: ConnectivityManager.NetworkCallback? = null
-    private var holders = 0
+    @Volatile private var holders = 0
 
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
@@ -156,6 +157,7 @@ object DeskRepo {
 
     // ---------- Wi-Fi ----------
     /** Keeps the Wi-Fi up while someone needs it (screen open or the service). */
+    @Synchronized
     fun holdWifi() {
         holders++
         if (wifiCb != null) return
@@ -169,9 +171,14 @@ object DeskRepo {
             cm.requestNetwork(
                 NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), cb,
             )
-        }.onFailure { Log.w(TAG, "wifi request failed", it); wifiCb = null }
+        }.onFailure {
+            Log.w(TAG, "wifi request failed", it)
+            wifiCb = null
+            holders = (holders - 1).coerceAtLeast(0)
+        }
     }
 
+    @Synchronized
     fun releaseWifi() {
         holders = (holders - 1).coerceAtLeast(0)
         if (holders > 0) return
@@ -197,13 +204,13 @@ object DeskRepo {
     }
 
     // ---------- HTTP ----------
-    private fun open(net: Network?, url: String, timeout: Int): HttpURLConnection {
+    private fun open(net: Network?, url: String, timeout: Int, readTimeout: Int = timeout): HttpURLConnection {
         val u = URL(url)
         val c = (net?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
         // With the token the server knows the watch is listening (and lets it answer).
         if (token.isNotEmpty()) c.setRequestProperty("X-Koala-Token", token)
         c.connectTimeout = timeout
-        c.readTimeout = timeout
+        c.readTimeout = readTimeout
         return c
     }
 
@@ -223,7 +230,8 @@ object DeskRepo {
         val mayScan = allowSearch && hasLanPermission(app) &&
             System.currentTimeMillis() - lastSearch > SEARCH_EVERY_MS
         if (server.isEmpty() && !(mayScan && search())) { link = Link.NOT_FOUND; return@withContext null }
-        val net = waitWifi()
+        // No Wi-Fi: the Bluetooth proxy can't reach the home network, don't even try.
+        val net = waitWifi() ?: run { link = Link.OFFLINE; return@withContext null }
         var body = get(net, "$server/api/state")
         if (body == null || !body.contains("necesidades")) {
             // Maybe you're at the other place: try the other saved PCs first (cheap).
@@ -270,10 +278,18 @@ object DeskRepo {
      */
     suspend fun stream(onEvent: suspend (Desk?) -> Boolean): Boolean = withContext(Dispatchers.IO) {
         if (server.isEmpty()) return@withContext false
-        val c = runCatching { open(waitWifi(), "$server/events/reloj", LIVE_READ_TIMEOUT_MS) }.getOrNull()
+        val net = waitWifi() ?: return@withContext false
+        // Connect fast (4 s); then a read may wait up to 60 s (the heartbeat is every 25 s).
+        val c = runCatching { open(net, "$server/events/reloj", 4_000, LIVE_READ_TIMEOUT_MS) }.getOrNull()
             ?: return@withContext false
+        // A watcher that closes the socket the moment we're cancelled: readLine() blocks and
+        // would otherwise keep the connection (and the Wi-Fi) until the next heartbeat or more.
+        val closer = launch {
+            try { kotlinx.coroutines.awaitCancellation() } finally { runCatching { c.disconnect() } }
+        }
         try {
-            if (c.responseCode != 200) return@withContext false
+            val ok = runCatching { c.responseCode == 200 }.getOrDefault(false)
+            if (!ok) return@withContext false // couldn't connect: not "connected"
             c.inputStream.bufferedReader().use { r ->
                 while (true) {
                     val line = r.readLine() ?: break
@@ -292,10 +308,13 @@ object DeskRepo {
                 }
             }
             true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "live channel dropped: $e")
             true // it did connect; the caller goes back to polling
         } finally {
+            closer.cancel()
             c.disconnect()
         }
     }
@@ -306,7 +325,7 @@ object DeskRepo {
     suspend fun post(json: String) = withContext(Dispatchers.IO) {
         if (server.isEmpty()) return@withContext
         runCatching {
-            val c = open(wifi, "$server/api/action", 3000)
+            val c = open(waitWifi() ?: return@runCatching, "$server/api/action", 3000)
             c.requestMethod = "POST"
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")

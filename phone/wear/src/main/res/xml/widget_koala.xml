@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <wearwidget-provider
-    description="Tu koala: pasos, sueño, bici y código"
+    description="Tu koala: sueño, bici y código"
     group="widget_koala"
     icon="@drawable/ic_app"
     label="Koala"

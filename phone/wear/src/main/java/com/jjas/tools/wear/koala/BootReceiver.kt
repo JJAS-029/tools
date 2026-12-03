@@ -13,7 +13,15 @@ import android.content.Intent
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) com.jjas.tools.wear.battery.ShadowRide.reset(ctx)
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        com.jjas.tools.wear.battery.ShadowRide.reset(ctx)
+        // Sleep and bike detection keep working after a reboot without opening the app.
+        if (ctx.checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityRepo.init(ctx)
+            ActivityRepo.register(ctx)
+        }
     }
 }
 

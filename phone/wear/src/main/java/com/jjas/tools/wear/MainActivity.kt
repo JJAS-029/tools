@@ -87,7 +87,7 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
         AppScaffold {
             val nav = rememberSwipeDismissableNavController()
             LaunchedEffect(startRoute) {
-                if (startRoute != null) { nav.navigate(startRoute); onRouteShown() }
+                if (startRoute != null) { nav.navigate(startRoute) { launchSingleTop = true }; onRouteShown() }
             }
             SwipeDismissableNavHost(navController = nav, startDestination = "menu") {
                 composable("menu") { MenuScreen { nav.navigate(it) } }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The Permitir / Denegar buttons of the "Claude pide…" notification. */
 class AnswerReceiver : BroadcastReceiver() {
@@ -20,11 +21,16 @@ class AnswerReceiver : BroadcastReceiver() {
         DeskRepo.init(ctx)
         val pending = goAsync()
         scope.launch {
-            val r = DeskRepo.answer(id, allow)
-            withContext(Dispatchers.Main) {
-                Toast.makeText(ctx, answerText(r, allow), Toast.LENGTH_SHORT).show()
+            DeskRepo.holdWifi() // «Avisarme» may be in a pause without Wi-Fi
+            try {
+                val r = withTimeoutOrNull(7_000) { DeskRepo.answer(id, allow) } ?: DeskRepo.Answer.OFFLINE
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(ctx, answerText(r, allow), Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                DeskRepo.releaseWifi()
+                pending.finish()
             }
-            pending.finish()
         }
     }
 

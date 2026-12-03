@@ -45,7 +45,7 @@ class DeskService : Service() {
         )
         if (!started) {
             started = true
-            DeskRepo.holdWifi()
+            acquireWifi()
             scope.launch { loop() }
         }
         return START_STICKY
@@ -59,6 +59,8 @@ class DeskService : Service() {
         var lastWho: String? = null
         var lastNeeds: String? = null
         var liveFailedAt = 0L
+        val startedAt = System.currentTimeMillis()
+        var offlineSince = 0L
 
         /** One reading (polled or pushed): alerts, widgets and the ongoing notification. */
         fun handle(cur: Desk) {
@@ -90,14 +92,25 @@ class DeskService : Service() {
             // channel; it pushes only changes. Leave it ~90 s after the work stops.
             val busy = cur != null && (cur.working || cur.job?.busy == true)
             if (busy && System.currentTimeMillis() - liveFailedAt > LIVE_RETRY_MS) {
+                val t0 = System.currentTimeMillis()
                 val connected = DeskRepo.stream { d ->
                     withContext(Dispatchers.Main) { if (d != null) handle(d) }
                     DeskRepo.alerts && System.currentTimeMillis() - lastBusy < LIVE_LINGER_MS
                 }
-                if (!connected) liveFailedAt = System.currentTimeMillis() // old server: poll for a while
+                // Couldn't connect, or it dropped right away: poll for a while instead of retrying in a loop.
+                if (!connected || System.currentTimeMillis() - t0 < 15_000) liveFailedAt = System.currentTimeMillis()
                 else continue // back to a normal reading, then decide again
             }
             val now = System.currentTimeMillis()
+            if (cur == null && offlineSince == 0L) offlineSince = now
+            if (cur != null) offlineSince = 0L
+            val stuck = now - startedAt > MAX_RUN_MS // an agent "working" forever
+            val gone = offlineSince > 0 && now - offlineSince > OFFLINE_STOP_MS // away from the PC
+            if (stuck || gone) {
+                Log.i("Desk", if (stuck) "max run time: stopping" else "PC unreachable for long: stopping")
+                DeskRepo.saveAlerts(false)
+                break
+            }
             if (now - lastBusy > IDLE_STOP_MS) {
                 Log.i("Desk", "nobody working for a while: stopping")
                 DeskRepo.saveAlerts(false)
@@ -112,9 +125,11 @@ class DeskService : Service() {
                 else -> IDLE_EVERY_MS
             }
             if (wait >= IDLE_EVERY_MS) {
-                // Long pause: let the watch go back to Bluetooth meanwhile (rule R2).
-                DeskRepo.releaseWifi()
-                try { delay(wait) } finally { DeskRepo.holdWifi() }
+                // Long pause: let the watch go back to Bluetooth meanwhile (rule R2). If the
+                // service stops during the delay, the Wi-Fi is NOT taken again.
+                dropWifi()
+                delay(wait)
+                acquireWifi()
             } else delay(wait)
         }
         stopSelf()
@@ -169,8 +184,19 @@ class DeskService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        DeskRepo.releaseWifi()
+        dropWifi()
         super.onDestroy()
+    }
+
+    // Our own share of the Wi-Fi: taken and given back exactly once (no leak if we stop mid-pause).
+    private var wifiHeld = false
+
+    private fun acquireWifi() {
+        if (!wifiHeld) { wifiHeld = true; DeskRepo.holdWifi() }
+    }
+
+    private fun dropWifi() {
+        if (wifiHeld) { wifiHeld = false; DeskRepo.releaseWifi() }
     }
 
     companion object {
@@ -180,7 +206,9 @@ class DeskService : Service() {
         private var alertId = 100
         const val BUSY_EVERY_MS = 10_000L
         const val LIVE_LINGER_MS = 90_000L // stay on the live channel this long after work stops
-        const val LIVE_RETRY_MS = 10 * 60_000L // live channel unavailable: poll, retry later
+        const val LIVE_RETRY_MS = 2 * 60_000L // live channel unavailable: poll, retry later
+        const val MAX_RUN_MS = 6 * 3_600_000L
+        const val OFFLINE_STOP_MS = 30 * 60_000L
         const val ASK_EVERY_MS = 3_000L
 
         private fun answerAction(ctx: Context, id: String, nid: Int, allow: Boolean) =

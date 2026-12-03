@@ -109,15 +109,16 @@ class RideService : Service() {
      * moving, or after [MAX_RIDE_MS] in any case (rule D2: no endless GPS).
      */
     private fun watchdog() = scope.launch {
-        var lastMeters = -1.0
-        var still = 0L
+        var anchor = 0.0 // distance at the last real movement
+        var movedAt = System.currentTimeMillis()
         while (Ride.live.active && !ended) {
             delay(CHECK_MS)
             val l = Ride.live
-            still = if (l.meters > lastMeters + 20) 0L else still + CHECK_MS
-            lastMeters = maxOf(lastMeters, l.meters)
-            val tooLong = System.currentTimeMillis() - l.startTs > MAX_RIDE_MS
-            if (still >= IDLE_END_MS || tooLong) {
+            val now = System.currentTimeMillis()
+            // Moving = 20 m more than at the last movement (slow climbs add up over minutes).
+            if (l.meters - anchor >= 20.0) { anchor = l.meters; movedAt = now }
+            val tooLong = now - l.startTs > MAX_RIDE_MS
+            if (now - movedAt >= IDLE_END_MS || tooLong) {
                 Log.i(TAG, if (tooLong) "ride: max time, ending" else "ride: not moving, ending")
                 stop()
                 break
@@ -126,7 +127,10 @@ class RideService : Service() {
     }
 
     private suspend fun stop() {
-        runCatching { client.endExerciseAsync().await() }.onFailure { finish() } // nothing to end: close anyway
+        runCatching { client.endExerciseAsync().await() }
+        // The ENDED update normally finishes it; if it doesn't come within 10 s, close anyway.
+        delay(10_000)
+        finish()
     }
 
     /** Logs the km once (from the last update) and closes. */
@@ -192,7 +196,11 @@ class RideService : Service() {
         .build()
 
     override fun onDestroy() {
-        if (!ended) runCatching { client.clearUpdateCallbackAsync(callback) }
+        if (!ended) {
+            // Stopped from outside mid-ride: don't leave a GPS exercise open in Health Services.
+            runCatching { client.endExerciseAsync() }
+            runCatching { client.clearUpdateCallbackAsync(callback) }
+        }
         scope.cancel()
         super.onDestroy()
     }
