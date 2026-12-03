@@ -71,11 +71,11 @@ object PlacesRepo {
  */
 @SuppressLint("MissingPermission")
 @Composable
-fun rememberLocation(enabled: Boolean): Location? {
+fun rememberLocation(enabled: Boolean, precise: Boolean = true): Location? {
     val ctx = LocalContext.current
     var loc by remember { mutableStateOf<Location?>(null) }
     // Resume/Pause: GPS stops when the screen turns off (rule S2), not only on leaving.
-    LifecycleResumeEffect(enabled) {
+    LifecycleResumeEffect(enabled, precise) {
         if (!enabled) return@LifecycleResumeEffect onPauseOrDispose {}
         val client = LocationServices.getFusedLocationProviderClient(ctx)
         val cb = object : LocationCallback() {
@@ -84,7 +84,11 @@ fun rememberLocation(enabled: Boolean): Location? {
             }
         }
         client.lastLocation.addOnSuccessListener { last -> if (loc == null && last != null) loc = last }
-        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2_000).build()
+        // The arrow needs precise, quick fixes; the list only shows rounded distances.
+        val req = if (precise) LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2_000)
+            .setMinUpdateDistanceMeters(2f).build()
+        else LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 10_000)
+            .setMinUpdateDistanceMeters(10f).build()
         client.requestLocationUpdates(req, cb, Looper.getMainLooper())
         onPauseOrDispose { client.removeLocationUpdates(cb) }
     }

@@ -39,11 +39,11 @@ object StepCounter {
         ctx.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
 
     /** One reading of the counter (null if there's no sensor, no permission or it doesn't answer). */
-    private suspend fun readCounter(ctx: Context): Long? {
+    private suspend fun readCounter(ctx: Context, waitMs: Long = 3_000): Long? {
         if (!allowed(ctx)) return null
         val sm = ctx.getSystemService(SensorManager::class.java) ?: return null
         val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return null
-        return withTimeoutOrNull(10_000) {
+        return withTimeoutOrNull(waitMs) {
             suspendCancellableCoroutine { cont ->
                 val l = object : SensorEventListener {
                     override fun onSensorChanged(e: SensorEvent) {
@@ -81,18 +81,19 @@ object StepCounter {
     }
 
     /**
-     * About every 15 minutes, also with the app closed (so the midnight split stays close).
-     * Inexact alarm: Android batches it with other wake-ups, so it costs almost nothing.
+     * About every hour, also with the app closed. Inexact and non-waking: Android runs it
+     * with other wake-ups, so it costs almost nothing (the midnight split may be off a bit).
      */
     fun schedule(ctx: Context) {
         val pi = PendingIntent.getBroadcast(
             ctx, 9, Intent(ctx, StepAlarm::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // Not a wake-up alarm: it runs the next time the watch is awake anyway (rule D1).
         ctx.getSystemService(AlarmManager::class.java).setInexactRepeating(
-            AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,
-            AlarmManager.INTERVAL_FIFTEEN_MINUTES, pi,
+            AlarmManager.ELAPSED_REALTIME,
+            SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_HOUR,
+            AlarmManager.INTERVAL_HOUR, pi,
         )
     }
 }
@@ -100,7 +101,10 @@ object StepCounter {
 /** The ~15 min alarm (and after a reboot): read the counter. */
 class StepAlarm : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) StepCounter.schedule(ctx)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            StepCounter.schedule(ctx)
+            com.jjas.tools.wear.battery.ShadowRide.reset(ctx)
+        }
         val pending = goAsync()
         StepCounter.updateAsync(ctx) { pending.finish() }
     }

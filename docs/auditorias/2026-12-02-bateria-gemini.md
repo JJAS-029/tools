@@ -7,7 +7,12 @@
   `DeskService`, widget sin red, `waitWifi` no espera si nadie pidió Wi‑Fi), #10 y #11 (guardar/redibujar solo si
   cambió; estado de la PC a disco cada 60 s; notificaciones solo si cambia el texto). Verificado: con la pantalla
   apagada la app suelta el Wi‑Fi y no consulta la PC.
-- **Tanda 2 (pendiente):** #5, Wi‑Fi de «Avisarme» entre lecturas, #9, #12, #13, #14.
+- **Tanda 2 (hecha 2026-12-02):** #5 (Rodada termina sola tras 30 min sin moverse o 6 h; limpia el callback;
+  `ShadowRide` caduca a las 6 h, entrega en lotes de 30 s y se olvida tras reiniciar), «Avisarme» suelta el Wi‑Fi en
+  pausas ≥ 60 s y pasa a modo sin conexión tras 3 fallos (antes 4), #9 (alarma de pasos cada hora y sin despertar;
+  lectura del sensor máx. 3 s), #12 (complicaciones: Bici solo por empuje, Claude y Koala cada hora), #13 (lista de
+  Lugares con GPS balanceado cada 10 s / 10 m; flecha con alta precisión y 2 m), #14 (abrir desde una notificación
+  navega sin reconstruir la app).
 - **Tanda 3 (pendiente):** #3 (avisos en vivo por SSE).
 
 Revisores: auditor_bateria (docs/reviewers) y egm-codebase-details, con `agy` en modo solo lectura sobre

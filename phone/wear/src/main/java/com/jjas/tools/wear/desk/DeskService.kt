@@ -88,16 +88,19 @@ class DeskService : Service() {
                 DeskRepo.saveAlerts(false)
                 break
             }
-            delay(
-                when {
-                    // Answering needs a quick look: Claude waits 30 s at most.
-                    cur?.claude == true && DeskRepo.token.isNotEmpty() -> ASK_EVERY_MS
-                    cur?.job?.busy == true -> BUSY_EVERY_MS / 2 // your answer is on its way
-                    cur?.working == true -> BUSY_EVERY_MS
-                    fails > 3 -> OFFLINE_EVERY_MS
-                    else -> IDLE_EVERY_MS
-                }
-            )
+            val wait = when {
+                // Answering needs a quick look: Claude waits 30 s at most.
+                cur?.claude == true && DeskRepo.token.isNotEmpty() -> ASK_EVERY_MS
+                cur?.job?.busy == true -> BUSY_EVERY_MS / 2 // your answer is on its way
+                cur?.working == true -> BUSY_EVERY_MS
+                fails >= 3 -> OFFLINE_EVERY_MS
+                else -> IDLE_EVERY_MS
+            }
+            if (wait >= IDLE_EVERY_MS) {
+                // Long pause: let the watch go back to Bluetooth meanwhile (rule R2).
+                DeskRepo.releaseWifi()
+                try { delay(wait) } finally { DeskRepo.holdWifi() }
+            } else delay(wait)
         }
         stopSelf()
     }

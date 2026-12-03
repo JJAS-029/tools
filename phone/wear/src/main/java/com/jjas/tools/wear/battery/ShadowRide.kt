@@ -25,6 +25,12 @@ import com.jjas.tools.wear.places.addFix
 object ShadowRide {
     private const val TAG = "Ride"
     private const val PREFS = "shadow"
+    private const val MAX_MS = 6 * 3_600_000L
+
+    /** After a reboot the location request is gone: forget a ride left half-way. */
+    fun reset(ctx: Context) {
+        if (active(ctx)) save(ctx, RouteTrack(), false)
+    }
 
     fun canRun(ctx: Context): Boolean {
         fun ok(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
@@ -49,9 +55,11 @@ object ShadowRide {
             return
         }
         save(ctx, RouteTrack(), true)
+        prefs(ctx).edit().putLong("startTs", System.currentTimeMillis()).apply()
         // Passive: we don't turn the GPS on, we only hear the fixes Samsung Health already asks for.
         val req = LocationRequest.Builder(Priority.PRIORITY_PASSIVE, 5_000)
-            .setMinUpdateIntervalMillis(2_000)
+            .setMinUpdateIntervalMillis(5_000)
+            .setMaxUpdateDelayMillis(30_000) // fixes in batches: fewer wake-ups (rule D4)
             .build()
         LocationServices.getFusedLocationProviderClient(ctx).requestLocationUpdates(req, pending(ctx))
             .addOnSuccessListener { Log.i(TAG, "shadow ride: following the GPS") }
@@ -70,6 +78,12 @@ object ShadowRide {
 
     internal fun onFixes(ctx: Context, result: LocationResult) {
         if (!active(ctx)) return
+        // The other app's "ride ended" never came (crash, reboot): give up after 6 h.
+        if (System.currentTimeMillis() - prefs(ctx).getLong("startTs", 0) > MAX_MS) {
+            Log.i(TAG, "shadow ride: too long, stopping")
+            stop(ctx)
+            return
+        }
         val old = load(ctx)
         var t = old
         for (l in result.locations) t = addFix(t, l.latitude, l.longitude, l.accuracy, l.time)

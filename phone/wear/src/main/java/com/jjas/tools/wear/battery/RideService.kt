@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 
@@ -93,10 +94,33 @@ class RideService : Service() {
                     .build()
                 client.startExerciseAsync(config).await()
                 Log.i(TAG, "ride started with $types")
+                watchdog()
             }.onFailure {
                 Log.w(TAG, "could not start the ride", it)
                 Ride.live = Ride.Live()
+                runCatching { client.clearUpdateCallbackAsync(callback) }
                 stopSelf()
+            }
+        }
+    }
+
+    /**
+     * Forgot to tap «Terminar»? The ride ends by itself after [IDLE_END_MS] without
+     * moving, or after [MAX_RIDE_MS] in any case (rule D2: no endless GPS).
+     */
+    private fun watchdog() = scope.launch {
+        var lastMeters = -1.0
+        var still = 0L
+        while (Ride.live.active && !ended) {
+            delay(CHECK_MS)
+            val l = Ride.live
+            still = if (l.meters > lastMeters + 20) 0L else still + CHECK_MS
+            lastMeters = maxOf(lastMeters, l.meters)
+            val tooLong = System.currentTimeMillis() - l.startTs > MAX_RIDE_MS
+            if (still >= IDLE_END_MS || tooLong) {
+                Log.i(TAG, if (tooLong) "ride: max time, ending" else "ride: not moving, ending")
+                stop()
+                break
             }
         }
     }
@@ -168,6 +192,7 @@ class RideService : Service() {
         .build()
 
     override fun onDestroy() {
+        if (!ended) runCatching { client.clearUpdateCallbackAsync(callback) }
         scope.cancel()
         super.onDestroy()
     }
@@ -176,6 +201,9 @@ class RideService : Service() {
         private const val TAG = "Ride"
         private const val CHANNEL = "ride"
         private const val NOTIF_ID = 51
+        private const val CHECK_MS = 60_000L
+        private const val IDLE_END_MS = 30 * 60_000L // 30 min without moving
+        private const val MAX_RIDE_MS = 6 * 3_600_000L // 6 h at most
 
         fun start(ctx: Context) =
             ContextCompat.startForegroundService(ctx, Intent(ctx, RideService::class.java))

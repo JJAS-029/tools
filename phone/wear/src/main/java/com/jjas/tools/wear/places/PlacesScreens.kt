@@ -85,7 +85,7 @@ fun PlacesScreen(onGo: (Int) -> Unit) {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val perm = rememberLocationPermission()
-    val loc = rememberLocation(perm)
+    val loc = rememberLocation(perm, precise = false)
     var note by remember { mutableStateOf<String?>(null) }
 
     fun saveHere(i: Int) {

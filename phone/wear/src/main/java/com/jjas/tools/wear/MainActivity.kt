@@ -55,15 +55,15 @@ class MainActivity : ComponentActivity() {
         handle(intent)
         // The alerts service survives reboots and app updates only if restarted here.
         if (DeskRepo.alerts) DeskService.start(this)
-        setContent { WearApp(startRoute) }
+        setContent { WearApp(startRoute) { startRoute = null } }
     }
 
-    private var startRoute: String? = null
+    // A state: a new route from a notification/widget navigates without rebuilding the UI.
+    private var startRoute by mutableStateOf<String?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
-        setContent { WearApp(startRoute) }
     }
 
     /** Extras: "route" (open a screen) and "server" (PC address, also via adb). */
@@ -85,11 +85,13 @@ private val TOOLS = listOf(
 )
 
 @Composable
-fun WearApp(startRoute: String? = null) {
+fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
     MaterialTheme {
         AppScaffold {
             val nav = rememberSwipeDismissableNavController()
-            LaunchedEffect(startRoute) { if (startRoute != null) nav.navigate(startRoute) }
+            LaunchedEffect(startRoute) {
+                if (startRoute != null) { nav.navigate(startRoute); onRouteShown() }
+            }
             SwipeDismissableNavHost(navController = nav, startDestination = "menu") {
                 composable("menu") { MenuScreen { nav.navigate(it) } }
                 composable("battery") {
