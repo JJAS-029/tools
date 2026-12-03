@@ -346,16 +346,18 @@ object DeskRepo {
 
     private const val LIVE_READ_TIMEOUT_MS = 60_000 // heartbeat every 25 s
 
-    /** True if the server at [url] knows [tok]: it answers HMAC-SHA256(tok, challenge) without us sending tok. */
-    private fun provesToken(net: Network?, url: String, tok: String): Boolean = runCatching {
-        val n = java.util.UUID.randomUUID().toString().replace("-", "")
-        val body = get(net, "$url/api/identidad?n=$n", 3000, authToken = "") ?: return false
-        val h = org.json.JSONObject(body).optString("h")
-        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
-        mac.init(javax.crypto.spec.SecretKeySpec(tok.toByteArray(), "HmacSHA256"))
-        val expected = mac.doFinal(n.toByteArray()).joinToString("") { "%02x".format(it) }
-        java.security.MessageDigest.isEqual(expected.toByteArray(), h.toByteArray())
-    }.getOrDefault(false)
+    /** A saved PC seen at a new address, waiting for you to confirm it on the watch. */
+    var pendingMove by mutableStateOf<Pc?>(null)
+        private set
+
+    /** You confirmed it: that PC (with its token) now lives at the new address. */
+    fun confirmMove() {
+        val m = pendingMove ?: return
+        pendingMove = null
+        found(m.url, m.host)
+    }
+
+    fun rejectMove() { pendingMove = null }
 
     /** Sends an action to the PC Koala (fire and forget). */
     suspend fun post(json: String) = withContext(Dispatchers.IO) {
@@ -491,12 +493,16 @@ object DeskRepo {
             val b = get(net, "$url/api/state", 3000, authToken = "")
             if (b?.contains("necesidades") == true) {
                 val host = runCatching { parseDesk(b, 0).host }.getOrDefault("")
-                // A known PC with a token must PROVE it knows it (HMAC of a random challenge)
-                // before we move it to a new address: the token itself never travels.
-                val tok = pcs.getOrNull(placeFound(pcs, pcIndex, host))?.token.orEmpty()
-                if (tok.isNotEmpty() && !provesToken(net, url, tok)) {
-                    Log.w(TAG, "search: $url says it is $host but doesn't know its token: ignored")
-                    continue
+                // A known PC with a token that shows up at a new address is NOT moved silently:
+                // anything on the network can claim that name. You confirm it on the watch
+                // (security audit 2026-12-02: no automatic proof, it could be relayed or cracked).
+                val i = placeFound(pcs, pcIndex, host)
+                val known = pcs.getOrNull(i)
+                if (known != null && known.token.isNotEmpty() && known.url != url) {
+                    pendingMove = Pc(host, url, "")
+                    link = Link.NOT_FOUND
+                    Log.i(TAG, "search: $host at $url, waiting for your confirmation")
+                    return@withContext false
                 }
                 found(url, host)
                 link = Link.OK

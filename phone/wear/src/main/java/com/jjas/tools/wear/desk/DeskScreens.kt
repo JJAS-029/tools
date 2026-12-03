@@ -358,6 +358,15 @@ fun AgentsScreen() {
         }
 
         header(spec, "PC")
+        // Your PC changed address (router/DHCP): confirm it's really yours before sending the token there.
+        DeskRepo.pendingMove?.let { m ->
+            action(spec, "¿${m.label} ahora en ${m.url.removePrefix("http://").substringBefore(":")}?",
+                "Confírmalo solo si es tu PC", Icons.Rounded.Check, Tone.FILLED) {
+                DeskRepo.confirmMove()
+                scope.launch { DeskRepo.fetch() }
+            }
+            action(spec, "No es mi PC", null, Icons.Rounded.Block, Tone.VARIANT) { DeskRepo.rejectMove() }
+        }
         if (DeskRepo.pcs.size > 1) action(spec, "PC: ${DeskRepo.pcName}", "Toca para cambiar · ${DeskRepo.pcs.size} guardadas",
             Icons.Rounded.Computer, Tone.VARIANT) {
             DeskRepo.nextPc()
