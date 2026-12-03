@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- «Rodada»: GPS distance while the screen is off. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Bike rides started in Samsung Health: follow the GPS with the app closed. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -47,6 +49,11 @@
             android:name=".koala.PassiveService"
             android:exported="true"
             android:permission="com.google.android.wearable.healthservices.permission.PASSIVE_DATA_BINDING" />
+
+        <!-- GPS fixes of a bike ride tracked by another app. -->
+        <receiver
+            android:name=".battery.ShadowReceiver"
+            android:exported="false" />
 
         <!-- «Rodada» en bici (Health Services, GPS). -->
         <service

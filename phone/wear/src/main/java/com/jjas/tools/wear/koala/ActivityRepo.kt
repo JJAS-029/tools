@@ -99,14 +99,18 @@ object ActivityRepo {
     fun onOtherAppBike(riding: Boolean, ctx: Context) {
         val dist = prefs.getFloat("distToday", -1f)
         val start = prefs.getFloat("rideStartM", -1f)
+        val shadow = com.jjas.tools.wear.battery.ShadowRide
         if (riding) {
-            if (start < 0 && dist >= 0) prefs.edit().putFloat("rideStartM", dist).apply()
+            if (start < 0) prefs.edit().putFloat("rideStartM", dist.coerceAtLeast(0f)).apply()
+            // Health Services doesn't share the distance on Galaxy watches: follow the GPS ourselves.
+            shadow.start(ctx)
             return
         }
-        if (start < 0) return
+        if (start < 0 && !shadow.active(ctx)) return
         prefs.edit().remove("rideStartM").apply()
+        val gpsKm = shadow.stop(ctx)
         if (com.jjas.tools.wear.battery.Ride.live.active) return // our own «Rodada» logs itself
-        val km = (dist - start) / 1000.0
+        val km = maxOf(gpsKm, if (start >= 0 && dist > 0) (dist - start) / 1000.0 else 0.0)
         Log.i(TAG, "other app's bike ride: ${"%.2f".format(km)} km")
         if (km > 0) {
             com.jjas.tools.wear.battery.BattRepo.init(ctx)
@@ -124,6 +128,14 @@ object ActivityRepo {
     }
 
     fun setStepGoal(goal: Int) = save(day.copy(stepGoal = goal))
+
+    /** Asks Health Services to deliver what it has batched (steps, distance) right now. */
+    fun flush(ctx: Context) {
+        val f = HealthServices.getClient(ctx).passiveMonitoringClient.flushAsync()
+        f.addListener({
+            runCatching { f.get() }.onFailure { Log.w(TAG, "flush failed", it) }.onSuccess { Log.i(TAG, "flushed") }
+        }, ContextCompat.getMainExecutor(ctx))
+    }
 
     /**
      * Subscribes to daily steps and the asleep/awake state. Needs the physical
@@ -150,7 +162,7 @@ object ActivityRepo {
             val f = client.setPassiveListenerServiceAsync(PassiveService::class.java, config)
             f.addListener({
                 runCatching { f.get() }
-                    .onSuccess { Log.i(TAG, "passive listener registered") }
+                    .onSuccess { Log.i(TAG, "passive listener registered"); flush(ctx) }
                     .onFailure { Log.w(TAG, "register failed", it) }
             }, main)
         }, main)

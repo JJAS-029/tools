@@ -139,6 +139,16 @@ monitor_cel (src/permisos.js) ── /api/state: permiso ──► reloj: vibra 
   reloj lo nota por `UserActivityInfo` (EXERCISE + BIKING + OTHER_APP) y descuenta
   la distancia del día (`DISTANCE_DAILY`) recorrida mientras tanto. Por probar:
   no se sabe si Samsung Health usa Health Services.
+- **Hallazgo 2026-12-02:** en el Galaxy, Health Services entrega pasos y
+  distancia en **0** a otras apps (Samsung Health no los comparte), pero **sí**
+  avisa EXERCISE + BIKING + OTHER_APP al empezar y terminar un ciclismo de Samsung
+  Health (probado). Por eso: al empezar, el reloj escucha el GPS en modo
+  **pasivo** (`ShadowRide`, `PRIORITY_PASSIVE`: no prende el GPS, usa las
+  ubicaciones que ya pide Samsung Health) y suma la distancia (`addFix`: descarta
+  > 30 m de precisión, < 3 m y saltos > 90 km/h). Necesita ubicación «todo el
+  tiempo» (Rodada → Activar automático). Si el modo pasivo no recibe nada:
+  plan B = leer la ruta de Samsung Health por Health Connect en el teléfono.
+- El Koala tampoco ve pasos por lo mismo; opción: sensor `TYPE_STEP_COUNTER`.
 - **Aviso «Carga la bici»** una sola vez al bajar al 25 %.
 - Pendiente: «Salí en bici» → teléfono (modo seguro) cuando se reinstale la app
   del teléfono.

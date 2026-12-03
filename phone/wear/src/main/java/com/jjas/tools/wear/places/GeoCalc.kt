@@ -83,3 +83,26 @@ fun angleDelta(from: Float, to: Float): Float {
     if (d < -180f) d += 360f
     return d
 }
+
+// ---------- Distance of a route from GPS fixes (bike rides tracked by another app) ----------
+data class RouteTrack(
+    val meters: Double = 0.0,
+    val lat: Double = Double.NaN,
+    val lon: Double = Double.NaN,
+    val ts: Long = 0,
+)
+
+const val FIX_MAX_ACC_M = 30f // fuzzier fixes are skipped
+const val FIX_MIN_STEP_M = 3.0 // GPS jitter while stopped
+const val FIX_MAX_SPEED_MS = 25.0 // 90 km/h: anything faster is a GPS jump
+
+/** Adds a GPS fix to the route; imprecise fixes, jitter and impossible jumps don't count. */
+fun addFix(t: RouteTrack, lat: Double, lon: Double, accuracy: Float, ts: Long): RouteTrack {
+    if (accuracy > FIX_MAX_ACC_M) return t
+    if (t.lat.isNaN()) return t.copy(lat = lat, lon = lon, ts = ts)
+    val d = haversineM(t.lat, t.lon, lat, lon)
+    if (d < FIX_MIN_STEP_M) return t
+    val dt = (ts - t.ts) / 1000.0
+    if (dt > 0 && d / dt > FIX_MAX_SPEED_MS) return t
+    return RouteTrack(t.meters + d, lat, lon, ts)
+}

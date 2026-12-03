@@ -43,4 +43,19 @@ class GeoCalcTest {
         assertEquals(-20f, angleDelta(10f, 350f), 0.001f)
         assertEquals(90f, angleDelta(0f, 90f), 0.001f)
     }
+
+    @Test
+    fun routeDistanceSkipsBadFixes() {
+        val lat = 19.4326
+        var t = addFix(RouteTrack(), lat, -99.1332, 8f, 0)
+        assertEquals(0.0, t.meters, 0.01)
+        // ~111 m north in 20 s (20 km/h): counts.
+        t = addFix(t, lat + 0.001, -99.1332, 8f, 20_000)
+        assertEquals(111.2, t.meters, 1.0)
+        // Imprecise fix (50 m): skipped. Jitter (1 m): skipped.
+        assertEquals(t, addFix(t, lat + 0.002, -99.1332, 50f, 40_000))
+        assertEquals(t, addFix(t, lat + 0.001000009, -99.1332, 8f, 40_000))
+        // 1 km in 5 s: a GPS jump, skipped.
+        assertEquals(t, addFix(t, lat + 0.010, -99.1332, 8f, 25_000))
+    }
 }

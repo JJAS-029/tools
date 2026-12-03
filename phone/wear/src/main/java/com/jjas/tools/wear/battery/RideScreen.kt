@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +41,10 @@ fun RideScreen() {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.all { it }) RideService.start(ctx)
     }
+    var bgTick by remember { mutableLongStateOf(0L) } // redraw after the permission answer
+    val askBg = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        bgTick = System.currentTimeMillis()
+    }
     val l = Ride.live
     val s = bikeState(BattRepo.bike, now)
 
@@ -68,7 +73,17 @@ fun RideScreen() {
                     RideService.start(ctx)
                 } else ask.launch(needed)
             }
-            info(spec, "Automático", "Si empiezas un ejercicio de bici en Samsung Health, también se registra")
+            if (bgTick >= 0 && ShadowRide.canRun(ctx)) {
+                info(spec, "Automático activado", "Si empiezas bici en Samsung Health, el reloj mide los km y los descuenta")
+            } else {
+                action(spec, "Activar automático", "Ubicación «todo el tiempo»: para medir las rutas de Samsung Health",
+                    Icons.Rounded.MyLocation, Tone.TONAL) {
+                    if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) ask.launch(needed)
+                    else askBg.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                }
+            }
         }
     }
 }
