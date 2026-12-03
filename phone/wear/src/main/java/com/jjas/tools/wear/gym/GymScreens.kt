@@ -205,9 +205,9 @@ fun GymSetScreen(onFinished: () -> Unit) {
             inLb = !inLb
             GymRepo.setLb(ex.id, inLb)
         }
-        if (inLb) stepper(spec, "${fmtKg(lb)} lb", "= ${fmtKg(lbToKg(lb))} kg · toca: kg", toggle,
+        if (inLb) stepper(spec, "${fmtKg(lb)} lb", "= ${fmtKg(lbToKg(lb))} kg ⇄", toggle,
             onMinus = { lb = (lb - 5).coerceAtLeast(0.0) }, onPlus = { lb += 5 })
-        else stepper(spec, "${fmtKg(kg)} ${ex.unit}", "= ${fmtKg(kgToLb(kg))} lb · toca: lb", toggle,
+        else stepper(spec, "${fmtKg(kg)} ${ex.unit}", "= ${fmtKg(kgToLb(kg))} lb ⇄", toggle,
             onMinus = { kg = (kg - kgStep(kg - 0.01)).coerceAtLeast(0.0) }, onPlus = { kg += kgStep(kg) })
         stepper(spec, "$reps reps", null, null,
             onMinus = { reps = (reps - 1).coerceAtLeast(0) },
@@ -292,9 +292,9 @@ private fun TransformingLazyColumnScope.stepper(
             Icon(Icons.Rounded.Remove, contentDescription = "Menos")
         }
         Column(
-            if (onValue == null) Modifier else Modifier.clickable {
+            Modifier.weight(1f).then(if (onValue == null) Modifier else Modifier.clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm); onValue()
-            },
+            }),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(value, style = MaterialTheme.typography.titleLarge)
