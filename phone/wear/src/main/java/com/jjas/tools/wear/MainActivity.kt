@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.SmartToy
@@ -85,6 +86,7 @@ private val TOOLS = listOf(
     Tool("Lugares", Icons.Rounded.Place, "places"),
     Tool("Koala y agentes", Icons.Rounded.Pets, "koala"),
     Tool("Bici Kit", Icons.Rounded.Build, "bikekit"),
+    Tool("Gym", Icons.Rounded.FitnessCenter, "gym"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
 )
 
@@ -117,6 +119,23 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                 composable("places") { PlacesScreen(onGo = { nav.navigate("placego/$it") }) }
                 composable("placego/{idx}") { e ->
                     PlaceGoScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0)
+                }
+                composable("gym") {
+                    com.jjas.tools.wear.gym.GymScreen(
+                        onSession = { nav.navigate("gymset") { launchSingleTop = true } },
+                        onSummary = { nav.navigate("gymsum/$it") },
+                    )
+                }
+                composable("gymset") {
+                    com.jjas.tools.wear.gym.GymSetScreen(onFinished = {
+                        // The finished session's screen leaves the back stack: «Copiado» goes back to Gym/menu.
+                        nav.navigate("gymsum/0") { popUpTo("gymset") { inclusive = true } }
+                    })
+                }
+                composable("gymsum/{idx}") { e ->
+                    com.jjas.tools.wear.gym.GymSummaryScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0) {
+                        nav.popBackStack()
+                    }
                 }
                 composable("editkm") { EditKmScreen(onDone = { nav.popBackStack() }) }
             }

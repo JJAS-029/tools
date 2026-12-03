@@ -1,0 +1,270 @@
+package com.jjas.tools.wear.gym
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.FilledTonalIconButton
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.TransformationSpec
+import com.jjas.tools.wear.ui.Tone
+import com.jjas.tools.wear.ui.ToolList
+import com.jjas.tools.wear.ui.WhileVisible
+import com.jjas.tools.wear.ui.action
+import com.jjas.tools.wear.ui.header
+import com.jjas.tools.wear.ui.info
+import com.jjas.tools.wear.ui.longBuzz
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Gym home: today's routine (from KeepStrong via the PC) and the sessions to copy. */
+@Composable
+fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        GymRepo.init(ctx)
+        // Downloaded once a day (and only while you're on this screen).
+        if (GymRepo.routine?.day != GymRepo.today() && GymRepo.session == null) GymRepo.load()
+    }
+    val r = GymRepo.routine
+    val s = GymRepo.session
+
+    ToolList { spec ->
+        header(spec, "Gym")
+        if (s != null) {
+            action(spec, "Continuar sesión",
+                "${s.routine.name} · ${(s.exIdx + 1).coerceAtMost(s.routine.exercises.size)} de ${s.routine.exercises.size}",
+                Icons.Rounded.PlayArrow, Tone.FILLED) { onSession() }
+        }
+        if (GymRepo.status.isNotEmpty()) info(spec, GymRepo.status, "")
+        if (r != null && s == null) {
+            info(spec, r.name.ifEmpty { "Entrenamiento" },
+                "${r.exercises.size} ejercicios · ${if (r.day == GymRepo.today()) "hoy" else "rutina del ${r.day.takeLast(2)}"}")
+            action(spec, "Empezar", null, Icons.Rounded.PlayArrow, Tone.FILLED) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                GymRepo.start(System.currentTimeMillis())
+                onSession()
+            }
+            r.exercises.forEach { e ->
+                action(spec, e.name, planText(e), Icons.Rounded.FitnessCenter, Tone.VARIANT) {
+                    // In KeepStrong it may show with its original name.
+                    Toast.makeText(ctx, "${e.original} · descanso ${fmtClock(e.rest.toLong())}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        if (s == null) {
+            action(spec, "Actualizar rutina", null, Icons.Rounded.Refresh) { scope.launch { GymRepo.load() } }
+        }
+
+        if (GymRepo.toCopy.isNotEmpty()) {
+            header(spec, "Por copiar")
+            GymRepo.toCopy.forEachIndexed { i, (done, sent) ->
+                action(spec, done.routine.name.ifEmpty { "Sesión" },
+                    "${fmtDay(done.start)} · ${(done.end - done.start) / 60_000} min${if (sent) " · en la PC" else ""}",
+                    Icons.Rounded.ContentCopy) { onSummary(i) }
+            }
+        }
+    }
+}
+
+/** The session: one set at a time, with the rest countdown in between. */
+@Composable
+fun GymSetScreen(onFinished: () -> Unit) {
+    val ctx = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(Unit) { GymRepo.init(ctx) }
+    val s = GymRepo.session
+    if (s == null) {
+        ToolList { spec -> info(spec, "Sin sesión", "Empieza desde Gym") }
+        return
+    }
+    val ex = s.current
+    val next = s.nextSet()
+    // What you're about to log; starts with the plan (or your last set) for each new set.
+    var kg by remember(s.exIdx, s.setNumber()) { mutableStateOf(next?.kg ?: 0.0) }
+    var reps by remember(s.exIdx, s.setNumber()) { mutableStateOf(next?.reps ?: 0) }
+
+    // Rest: screen on and a ticking clock only while it runs; vibrates at the end.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val resting = GymRepo.restUntil > now
+    WhileVisible(GymRepo.restUntil) {
+        if (GymRepo.restUntil == 0L) return@WhileVisible
+        while (true) {
+            now = System.currentTimeMillis()
+            if (now >= GymRepo.restUntil) {
+                // Back after a long while (screen was off): no late buzz.
+                if (now - GymRepo.restUntil < 3_000) longBuzz(ctx)
+                GymRepo.rest(0)
+                break
+            }
+            delay(1_000 - now % 1_000)
+        }
+    }
+    val list = rememberTransformingLazyColumnState()
+    LaunchedEffect(resting) { if (resting) list.animateScrollToItem(0) } // the countdown is at the top
+    val view = LocalView.current
+    DisposableEffect(resting) {
+        view.keepScreenOn = resting
+        onDispose { view.keepScreenOn = false }
+    }
+
+    ToolList(list) { spec ->
+        if (resting) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Descanso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(fmtClock((GymRepo.restUntil - now + 999) / 1_000), style = MaterialTheme.typography.displayMedium,
+                        color = MaterialTheme.colorScheme.primary)
+                    if (ex != null && next != null) {
+                        Text("Sig.: ${ex.name} · ${next.reps} × ${fmtKg(next.kg)} ${ex.unit}",
+                            style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+            action(spec, "Saltar descanso", null, Icons.Rounded.SkipNext) { GymRepo.rest(0); now = System.currentTimeMillis() }
+        }
+
+        if (ex == null) {
+            header(spec, "¡Terminaste!")
+            action(spec, "Ver resumen", "Para copiarlo en KeepStrong", Icons.Rounded.CheckCircle, Tone.FILLED) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                GymRepo.finish(System.currentTimeMillis())
+                onFinished()
+            }
+            if (s.exIdx > 0) action(spec, "Ejercicio anterior", null, Icons.Rounded.SkipPrevious) { GymRepo.update(prevExercise(s)) }
+            return@ToolList
+        }
+
+        header(spec, ex.name)
+        val planned = ex.sets.getOrNull(s.setNumber() - 1)
+        info(spec, "Serie ${s.setNumber()} de ${ex.sets.size}",
+            planned?.let { "Plan: ${it.reps} × ${fmtKg(it.kg)} ${ex.unit}" } ?: "Serie extra")
+        stepper(spec, "${fmtKg(kg)} ${ex.unit}",
+            onMinus = { kg = (kg - kgStep(kg - 0.01)).coerceAtLeast(0.0) },
+            onPlus = { kg += kgStep(kg) })
+        stepper(spec, "$reps reps",
+            onMinus = { reps = (reps - 1).coerceAtLeast(0) },
+            onPlus = { reps += 1 })
+        action(spec, "Hecha", null, Icons.Rounded.CheckCircle, Tone.FILLED) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            var n = logSet(s, GSet(Math.round(kg * 100) / 100.0, reps))
+            val last = n.done[n.exIdx].size >= ex.sets.size
+            if (last) n = nextExercise(n) // planned sets done: on to the next exercise (go back for an extra set)
+            GymRepo.update(n)
+            if (n.current != null) { now = System.currentTimeMillis(); GymRepo.rest(now + ex.rest * 1_000L) }
+        }
+        if (s.done[s.exIdx].isNotEmpty()) {
+            val l = s.done[s.exIdx].last()
+            action(spec, "Deshacer última", "${l.reps} × ${fmtKg(l.kg)}", Icons.Rounded.Undo) { GymRepo.update(undoSet(s)) }
+        }
+        action(spec, "Siguiente ejercicio", s.routine.exercises.getOrNull(s.exIdx + 1)?.name ?: "Terminar",
+            Icons.Rounded.SkipNext, Tone.VARIANT) { GymRepo.rest(0); GymRepo.update(nextExercise(s)) }
+        if (s.exIdx > 0) {
+            action(spec, "Ejercicio anterior", s.routine.exercises[s.exIdx - 1].name, Icons.Rounded.SkipPrevious,
+                Tone.VARIANT) { GymRepo.rest(0); GymRepo.update(prevExercise(s)) }
+        }
+        action(spec, "Terminar sesión", "Mantén presionado", Icons.Rounded.Stop, Tone.VARIANT,
+            onLongClick = {
+                longBuzz(ctx)
+                GymRepo.finish(System.currentTimeMillis())
+                onFinished()
+            }) { Toast.makeText(ctx, "Mantén presionado para terminar", Toast.LENGTH_SHORT).show() }
+    }
+}
+
+/** Summary to copy by hand into KeepStrong: times and kg × reps, with what changed from the plan. */
+@Composable
+fun GymSummaryScreen(idx: Int, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { GymRepo.init(ctx) }
+    val entry = GymRepo.toCopy.getOrNull(idx)
+    var sending by remember { mutableStateOf(false) }
+    // Saved on the PC right away (if it's reachable); you can retry from here.
+    LaunchedEffect(idx) { if (entry != null && !entry.second) { sending = true; GymRepo.send(idx); sending = false } }
+
+    ToolList { spec ->
+        if (entry == null) { info(spec, "Ya copiado", ""); return@ToolList }
+        val (s, sent) = entry
+        header(spec, "${s.routine.name.ifEmpty { "Sesión" }} · ${fmtDay(s.start)}")
+        info(spec, fmtSpan(s.start, s.end), "Cópialo en KeepStrong")
+        summary(s).forEach { l ->
+            action(spec, l.name, if (l.changed) "${l.sets}\nPlan: ${l.plan}" else l.sets,
+                if (l.changed) Icons.Rounded.Edit else Icons.Rounded.CheckCircle,
+                if (l.changed) Tone.FILLED else Tone.VARIANT) {
+                Toast.makeText(ctx, if (l.changed) "Distinto al plan" else "Igual al plan", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (!sent) {
+            action(spec, if (sending) "Guardando…" else "Guardar en la PC", "gym/stats", Icons.Rounded.Upload,
+                enabled = !sending) {
+                scope.launch {
+                    sending = true
+                    val ok = GymRepo.send(idx)
+                    sending = false
+                    Toast.makeText(ctx, if (ok) "Guardado en la PC" else "No respondió la PC", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else info(spec, "Guardado en la PC ✓", "")
+        action(spec, "Copiado ✓", "Mantén presionado", Icons.Rounded.ContentCopy, Tone.FILLED,
+            onLongClick = { longBuzz(ctx); GymRepo.copied(idx); onDone() }) {
+            Toast.makeText(ctx, "Mantén presionado al terminar de copiarlo", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/** "−  31.8 kg  +" in one row. */
+private fun TransformingLazyColumnScope.stepper(
+    spec: TransformationSpec, value: String, onMinus: () -> Unit, onPlus: () -> Unit,
+) = item {
+    val haptics = LocalHapticFeedback.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        FilledTonalIconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onMinus() }) {
+            Icon(Icons.Rounded.Remove, contentDescription = "Menos")
+        }
+        Text(value, style = MaterialTheme.typography.titleLarge)
+        FilledTonalIconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onPlus() }) {
+            Icon(Icons.Rounded.Add, contentDescription = "Más")
+        }
+    }
+}

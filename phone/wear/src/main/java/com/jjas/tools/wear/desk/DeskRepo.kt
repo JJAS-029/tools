@@ -346,6 +346,33 @@ object DeskRepo {
 
     private const val LIVE_READ_TIMEOUT_MS = 60_000 // heartbeat every 25 s
 
+    // ---------- Small JSON calls for other screens (Gym) ----------
+    /** GET [path] on the current PC with its token (null if unreachable). Needs the Wi-Fi held by the caller. */
+    suspend fun getJson(path: String, timeout: Int = 15_000): String? = withContext(Dispatchers.IO) {
+        if (server.isEmpty()) return@withContext null
+        val net = waitWifi() ?: return@withContext null
+        val c = runCatching { open(net, "$server$path", 4_000, timeout) }.getOrNull() ?: return@withContext null
+        try {
+            blockingIo(c) { if (c.responseCode == 200) c.inputStream.bufferedReader().readText() else null }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+    }
+
+    /** POST JSON [body] to [path] on the current PC with its token; true if it answered ok. */
+    suspend fun postJson(path: String, body: String): Boolean = withContext(Dispatchers.IO) {
+        if (server.isEmpty()) return@withContext false
+        val net = waitWifi() ?: return@withContext false
+        val c = runCatching { open(net, "$server$path", 4_000, 8_000) }.getOrNull() ?: return@withContext false
+        try {
+            blockingIo(c) {
+                c.requestMethod = "POST"
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                c.outputStream.use { it.write(body.toByteArray()) }
+                c.responseCode == 200 && c.inputStream.bufferedReader().readText().contains("\"ok\":true")
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
+    }
+
     /** A saved PC seen at a new address, waiting for you to confirm it on the watch. */
     var pendingMove by mutableStateOf<Pc?>(null)
         private set

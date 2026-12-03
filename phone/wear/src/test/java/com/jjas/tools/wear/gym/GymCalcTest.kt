@@ -1,0 +1,75 @@
+package com.jjas.tools.wear.gym
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneOffset
+
+class GymCalcTest {
+    // Trimmed copy of /api/gym/hoy from monitor_cel.
+    private val json = """
+    {"ok":true,"hay":true,"dia":"20261202","plan":"Plan V3 Recomp","nombre":"Miércoles: Homb",
+     "ejercicios":[
+       {"id":"act_7b","nombre":"Press hombro máquina","original":"器械推肩","descanso":120,"unidad":"kg",
+        "series":[{"kg":31.8,"reps":10},{"kg":31.8,"reps":10},{"kg":31.8,"reps":8}]},
+       {"id":"act_la","nombre":"Laterales","original":"哑铃侧平举","descanso":60,"unidad":"kg",
+        "series":[{"kg":18,"reps":13},{"kg":18,"reps":13}]}]}
+    """
+
+    @Test
+    fun parsesTodaysRoutine() {
+        val r = parseRoutine(json)!!
+        assertEquals("Miércoles: Homb", r.name)
+        assertEquals(2, r.exercises.size)
+        assertEquals("Press hombro máquina", r.exercises[0].name)
+        assertEquals(120, r.exercises[0].rest)
+        assertEquals(GSet(31.8, 8), r.exercises[0].sets[2])
+        assertNull(parseRoutine("""{"ok":true,"hay":false}"""))
+    }
+
+    @Test
+    fun sessionFollowsThePlanAndSummarizes() {
+        var s = Session(parseRoutine(json)!!, start = 0)
+        assertEquals(GSet(31.8, 10), s.nextSet())
+        s = logSet(s, GSet(31.8, 10))
+        s = logSet(s, GSet(31.8, 10))
+        s = logSet(s, GSet(31.8, 8))
+        assertEquals(4, s.setNumber())
+        assertEquals(GSet(31.8, 8), s.nextSet()) // beyond the plan: repeat the last one
+        val heavier = logSet(nextExercise(s), GSet(20.0, 13))
+        assertEquals(GSet(20.0, 13), heavier.nextSet()) // keeps the weight you raised
+        s = nextExercise(s)
+        s = logSet(s, GSet(20.0, 12)) // heavier than planned
+        s = undoSet(s)
+        s = logSet(s, GSet(20.0, 11))
+        s = finish(s, 48 * 60_000L)
+        val sum = summary(s)
+        assertEquals("31.8×10 · 31.8×10 · 31.8×8", sum[0].sets)
+        assertFalse(sum[0].changed)
+        assertEquals("20×11", sum[1].sets)
+        assertTrue(sum[1].changed)
+        assertEquals("00:00 → 00:48 (48 min)", fmtSpan(s.start, s.end, ZoneOffset.UTC))
+        assertTrue(sessionJson(s).contains("\"reps\":11"))
+    }
+
+    @Test
+    fun formatsWeights() {
+        assertEquals("31.8", fmtKg(31.8))
+        assertEquals("18", fmtKg(18.0))
+        assertEquals("19.31", fmtKg(19.31))
+    }
+
+    @Test
+    fun sessionSurvivesSaving() {
+        var s = Session(parseRoutine(json)!!, start = 5)
+        s = nextExercise(logSet(s, GSet(30.0, 9)))
+        val (back, sent) = decodeSession(encodeSession(s, sent = true))!!
+        assertEquals(s, back)
+        assertTrue(sent)
+        assertEquals("3×8-10 · 31.8 kg", planText(s.routine.exercises[0]))
+        assertEquals("2 dic", fmtDay(1_764_633_600_000, ZoneOffset.UTC))
+        assertEquals("1:05", fmtClock(65))
+    }
+}

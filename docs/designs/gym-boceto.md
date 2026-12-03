@@ -76,6 +76,13 @@ resumen pensado para **copiarlo a mano en la app de KeepStrong** del teléfono:
 Igual que el resto: sin red durante la sesión, descansos sin servicios largos,
 pantalla siempre negra (AMOLED).
 
-## Decisiones (para ti)
-1. ¿Opción 1 (guía) u opción 2 (registra en el reloj + progresión de pesos)?
-2. ¿El gym va en la PC (monitor_cel) o en el repo `gym` como servidor aparte?
+## Hecho (2026-12-02)
+- monitor_cel: `GET /api/gym/hoy` (rutina de hoy, caché 10 min, nombres en español de
+  `gym/entrena.py`) y `POST /api/gym/sesion` (→ `gym/stats/reloj_sesiones.json`), ambos
+  con el token del reloj. La llave de KeepStrong se queda en `gym/.env`.
+- Reloj (`wear/gym/`): menú **Gym** → rutina → **Empezar** → serie con −/+ de kg y reps
+  (conserva el peso que subiste) → **Hecha** → descanso con cuenta regresiva y pantalla
+  encendida, vibra al final → al terminar las series pasa al siguiente ejercicio →
+  resumen con inicio→fin, kg×reps y ✎ en lo distinto al plan → **Copiado ✓** (mantener).
+- La sesión a medias sobrevive si se cierra la app.
+- Pendiente opcional: fijar el peso de la próxima vez en KeepStrong (con tu confirmación).
