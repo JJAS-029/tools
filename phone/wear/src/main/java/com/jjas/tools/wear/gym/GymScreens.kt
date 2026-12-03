@@ -62,8 +62,8 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         GymRepo.init(ctx)
-        // Downloaded once a day (and only while you're on this screen).
-        if (GymRepo.routine?.day != GymRepo.today() && GymRepo.session == null) GymRepo.load()
+        // Each time you open Gym (not mid-session): the PC caches 10 min, so a routine you updated shows up.
+        if (GymRepo.session == null) GymRepo.load()
     }
     val r = GymRepo.routine
     val s = GymRepo.session
@@ -92,7 +92,8 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
             }
         }
         if (s == null) {
-            action(spec, "Actualizar rutina", null, Icons.Rounded.Refresh) { scope.launch { GymRepo.load() } }
+            // Straight from KeepStrong (skips the PC's 10 min cache): picks up a routine you just updated.
+            action(spec, "Actualizar rutina", r?.plan, Icons.Rounded.Refresh) { scope.launch { GymRepo.load(fresh = true) } }
         }
 
         if (GymRepo.toCopy.isNotEmpty()) {

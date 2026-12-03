@@ -45,12 +45,12 @@ object GymRepo {
     fun today(): String = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE) // 20261202
 
     /** Downloads today's routine from the PC (which asks KeepStrong with its key). */
-    suspend fun load() {
+    suspend fun load(fresh: Boolean = false) {
         if (DeskRepo.server.isEmpty()) { status = "Sin PC: configúrala en Koala y agentes"; return }
         status = "Descargando…"
         DeskRepo.holdWifi()
         try {
-            val json = DeskRepo.getJson("/api/gym/hoy")
+            val json = DeskRepo.getJson(if (fresh) "/api/gym/hoy?fresca=1" else "/api/gym/hoy")
             val r = json?.let { runCatching { parseRoutine(it) }.getOrNull() }
             status = when {
                 json == null -> "No respondió la PC"
