@@ -91,4 +91,15 @@ pantalla siempre negra (AMOLED).
   «Actualizar rutina» se salta la caché de 10 min (para cuando cambias la rutina en `gym`).
 - **Mucho tiempo sin la PC:** se repite el ciclo (7 días) con los últimos pesos bajados, con
   el aviso «Repitiendo el ciclo»; al conectarte se baja la semana nueva.
-- Pendiente opcional: fijar el peso de la próxima vez en KeepStrong (con tu confirmación).
+- **Libras ↔ kilos:** toca el peso para cambiar de unidad (−/+ de 5 lb en libras); cada
+  ejercicio recuerda su unidad. Se guarda en kg para KeepStrong (70 lb → 31.75) y se
+  conservan las lb: el resumen dice «31.75×10 (70 lb)». La conversión no cuenta como
+  «distinto al plan» (tolerancia 0.15 kg).
+- **Otra PC (p. ej. la del trabajo por Ethernet):** su «Zona con cobertura inalámbrica
+  móvil» de Windows crea la red; el reloj se conecta, busca la PC (192.168.137.1) y se le
+  escribe el token de esa PC. Para Gym esa PC necesita el repo `gym` con su `.env` junto a
+  monitor_cel.
+
+## Pendiente
+- Fijar el peso de la próxima vez en KeepStrong (opcional, con tu confirmación).
+- Probar una sesión real en el gym.
