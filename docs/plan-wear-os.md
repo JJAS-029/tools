@@ -16,7 +16,8 @@
 | ✅ | Fase 2 · Aprobar permisos de Claude desde el reloj | **probado con un permiso real** (2026-12-01): vibró y se aprobó desde el reloj |
 | ✅ | Fase 4 · Bici automática: «Rodada» con GPS, detección de Samsung Health, aviso de carga | probado en casa (empieza, mide, «muy corta»); falta una rodada real. «Salí en bici» al teléfono queda pendiente |
 | ✅ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | **probado dictando desde el reloj** (2026-12-01): pregunta respondida en 5 s; falta probar una tarea con permiso |
-| ⬜ | Fase 6 · Pasar del Fit 3: Metro, Bici Kit, Mi jornada, agua, cuenta, QR, Anki | pendiente |
+| ✅ | Batería: 4 auditorías de Gemini (EGM) y 5 tandas de arreglos; veredicto «lista» | hecho (docs/auditorias) |
+| ⏭️ | Fase 6 · Pasar del Fit 3: Metro, Agua, Bici Kit, Mi jornada, cuenta, QR, Anki | bocetos en docs/designs/fase6-bocetos.md |
 | ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
 | 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets | pendiente |
 
