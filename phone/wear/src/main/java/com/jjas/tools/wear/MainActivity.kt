@@ -49,9 +49,8 @@ class MainActivity : ComponentActivity() {
         ActivityRepo.init(this)
         PlacesRepo.init(this)
         DeskRepo.init(this)
-        // Koala steps: the hardware counter (now and every 15 min).
-        com.jjas.tools.wear.koala.StepCounter.schedule(this)
-        com.jjas.tools.wear.koala.StepCounter.updateAsync(this)
+        // Older versions counted steps with an alarm: remove it (the Koala no longer counts steps).
+        com.jjas.tools.wear.koala.cancelOldStepAlarm(this)
         handle(intent)
         // The alerts service survives reboots and app updates only if restarted here.
         if (DeskRepo.alerts) DeskService.start(this)

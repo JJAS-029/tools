@@ -14,8 +14,6 @@ fun koalaNow(now: Long = System.currentTimeMillis()): Mirror {
     val t = LocalTime.now()
     return mirror(
         DayInput(
-            steps = ActivityRepo.stepsToday(),
-            stepGoal = d.stepGoal,
             sleepMin = ActivityRepo.sleepLastNight(),
             bikeToday = BattRepo.bike.trips.count { it.ts >= todayStart },
             asleepNow = d.asleepNow,

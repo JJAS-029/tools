@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Mirror Koala: its needs come from YOUR day (steps, sleep, bike), not from
+ * Mirror Koala: its needs come from YOUR day (sleep, bike, commits), not from
  * buttons. It looks after itself as long as you look after yourself.
  * No Android imports (JUnit).
  */
@@ -16,10 +16,8 @@ enum class Pose { SLEEP, SAD, HAPPY, IDLE, WORK }
 
 /** Your day, as the watch measured it. */
 data class DayInput(
-    val steps: Long, // today's steps (-1 = no data yet)
-    val stepGoal: Int,
     val sleepMin: Int, // minutes slept last night (-1 = unknown)
-    val bikeToday: Int, // bike trips logged today
+    val bikeToday: Int, // bike trips logged today (they feed it)
     val asleepNow: Boolean,
     val hour: Double, // local time of day, 0..24
     val petBoost: Int, // current boost from pets (already decayed)
@@ -51,34 +49,32 @@ data class Mirror(
 
 private fun clamp(v: Double) = max(0, min(100, Math.round(v).toInt()))
 
-/** Steps you "should" have by this hour to reach the goal (waking day 7:00-22:00). */
-fun expectedSteps(goal: Int, hour: Double): Double = goal * ((hour - 7.0) / 15.0).coerceIn(0.1, 1.0)
+/** Food from the body: bike trips today (0 = 30, 1 = 65, 2+ = 100). No step counting: it needed alarms. */
+const val FOOD_BASE = 30
+const val FOOD_PER_TRIP = 35
+
+fun bikeFood(trips: Int): Int = (FOOD_BASE + trips * FOOD_PER_TRIP).coerceIn(0, 100)
 
 private fun blend(body: Int, code: Int?) =
     if (code == null) body else clamp(body * (1 - CODE_WEIGHT) + code * CODE_WEIGHT)
 
 fun mirror(d: DayInput): Mirror {
-    val steps = max(0L, d.steps)
-    val bodyFood = clamp(steps / expectedSteps(d.stepGoal, d.hour) * 100)
+    val bodyFood = bikeFood(d.bikeToday)
     val sleepScore = if (d.sleepMin < 0) 70.0 else min(100.0, d.sleepMin * 100.0 / SLEEP_GOAL_MIN)
     val drain = (d.hour - 7.0).coerceIn(0.0, 16.0) * 2.5 // the day wears it out
     val bodyEnergy = clamp(sleepScore - drain)
-    val bodyMood = clamp(
-        40.0 + d.bikeToday * 20 + d.petBoost +
-            (if (steps >= d.stepGoal) 20 else 0) + (if (bodyFood >= 80) 10 else 0)
-    )
+    val bodyMood = clamp(40.0 + d.bikeToday * 20 + d.petBoost + (if (bodyFood >= 80) 10 else 0))
     val c = d.code
-    // Without step data yet, the body doesn't pull the needs down.
-    val food = if (d.steps < 0 && c != null) c.food else blend(bodyFood, c?.food)
+    // Food: half bike trips, half commits (the PC Koala) when the PC is known.
+    val food = if (c == null) bodyFood else clamp(bodyFood * 0.5 + c.food * 0.5)
     val energy = blend(bodyEnergy, c?.energy)
     val mood = blend(bodyMood, c?.mood)
     val (pose, text) = when {
         d.asleepNow -> Pose.SLEEP to "Durmiendo contigo"
         c?.needsYou == true -> Pose.WORK to "¡Claude te necesita!"
         c?.who != null -> Pose.WORK to "Programando con ${c.who}"
-        d.steps < 0 -> Pose.IDLE to "Conociéndote..."
         energy < 25 -> Pose.SAD to "Tengo sueño"
-        food < 30 -> Pose.SAD to "Tengo hambre: ¡camina!"
+        food < 30 -> Pose.SAD to "Tengo hambre: ¡bici o commit!"
         mood < 30 -> Pose.SAD to "¿Salimos en bici?"
         food >= 75 && mood >= 70 && energy >= 45 -> Pose.HAPPY to "¡Vamos muy bien hoy!"
         else -> Pose.IDLE to "Experimentando"
@@ -125,28 +121,3 @@ fun onSleepState(t: SleepTrack, asleep: Boolean, ts: Long, dayOf: (Long) -> Long
 
 /** "6 h 40 min". */
 fun fmtSleep(min: Int): String = if (min < 60) "$min min" else "${min / 60} h ${min % 60} min"
-
-/** "8,000" (thousands separator, no Locale surprises). */
-fun fmtSteps(n: Long): String = "%,d".format(n)
-
-// ---------- Steps from the watch's hardware counter (Health Services shares 0 on Galaxy) ----------
-/**
- * TYPE_STEP_COUNTER counts since the watch booted. We keep the last reading and add
- * the difference to the day of each reading; a smaller value means the watch rebooted.
- */
-data class StepTrack(
-    val day: Long = -1, // local epoch day of [today]
-    val today: Long = 0,
-    val last: Long = -1, // last counter value (-1 = never read)
-)
-
-/** [bootDay] = day the watch started: if it's today, the whole counter is today's steps. */
-fun onCounter(t: StepTrack, counter: Long, day: Long, bootDay: Long = -1): StepTrack {
-    val delta = when {
-        t.last < 0 -> if (bootDay == day) counter else 0L // first reading: a baseline (or all, if booted today)
-        counter >= t.last -> counter - t.last
-        else -> counter // rebooted: the counter started again from 0
-    }
-    val base = if (day == t.day) t.today else 0L
-    return StepTrack(day, base + delta, counter)
-}

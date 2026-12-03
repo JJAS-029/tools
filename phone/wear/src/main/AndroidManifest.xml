@@ -21,7 +21,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Bike rides started in Samsung Health: follow the GPS with the app closed. -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
-    <!-- Koala steps: re-arm the 15-minute step reading after a reboot. -->
+    <!-- Reset a half-way bike ride after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -52,9 +52,9 @@
             android:exported="true"
             android:permission="com.google.android.wearable.healthservices.permission.PASSIVE_DATA_BINDING" />
 
-        <!-- Koala steps: reads the hardware step counter about every 15 minutes. -->
+        <!-- After a reboot: forget a bike ride from another app left half-way. -->
         <receiver
-            android:name=".koala.StepAlarm"
+            android:name=".koala.BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

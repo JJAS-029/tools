@@ -9,30 +9,37 @@ class KoalaCalcTest {
     private fun day(ts: Long) = ts / (24 * h)
 
     private fun input(
-        steps: Long = 4000, sleep: Int = 450, bike: Int = 0, hour: Double = 14.5,
-        asleep: Boolean = false, pet: Int = 0,
-    ) = DayInput(steps, 8000, sleep, bike, asleep, hour, pet)
+        sleep: Int = 450, bike: Int = 0, hour: Double = 14.5, asleep: Boolean = false, pet: Int = 0,
+    ) = DayInput(sleep, bike, asleep, hour, pet)
 
     @Test
-    fun onTrackDayIsHappy() {
-        // 14:30 -> half the waking day -> 4,000 of 8,000 is right on pace.
-        val m = mirror(input(steps = 4000, bike = 1))
+    fun bikeTripsFeedIt() {
+        assertEquals(listOf(30, 65, 100, 100), (0..3).map { bikeFood(it) })
+        // Two rides and a good night: happy.
+        val m = mirror(input(bike = 2))
         assertEquals(100, m.food)
         assertEquals(81, m.energy) // 100 - 7.5 h * 2.5
         assertEquals(Pose.HAPPY, m.pose)
     }
 
     @Test
-    fun lazyMorningIsHungry() {
-        val m = mirror(input(steps = 300, hour = 13.0))
-        assertTrue(m.food < 30)
+    fun noRidesNoCommitsIsHungry() {
+        val code = CodeInput(food = 0, mood = 60, energy = 80, who = null, needsYou = false)
+        val m = mirror(input().copy(code = code))
+        assertEquals(15, m.food) // half of 30 (no rides) + half of 0 (no commits)
         assertEquals(Pose.SAD, m.pose)
-        assertEquals("Tengo hambre: ¡camina!", m.text)
+        assertEquals("Tengo hambre: ¡bici o commit!", m.text)
+    }
+
+    @Test
+    fun commitsFeedItToo() {
+        val code = CodeInput(food = 100, mood = 90, energy = 90, who = null, needsYou = false)
+        assertEquals(65, mirror(input().copy(code = code)).food) // 30 and 100, half and half
     }
 
     @Test
     fun shortNightIsSleepy() {
-        val m = mirror(input(sleep = 240, hour = 20.0)) // 4 h slept, 8 pm
+        val m = mirror(input(sleep = 240, hour = 20.0, bike = 1)) // 4 h slept, 8 pm
         assertTrue(m.energy < 25)
         assertEquals("Tengo sueño", m.text)
     }
@@ -40,7 +47,6 @@ class KoalaCalcTest {
     @Test
     fun sleepsWithYou() {
         assertEquals(Pose.SLEEP, mirror(input(asleep = true)).pose)
-        assertEquals(Pose.IDLE, mirror(input(steps = -1)).pose) // no data yet
     }
 
     @Test
@@ -70,17 +76,6 @@ class KoalaCalcTest {
     }
 
     @Test
-    fun codeHalfBlendsIn() {
-        val body = mirror(input(steps = 4000, bike = 1))
-        val code = CodeInput(food = 0, mood = 100, energy = 100, who = null, needsYou = false)
-        val m = mirror(input(steps = 4000, bike = 1).copy(code = code))
-        assertEquals(65, m.food) // 100 body, 0 commits -> 65/35
-        assertTrue(m.energy > body.energy)
-        // No steps yet: the PC alone feeds it.
-        assertEquals(40, mirror(input(steps = -1).copy(code = code.copy(food = 40))).food)
-    }
-
-    @Test
     fun worksWithYourAgents() {
         val code = CodeInput(50, 50, 50, who = "Claude", needsYou = false)
         val m = mirror(input().copy(code = code))
@@ -88,20 +83,5 @@ class KoalaCalcTest {
         assertEquals("Programando con Claude", m.text)
         assertEquals("¡Claude te necesita!", mirror(input().copy(code = code.copy(needsYou = true))).text)
         assertEquals(Pose.SLEEP, mirror(input(asleep = true).copy(code = code)).pose)
-    }
-
-    @Test
-    fun hardwareStepCounter() {
-        var t = onCounter(StepTrack(), 50_000, 10) // first reading: baseline only
-        assertEquals(0, t.today)
-        t = onCounter(t, 50_800, 10)
-        assertEquals(800, t.today)
-        t = onCounter(t, 300, 10) // the watch rebooted: counter from 0
-        assertEquals(1_100, t.today)
-        t = onCounter(t, 500, 11) // new day starts from what happened since
-        assertEquals(200, t.today)
-        assertEquals(11, t.day)
-        // First reading on the day the watch booted: all of the counter is today's.
-        assertEquals(4_000, onCounter(StepTrack(), 4_000, 12, bootDay = 12).today)
     }
 }

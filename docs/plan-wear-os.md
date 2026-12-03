@@ -151,11 +151,11 @@ monitor_cel (src/permisos.js) ── /api/state: permiso ──► reloj: vibra 
   en pasivo y sumó 4 m (no se registra: < 0.2 km). Falta una ruta real. Si queda
   muy corto: plan B = leer la ruta de Samsung Health por Health Connect en una
   app del teléfono **básica** (solo eso + Data Layer al reloj).
-- **Pasos del Koala (hecho 2026-12-02):** como Health Services da 0, se leen del
-  sensor de hardware `TYPE_STEP_COUNTER` (`StepCounter`, `onCounter`): al abrir la
-  app, en los avisos de Health Services y con una alarma inexacta cada ~15 min
-  (`StepAlarm`, también tras reiniciar). Detecta reinicios del reloj y empieza de
-  cero a medianoche. (WorkManager se descartó: R8 le quita su base de datos.)
+- **Koala sin pasos (decisión 2026-12-02):** Health Services da 0 pasos y contarlos
+  con el sensor necesitaba alarmas. Se quitaron pasos, meta y alarma. Ahora: comida =
+  viajes en bici del día (0 = 30, 1 = 65, 2+ = 100) mezclados 50/50 con los commits
+  (Koala de la PC); energía = sueño (+ cuotas); ánimo = bici, mimos (+ PC). Health
+  Services solo avisa dormir/despertar/ejercicio (`dataType=[]`): costo cero.
 - **Aviso «Carga la bici»** una sola vez al bajar al 25 %.
 - Pendiente: «Salí en bici» → teléfono (modo seguro) cuando se reinstale la app
   del teléfono.

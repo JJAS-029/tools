@@ -65,7 +65,6 @@ import kotlin.math.roundToInt
 private val FOOD = Color(0xFF5BC46A)
 private val MOOD = Color(0xFFFFB0CD)
 private val ENERGY = Color(0xFFFFD27A)
-private val GOALS = listOf(6000, 8000, 10000, 12000)
 
 @Composable
 fun KoalaScreen() {
@@ -79,7 +78,7 @@ fun KoalaScreen() {
     }
     val askPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasPerm = it
-        if (it) { ActivityRepo.register(ctx); StepCounter.updateAsync(ctx) }
+        if (it) ActivityRepo.register(ctx)
     }
 
     // Clock for the needs (they change with the time of day); also reloads what
@@ -95,7 +94,7 @@ fun KoalaScreen() {
     WhileVisible(lan) {
         var tick = 0
         while (true) {
-            if (tick % 2 == 0) { StepCounter.update(ctx); ActivityRepo.reload() } // every 30 s
+            if (tick % 2 == 0) ActivityRepo.reload() // every 30 s
             if (lan) DeskRepo.fetch()
             now = System.currentTimeMillis()
             tick++
@@ -115,15 +114,12 @@ fun KoalaScreen() {
     WhileVisible { while (true) { delay(750); frame = 1 - frame } }
 
     val d = ActivityRepo.day
-    val steps = ActivityRepo.stepsToday()
     val sleep = ActivityRepo.sleepLastNight()
     val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val bikeToday = BattRepo.bike.trips.count { it.ts >= todayStart }
     val t = LocalTime.now()
     val m = mirror(
         DayInput(
-            steps = steps,
-            stepGoal = d.stepGoal,
             sleepMin = sleep,
             bikeToday = bikeToday,
             asleepNow = d.asleepNow,
@@ -167,14 +163,7 @@ fun KoalaScreen() {
             }
         }
         header(spec, "Tu día lo alimenta")
-        info(spec,
-            if (steps >= 0) "${fmtSteps(steps)} pasos" else "Pasos: esperando",
-            when {
-                !hasPerm -> "Falta el permiso de actividad"
-                steps < 0 -> "El reloj los manda cada pocos minutos"
-                steps >= d.stepGoal -> "¡Meta de ${fmtSteps(d.stepGoal.toLong())} cumplida!"
-                else -> "Comida · ${(steps * 100.0 / d.stepGoal).roundToInt()}% de tu meta"
-            })
+        if (!hasPerm) info(spec, "Falta el permiso de actividad", "Para saber cuándo duermes")
         info(spec,
             if (sleep >= 0) "Dormiste ${fmtSleep(sleep)}" else "Sueño: sin dato",
             when {
@@ -184,7 +173,7 @@ fun KoalaScreen() {
             })
         info(spec,
             "$bikeToday ${if (bikeToday == 1) "viaje" else "viajes"} en bici",
-            "Ánimo · regístralos en Baterías")
+            "Comida y ánimo · rodada o Baterías")
         val desk = DeskRepo.desk
         info(spec,
             when {
@@ -195,16 +184,10 @@ fun KoalaScreen() {
             when {
                 desk == null -> "Conéctala en Agentes"
                 now - desk.ts > DeskRepo.FRESH_MS -> "Último dato hace ${fmtSpan(now - desk.ts)}"
-                else -> "Tus commits lo alimentan · energía ${desk.energy}%"
+                else -> "Comida: tus commits · energía: tus cuotas"
             })
         action(spec, "Mimar", "Un poco de ánimo · o tócalo", Icons.Rounded.Favorite, Tone.TONAL) { petBoth() }
-        action(spec, "Meta: ${fmtSteps(d.stepGoal.toLong())} pasos", "Toca para cambiarla",
-            Icons.Rounded.Flag, Tone.VARIANT) {
-            val i = GOALS.indexOf(d.stepGoal)
-            ActivityRepo.setStepGoal(GOALS[(i + 1) % GOALS.size])
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        }
-        info(spec, "Cómo funciona", "Si caminas, duermes, te mueves y programas, él está bien")
+        info(spec, "Cómo funciona", "Si duermes, sales en bici y programas, él está bien")
     }
 }
 

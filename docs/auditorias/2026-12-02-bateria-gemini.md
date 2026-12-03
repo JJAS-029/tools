@@ -13,6 +13,8 @@
   lectura del sensor máx. 3 s), #12 (complicaciones: Bici solo por empuje, Claude y Koala cada hora), #13 (lista de
   Lugares con GPS balanceado cada 10 s / 10 m; flecha con alta precisión y 2 m), #14 (abrir desde una notificación
   navega sin reconstruir la app).
+- **#9 resuelto quitando los pasos:** el Koala ya no cuenta pasos (sin sensor ni alarmas); Health Services solo
+  entrega el estado de actividad.
 - **Tanda 3 (pendiente):** #3 (avisos en vivo por SSE).
 
 Revisores: auditor_bateria (docs/reviewers) y egm-codebase-details, con `agy` en modo solo lectura sobre
