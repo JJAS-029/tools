@@ -1,6 +1,10 @@
 package com.jjas.tools.wear.gym
 
+import android.app.RemoteInput
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.wear.input.RemoteInputIntentHelper
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -66,6 +71,8 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
         GymRepo.pickToday() // the saved week already has today's (works without the PC)
         // Each time you open Gym (not mid-session): the PC caches 10 min, so a routine you updated shows up.
         if (GymRepo.session == null) GymRepo.load()
+        // Sessions done without network (at the gym): saved on the PC as soon as it's reachable again.
+        GymRepo.toCopy.indices.filter { !GymRepo.toCopy[it].second }.forEach { GymRepo.send(it) }
     }
     val r = GymRepo.routine
     val s = GymRepo.session
@@ -126,7 +133,7 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
 
 /** The session: one set at a time, with the rest countdown in between. */
 @Composable
-fun GymSetScreen(onFinished: () -> Unit) {
+fun GymSetScreen(onFinished: () -> Unit, onDiscarded: () -> Unit = {}) {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(Unit) { GymRepo.init(ctx) }
@@ -143,6 +150,16 @@ fun GymSetScreen(onFinished: () -> Unit) {
     var inLb by remember(ex?.id) { mutableStateOf(ex != null && GymRepo.inLb(ex.id)) }
     var lb by remember(s.exIdx, s.setNumber()) { mutableStateOf(next?.lb ?: kgToLb(next?.kg ?: 0.0)) }
     var reps by remember(s.exIdx, s.setNumber()) { mutableStateOf(next?.reps ?: 0) }
+
+    // Type or dictate the weight / reps (tap the number).
+    val typeWeight = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        parseNumber(r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_NUM))?.let { v ->
+            if (inLb) lb = v else kg = v
+        }
+    }
+    val typeReps = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        parseNumber(r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_NUM))?.let { reps = it.toInt() }
+    }
 
     // Rest: screen on and a ticking clock only while it runs; vibrates at the end.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -191,32 +208,33 @@ fun GymSetScreen(onFinished: () -> Unit) {
                 GymRepo.finish(System.currentTimeMillis())
                 onFinished()
             }
-            if (s.exIdx > 0) action(spec, "Ejercicio anterior", null, Icons.Rounded.SkipPrevious) { GymRepo.update(prevExercise(s)) }
+            exerciseList(spec, s)
             return@ToolList
         }
 
         header(spec, ex.name)
         val planned = ex.sets.getOrNull(s.setNumber() - 1)
-        info(spec, "Serie ${s.setNumber()} de ${ex.sets.size}",
+        info(spec, if (planned == null) "Ya completo · serie ${s.setNumber()}" else "Serie ${s.setNumber()} de ${ex.sets.size}",
             planned?.let { "Plan: ${it.reps} × ${fmtKg(it.kg)} ${ex.unit}${if (inLb) " (${fmtKg(kgToLb(it.kg))} lb)" else ""}" } ?: "Serie extra")
-        // Tap the weight to switch kg ↔ lb (the value converts; this machine stays in that unit).
+        // Tap the number to type it; tap «⇄» below to switch kg ↔ lb (this machine stays in that unit).
         val toggle = {
             if (inLb) kg = lbToKg(lb) else lb = kgToLb(kg)
             inLb = !inLb
             GymRepo.setLb(ex.id, inLb)
         }
-        if (inLb) stepper(spec, "${fmtKg(lb)} lb", "= ${fmtKg(lbToKg(lb))} kg ⇄", toggle,
+        val askWeight = { typeWeight.launch(numberInput(if (inLb) "Peso en lb" else "Peso en kg")) }
+        if (inLb) stepper(spec, "${fmtKg(lb)} lb", "= ${fmtKg(lbToKg(lb))} kg ⇄", askWeight, toggle,
             onMinus = { lb = (lb - 5).coerceAtLeast(0.0) }, onPlus = { lb += 5 })
-        else stepper(spec, "${fmtKg(kg)} ${ex.unit}", "= ${fmtKg(kgToLb(kg))} lb ⇄", toggle,
+        else stepper(spec, "${fmtKg(kg)} ${ex.unit}", "= ${fmtKg(kgToLb(kg))} lb ⇄", askWeight, toggle,
             onMinus = { kg = (kg - kgStep(kg - 0.01)).coerceAtLeast(0.0) }, onPlus = { kg += kgStep(kg) })
-        stepper(spec, "$reps reps", null, null,
+        stepper(spec, "$reps reps", null, { typeReps.launch(numberInput("Repeticiones")) }, null,
             onMinus = { reps = (reps - 1).coerceAtLeast(0) },
             onPlus = { reps += 1 })
         action(spec, "Hecha", null, Icons.Rounded.CheckCircle, Tone.FILLED) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             var n = logSet(s, if (inLb) GSet(lbToKg(lb), reps, lb) else GSet(Math.round(kg * 100) / 100.0, reps))
-            val last = n.done[n.exIdx].size >= ex.sets.size
-            if (last) n = nextExercise(n) // planned sets done: on to the next exercise (go back for an extra set)
+            // Planned sets done: on to the next PENDING exercise (skips the ones you already did).
+            if (n.done[n.exIdx].size == ex.sets.size) n = nextPending(n)
             GymRepo.update(n)
             if (n.current != null) { now = System.currentTimeMillis(); GymRepo.rest(now + ex.rest * 1_000L) }
         }
@@ -224,18 +242,23 @@ fun GymSetScreen(onFinished: () -> Unit) {
             val l = s.done[s.exIdx].last()
             action(spec, "Deshacer última", setText(l), Icons.Rounded.Undo) { GymRepo.update(undoSet(s)) }
         }
-        action(spec, "Siguiente ejercicio", s.routine.exercises.getOrNull(s.exIdx + 1)?.name ?: "Terminar",
-            Icons.Rounded.SkipNext, Tone.VARIANT) { GymRepo.rest(0); GymRepo.update(nextExercise(s)) }
-        if (s.exIdx > 0) {
-            action(spec, "Ejercicio anterior", s.routine.exercises[s.exIdx - 1].name, Icons.Rounded.SkipPrevious,
-                Tone.VARIANT) { GymRepo.rest(0); GymRepo.update(prevExercise(s)) }
-        }
+        val pending = nextPending(s)
+        action(spec, "Siguiente pendiente", pending.current?.name ?: "Ya no hay: terminar",
+            Icons.Rounded.SkipNext, Tone.VARIANT) { GymRepo.rest(0); GymRepo.update(pending) }
+        exerciseList(spec, s)
         action(spec, "Terminar sesión", "Mantén presionado", Icons.Rounded.Stop, Tone.VARIANT,
             onLongClick = {
                 longBuzz(ctx)
                 GymRepo.finish(System.currentTimeMillis())
                 onFinished()
             }) { Toast.makeText(ctx, "Mantén presionado para terminar", Toast.LENGTH_SHORT).show() }
+        // Started by mistake: throw it away (it doesn't go to «Por copiar» nor to the PC).
+        action(spec, "Descartar sesión", "Mantén presionado · no se guarda", Icons.Rounded.Delete, Tone.VARIANT,
+            onLongClick = {
+                longBuzz(ctx)
+                GymRepo.discard()
+                onDiscarded()
+            }) { Toast.makeText(ctx, "Mantén presionado para descartarla", Toast.LENGTH_SHORT).show() }
     }
 }
 
@@ -280,9 +303,31 @@ fun GymSummaryScreen(idx: Int, onDone: () -> Unit) {
     }
 }
 
-/** "−  31.8 kg  +" in one row; [sub] and [onValue] (tap the value) are optional. */
+/** All the exercises with their progress; tap one to do it now (a machine is busy, go back for an extra set). */
+private fun TransformingLazyColumnScope.exerciseList(spec: TransformationSpec, s: Session) {
+    header(spec, "Ejercicios")
+    s.routine.exercises.forEachIndexed { i, e ->
+        val done = isDone(s, i)
+        action(spec, e.name, if (i == s.exIdx) "Ahora · ${progressText(s, i)}" else progressText(s, i),
+            if (done) Icons.Rounded.CheckCircle else Icons.Rounded.FitnessCenter,
+            when { i == s.exIdx -> Tone.FILLED; done -> Tone.VARIANT; else -> Tone.TONAL }) {
+            GymRepo.rest(0)
+            GymRepo.update(goTo(s, i))
+        }
+    }
+}
+
+private const val KEY_NUM = "num"
+
+/** Keyboard / dictation for a number. */
+private fun numberInput(label: String): android.content.Intent {
+    val ri = RemoteInput.Builder(KEY_NUM).setLabel(label).build()
+    return RemoteInputIntentHelper.createActionRemoteInputIntent().also { RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(ri)) }
+}
+
+/** "−  31.8 kg  +" in one row: tap the value to type it ([onValue]), the line below for [onSub]. */
 private fun TransformingLazyColumnScope.stepper(
-    spec: TransformationSpec, value: String, sub: String?, onValue: (() -> Unit)?,
+    spec: TransformationSpec, value: String, sub: String?, onValue: (() -> Unit)?, onSub: (() -> Unit)?,
     onMinus: () -> Unit, onPlus: () -> Unit,
 ) = item {
     val haptics = LocalHapticFeedback.current
@@ -291,14 +336,15 @@ private fun TransformingLazyColumnScope.stepper(
         FilledTonalIconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onMinus() }) {
             Icon(Icons.Rounded.Remove, contentDescription = "Menos")
         }
-        Column(
-            Modifier.weight(1f).then(if (onValue == null) Modifier else Modifier.clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm); onValue()
-            }),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(value, style = MaterialTheme.typography.titleLarge)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, style = MaterialTheme.typography.titleLarge,
+                modifier = if (onValue == null) Modifier else Modifier.clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm); onValue()
+                })
+            if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 2.dp).then(if (onSub == null) Modifier else Modifier.clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm); onSub()
+                }))
         }
         FilledTonalIconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onPlus() }) {
             Icon(Icons.Rounded.Add, contentDescription = "Más")

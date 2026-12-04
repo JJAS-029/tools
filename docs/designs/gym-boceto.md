@@ -100,6 +100,12 @@ pantalla siempre negra (AMOLED).
   escribe el token de esa PC. Para Gym esa PC necesita el repo `gym` con su `.env` junto a
   monitor_cel.
 
+- **En cualquier orden (2026-12-03, tras la 1.ª sesión real):** lista «Ejercicios» en la
+  sesión con ✓ «3/3», «1 de 3» o «Pendiente»; toca uno para hacerlo ya (máquina ocupada).
+  Al completar un ejercicio pasa al siguiente **pendiente**. Toca el número de peso o reps
+  para escribirlo o dictarlo; «⇄» abajo cambia kg/lb. «Descartar sesión» (mantener). Las
+  sesiones hechas sin red se guardan en la PC solas al abrir Gym en casa.
+
 ## Pendiente
 - Fijar el peso de la próxima vez en KeepStrong (opcional, con tu confirmación).
 - Probar una sesión real en el gym.

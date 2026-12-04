@@ -113,4 +113,27 @@ class GymCalcTest {
         assertEquals(s, decodeSession(encodeSession(s))!!.first) // pounds survive saving
         assertTrue(sessionJson(s).contains("\"lb\":70"))
     }
+
+    @Test
+    fun anyOrderAndTypedWeights() {
+        // Three exercises: do the 3rd first (the 1st machine is busy), then the 1st.
+        val r = parseRoutine(json)!!.let { it.copy(exercises = it.exercises + it.exercises[1].copy(id = "c", name = "Curl")) }
+        var s = goTo(Session(r, start = 0), 2)
+        repeat(2) { s = logSet(s, GSet(18.0, 13)) } // Laterales: 2 planned sets
+        assertTrue(isDone(s, 2))
+        s = nextPending(s) // wraps around to the 1st, not past the end
+        assertEquals(0, s.exIdx)
+        repeat(3) { s = logSet(s, s.nextSet()!!) }
+        s = nextPending(s) // skips the done 3rd
+        assertEquals(1, s.exIdx)
+        assertEquals("Pendiente", progressText(s, 1))
+        assertEquals("2/2 ✓", progressText(s, 2))
+        s = logSet(s, GSet(18.0, 13))
+        assertEquals("1 de 2", progressText(s, 1))
+        s = logSet(s, GSet(18.0, 13))
+        assertEquals(3, nextPending(s).exIdx) // all done
+        assertEquals(31.8, parseNumber("31,8 kg")!!, 0.0)
+        assertEquals(70.0, parseNumber("70")!!, 0.0)
+        assertNull(parseNumber("setenta"))
+    }
 }

@@ -130,7 +130,7 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                     com.jjas.tools.wear.gym.GymSetScreen(onFinished = {
                         // The finished session's screen leaves the back stack: «Copiado» goes back to Gym/menu.
                         nav.navigate("gymsum/0") { popUpTo("gymset") { inclusive = true } }
-                    })
+                    }, onDiscarded = { nav.popBackStack() })
                 }
                 composable("gymsum/{idx}") { e ->
                     com.jjas.tools.wear.gym.GymSummaryScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0) {

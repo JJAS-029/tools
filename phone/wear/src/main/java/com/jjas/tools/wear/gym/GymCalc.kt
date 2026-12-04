@@ -217,3 +217,33 @@ fun fmtDayStr(day: String): String = runCatching {
 }.getOrDefault(day)
 
 fun parseCycle(json: String): Int = runCatching { JSONObject(json).optInt("ciclo", 7) }.getOrDefault(7)
+
+// ---------- Order: do the exercises in any order (a machine is busy) ----------
+/** All the planned sets of exercise [i] are done. */
+fun isDone(s: Session, i: Int): Boolean =
+    s.routine.exercises.getOrNull(i)?.let { s.done[i].size >= it.sets.size } ?: false
+
+/** Jump to exercise [i] (any order). */
+fun goTo(s: Session, i: Int): Session = s.copy(exIdx = i.coerceIn(0, s.routine.exercises.size))
+
+/** The next exercise still pending after the current one (wrapping around); size = all done. */
+fun nextPending(s: Session): Session {
+    val n = s.routine.exercises.size
+    val i = (1..n).map { (s.exIdx + it) % n }.firstOrNull { !isDone(s, it) } ?: n
+    return s.copy(exIdx = i)
+}
+
+/** "3/3 ✓", "1 de 3", "Pendiente". */
+fun progressText(s: Session, i: Int): String {
+    val plan = s.routine.exercises[i].sets.size
+    val n = s.done[i].size
+    return when {
+        n >= plan -> "$n/$plan ✓"
+        n > 0 -> "$n de $plan"
+        else -> "Pendiente"
+    }
+}
+
+/** A number you typed or dictated: "70", "31,8", "31.8 kg" → 31.8 (null if there's none). */
+fun parseNumber(text: CharSequence?): Double? =
+    Regex("""\d+(?:[.,]\d+)?""").find(text ?: "")?.value?.replace(',', '.')?.toDoubleOrNull()
