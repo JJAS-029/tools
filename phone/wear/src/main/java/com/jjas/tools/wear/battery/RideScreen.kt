@@ -77,17 +77,8 @@ fun RideScreen() {
                     RideService.start(ctx)
                 } else ask.launch(needed)
             }
-            if (bgTick >= 0 && ShadowRide.canRun(ctx)) {
-                info(spec, "Automático activado", "Si empiezas bici en Samsung Health, el reloj mide los km y los descuenta")
-            } else {
-                action(spec, "Activar automático", "Ubicación «todo el tiempo»: para medir las rutas de Samsung Health",
-                    Icons.Rounded.MyLocation, Tone.TONAL) {
-                    if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) !=
-                        PackageManager.PERMISSION_GRANTED
-                    ) ask.launch(needed)
-                    else askBg.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                }
-            }
+            // Samsung Health rides: the phone sends their real km (Health Connect), nothing to turn on here.
+            info(spec, "Automático con Samsung Health", "El teléfono manda los km reales al terminar la rodada")
         }
     }
 }

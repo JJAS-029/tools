@@ -64,7 +64,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,6 +123,7 @@ fun HomeScreen(hasAccess: Boolean, onGrantAccess: () -> Unit, spotify: SpotifyUi
             item { NowPlayingCard() }
             item { SpotifyCard(spotify) }
             item { CameraCard() }
+            item { RidesCard() }
             item { SafetyCard() }
             item { FxCard() }
             item { WeatherCard() }
@@ -319,6 +323,38 @@ private fun CameraCard() {
         }
         Text("Fotos en Imágenes/JJAS Tools y videos en Películas/JJAS Tools.", style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant)
+    }
+}
+
+// ---------- Bike rides: Samsung Health → Health Connect → watch ----------
+@Composable
+private fun RidesCard() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val st by com.jjas.tools.phone.rides.RideSync.ui.collectAsState()
+    val scope = rememberCoroutineScope()
+    val sync = com.jjas.tools.phone.rides.RideSync
+    val ask = rememberLauncherForActivityResult(
+        androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()
+    ) { scope.launch { sync.refreshAccess(ctx); if (st.hasAccess || it.containsAll(sync.permissions)) sync.sync(ctx) } }
+    LaunchedEffect(Unit) { sync.refreshAccess(ctx); if (sync.ui.value.hasAccess) sync.sync(ctx) }
+
+    ExpressiveCard(color = cs.secondaryContainer) {
+        Text("Rodadas de bici", style = MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer)
+        Text("Los km reales de Samsung Health (vía Health Connect) se descuentan de la pila de la bici en el reloj.",
+            style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+        if (st.status.isNotEmpty()) Text(st.status, style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!st.hasAccess && sync.available(ctx)) {
+                Button(onClick = {
+                    ask.launch(if (sync.backgroundSupported(ctx)) sync.permissions + sync.BACKGROUND else sync.permissions)
+                }) { Text("Dar permiso") }
+            }
+            if (st.hasAccess) FilledTonalButton(onClick = { scope.launch { sync.sync(ctx) } }) { Text("Sincronizar ahora") }
+        }
+        st.rides.take(5).forEach {
+            Text(com.jjas.tools.phone.rides.rideLine(it), style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+        }
     }
 }
 

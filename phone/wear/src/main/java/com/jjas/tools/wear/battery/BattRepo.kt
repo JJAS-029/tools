@@ -47,14 +47,46 @@ object BattRepo {
      * A ride measured by the watch (own «Rodada» or one detected from another app):
      * logs its km and warns once when the bike drops to 25 %.
      */
-    fun logRide(ctx: Context, km: Double) {
+    fun logRide(ctx: Context, km: Double, ts: Long = System.currentTimeMillis()) {
         val now = System.currentTimeMillis()
         val before = bike
-        val next = bikeAddKm(before, km, now)
+        val next = bikeAddKm(before, km, ts)
         if (next == before) return // too short: nothing to save or redraw
         updateBike { next }
         android.util.Log.i("Ride", "logged ${fmtKm(km)} km")
         if (bikeNeedsCharge(before, bike, now)) chargeReminder(ctx, bikeState(bike, now))
+    }
+
+    /**
+     * Rides the phone read from Health Connect: each one is logged once, with its real km
+     * and its own time, and a short notice says so. Returns how many were new.
+     */
+    @Synchronized
+    fun logPhoneRides(ctx: Context, json: String): Int {
+        val rides = parsePhoneRides(json)
+        val seen = prefs.getStringSet("phoneSeen", emptySet())!!
+        val fresh = newPhoneRides(rides, seen, bike.chargeTs)
+        fresh.forEach { logRide(ctx, it.km, it.end) }
+        // Remember every id it got (also the skipped ones) so nothing is counted twice; keep the list short.
+        prefs.edit().putStringSet("phoneSeen", (seen + rides.map { it.id }).toList().takeLast(100).toSet()).apply()
+        if (fresh.isNotEmpty()) rideNotice(ctx, fresh)
+        return fresh.size
+    }
+
+    private fun rideNotice(ctx: Context, rides: List<PhoneRide>) {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(
+            android.app.NotificationChannel("bike_rides", "Rodadas registradas", android.app.NotificationManager.IMPORTANCE_LOW)
+        )
+        val s = bikeState(bike, System.currentTimeMillis())
+        val km = rides.joinToString(" + ") { fmtKm(it.km) }
+        val n = androidx.core.app.NotificationCompat.Builder(ctx, "bike_rides")
+            .setSmallIcon(com.jjas.tools.wear.R.drawable.ic_stat_bike)
+            .setContentTitle("Rodada registrada: $km km")
+            .setContentText("De Samsung Health · bici al ${s.pct}%")
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(63, n) }
     }
 
     private fun chargeReminder(ctx: Context, s: BikeState) {

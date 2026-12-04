@@ -61,10 +61,15 @@
             </intent-filter>
         </receiver>
 
-        <!-- GPS fixes of a bike ride tracked by another app. -->
-        <receiver
-            android:name=".battery.ShadowReceiver"
-            android:exported="false" />
+        <!-- Bike rides from the phone (Health Connect), with their real km. -->
+        <service
+            android:name=".battery.PhoneRidesService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:path="/bike/rides" />
+            </intent-filter>
+        </service>
 
         <!-- «Rodada» en bici (Health Services, GPS). -->
         <service

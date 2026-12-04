@@ -85,14 +85,8 @@ object ActivityRepo {
     fun onOtherAppBike(riding: Boolean, ctx: Context) {
         val shadow = com.jjas.tools.wear.battery.ShadowRide
         if (riding) { shadow.start(ctx); return }
-        if (!shadow.active(ctx)) return
-        val km = shadow.stop(ctx)
-        if (com.jjas.tools.wear.battery.Ride.live.active) return // our own «Rodada» logs itself
-        Log.i(TAG, "other app's bike ride: ${"%.2f".format(km)} km")
-        if (km > 0) {
-            com.jjas.tools.wear.battery.BattRepo.init(ctx)
-            com.jjas.tools.wear.battery.BattRepo.logRide(ctx, km)
-        }
+        // Ended: the phone reads its real km from Health Connect and sends them (PhoneRidesService).
+        shadow.stop(ctx)
     }
 
     fun onActivityState(asleep: Boolean, ts: Long) =

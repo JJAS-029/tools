@@ -32,6 +32,9 @@ class MainActivity : ComponentActivity() {
         FxRepository.init(this)
         WeatherRepository.init(this)
         SafetyRepository.init(this)
+        // Bike rides (Health Connect → watch): hourly, and once now if there's access.
+        com.jjas.tools.phone.rides.RideSync.load(this)
+        com.jjas.tools.phone.rides.RideSync.schedule(this)
         spotifyLogged.value = SpotifyAuth.isLoggedIn
         handleSpotifyCallback(intent)
         enableEdgeToEdge()

@@ -25,6 +25,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- Bike rides from Health Connect (only read; the km go to the watch's bike battery) -->
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
     <!-- Lets it open Spotify from the background when the watch asks to play. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
@@ -55,6 +63,10 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Health Connect: "why does this app want your data" (Android 13 and older) -->
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
             <!-- Spotify returns here after login (OAuth PKCE) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -65,6 +77,28 @@
                 <data android:scheme="jjastools" android:host="spotify-callback" />
             </intent-filter>
         </activity>
+
+        <!-- Health Connect on Android 14+: the same explanation, from the system settings -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- The watch says a bike ride ended: read Health Connect soon -->
+        <service
+            android:name=".rides.RideAskService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/bike" />
+            </intent-filter>
+        </service>
 
         <activity
             android:name=".camera.CameraActivity"

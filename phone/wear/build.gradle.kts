@@ -56,6 +56,8 @@ dependencies {
     implementation(libs.androidx.wear.compose.navigation)
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // Bike rides with real km from the phone (Samsung Health → Health Connect → Data Layer)
+    implementation("com.google.android.gms:play-services-wearable:19.0.0")
     implementation("androidx.health:health-services-client:1.1.0-alpha05")
     implementation("com.google.guava:guava:33.3.1-android") // ListenableFuture (Health Services)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.9.0") // .await() on those futures
