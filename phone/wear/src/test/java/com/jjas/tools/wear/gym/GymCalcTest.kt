@@ -150,4 +150,10 @@ class GymCalcTest {
         assertEquals(s, decodeSession(encodeSession(s))!!.first) // lastEx survives saving
         assertNull(undoTarget(Session(parseRoutine(json)!!, start = 0))) // nothing to undo yet
     }
+
+    @Test
+    fun bodyWeightReadsAsReps() {
+        assertEquals("10 reps · 9 reps", grouped(listOf(GSet(0.0, 10), GSet(0.0, 9))))
+        assertEquals("2 series de 10 reps", grouped(listOf(GSet(0.0, 10), GSet(0.0, 10))))
+    }
 }

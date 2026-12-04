@@ -20,7 +20,9 @@ fun lbToKg(lb: Double): Double = Math.round(lb * KG_PER_LB * 100) / 100.0
 fun kgToLb(kg: Double): Double = Math.round(kg / KG_PER_LB * 2) / 2.0
 
 /** A set as you did it: "31.75×10 (70 lb)" or "18×13". */
-fun setText(g: GSet): String = "${fmtKg(g.kg)}×${g.reps}" + (g.lb?.let { " (${fmtKg(it)} lb)" } ?: "")
+fun setText(g: GSet): String =
+    if (g.kg == 0.0 && g.lb == null) "${g.reps} reps" // body weight (dominadas): "0×10" read oddly
+    else "${fmtKg(g.kg)}×${g.reps}" + (g.lb?.let { " (${fmtKg(it)} lb)" } ?: "")
 
 /** Equal sets in a row grouped (usability audit #8): "2 series de 31.8×10 · 31.8×8". */
 fun grouped(sets: List<GSet>): String {
