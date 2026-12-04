@@ -1,10 +1,3 @@
-import java.util.Properties
-
-// Local secrets/config (local.properties is not committed).
-val localProps = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-}
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -24,11 +17,6 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        buildConfigField(
-            "String", "SPOTIFY_CLIENT_ID",
-            "\"${localProps.getProperty("spotify.clientId", "")}\""
-        )
     }
 
     buildTypes {
@@ -45,7 +33,6 @@ android {
     }
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 }
 
@@ -61,11 +48,6 @@ dependencies {
     // M3 Expressive shapes (cookie, clover...) and icons
     implementation("androidx.graphics:graphics-shapes:1.0.1")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
-    // Camera (shutter from the watch)
-    implementation("androidx.camera:camera-camera2:1.4.2")
-    implementation("androidx.camera:camera-lifecycle:1.4.2")
-    implementation("androidx.camera:camera-view:1.4.2")
-    implementation("androidx.camera:camera-video:1.4.2")
     // Bike rides: Samsung Health → Health Connect → the watch (Data Layer)
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
