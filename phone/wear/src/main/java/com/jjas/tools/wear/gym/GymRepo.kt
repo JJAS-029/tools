@@ -37,6 +37,10 @@ object GymRepo {
         private set
     var status by mutableStateOf("")
         private set
+    /** Downloading / sending right now (buttons wait). */
+    var loading by mutableStateOf(false)
+        private set
+    private var lastSync = 0L
 
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
@@ -83,13 +87,44 @@ object GymRepo {
         pickToday()
     }
 
-    /** Downloads the week from the PC (which asks KeepStrong with its key). */
-    suspend fun load(fresh: Boolean = false) {
-        if (DeskRepo.server.isEmpty()) { status = "Sin PC: configúrala en Koala y agentes"; return }
-        status = "Descargando…"
+    /** Nothing to talk to: no PC set, or no permission for the home network (Android 17+). */
+    private fun noPc(): Boolean {
+        if (DeskRepo.server.isEmpty()) { status = "Sin PC: configúrala en Koala y agentes"; return true }
+        if (!DeskRepo.hasLanPermission(DeskRepo.appContext())) { status = "Falta el permiso de red local (abre Koala y agentes)"; return true }
+        return false
+    }
+
+    /**
+     * When Gym opens (not mid-session, at most every 5 min): ONE Wi-Fi burst to download
+     * the week and save the sessions done without network; stops at the first failure.
+     */
+    suspend fun syncOnOpen() {
+        if (session != null || loading) return
+        if (System.currentTimeMillis() - lastSync < 5 * 60_000L) return
+        if (noPc()) return
+        lastSync = System.currentTimeMillis()
+        loading = true
         DeskRepo.holdWifi()
         try {
-            val json = DeskRepo.getJson(if (fresh) "/api/gym/hoy?fresca=1" else "/api/gym/hoy")
+            if (download(false)) {
+                for (i in toCopy.indices) if (!toCopy[i].second && !sendHeld(i)) break
+            }
+        } finally { DeskRepo.releaseWifi(); loading = false }
+    }
+
+    /** «Actualizar rutina»: straight from KeepStrong (skips the PC's 10 min cache). */
+    suspend fun load(fresh: Boolean = false) {
+        if (loading || noPc()) return
+        loading = true
+        DeskRepo.holdWifi()
+        try { download(fresh) } finally { DeskRepo.releaseWifi(); loading = false }
+    }
+
+    /** Downloads the week from the PC (which asks KeepStrong with its key). Wi-Fi already held. */
+    private suspend fun download(fresh: Boolean): Boolean {
+        status = "Descargando…"
+        run {
+            val json = DeskRepo.getJson(if (fresh) "/api/gym/hoy?fresca=1" else "/api/gym/hoy", if (fresh) 15_000 else 8_000)
             val w = json?.let { parseWeek(it) }.orEmpty()
             val r = json?.let { runCatching { parseRoutine(it) }.getOrNull() }
             status = when {
@@ -97,10 +132,16 @@ object GymRepo {
                 w.isEmpty() && r == null -> if (json.contains("\"hay\":false")) "Hoy no hay entrenamiento" else "No se pudo leer"
                 else -> ""
             }
-            if (w.isNotEmpty()) { week = w; cycle = parseCycle(json!!); prefs.edit().putString("week", weekJson(w, cycle)).apply() }
-            if (r != null) { lastRoutine = r; prefs.edit().putString("routine", routineJson(r).toString()).apply() }
+            // Saved only if something changed (opening Gym every day shouldn't rewrite the same week).
+            val c = if (json != null) parseCycle(json) else cycle
+            val e = prefs.edit()
+            var dirty = false
+            if (w.isNotEmpty() && (w != week || c != cycle)) { week = w; cycle = c; e.putString("week", weekJson(w, c)); dirty = true }
+            if (r != null && r != lastRoutine) { lastRoutine = r; e.putString("routine", routineJson(r).toString()); dirty = true }
+            if (dirty) e.apply()
             pickToday()
-        } finally { DeskRepo.releaseWifi() }
+            return json != null
+        }
     }
 
     fun start(now: Long) {
@@ -114,8 +155,16 @@ object GymRepo {
     }
 
     fun rest(until: Long) {
+        if (until == restUntil) return
         restUntil = until
         prefs.edit().putLong("restUntil", until).apply()
+    }
+
+    /** Logs the set state and starts the rest in one write (rest capped 5 s–5 min: a bad value can't keep the screen on). */
+    fun updateAndRest(s: Session, restSec: Int, now: Long) {
+        session = s
+        restUntil = if (s.current != null) now + restSec.coerceIn(5, 300) * 1_000L else 0L
+        prefs.edit().putString("session", encodeSession(s)).putLong("restUntil", restUntil).apply()
     }
 
     /** Ends the session: it moves to «Por copiar» (first in the list). */
@@ -123,23 +172,29 @@ object GymRepo {
         val s = session ?: return
         val done = finish(s, now)
         session = null
-        rest(0)
-        saveList(listOf(done to false) + toCopy)
-        prefs.edit().remove("session").apply()
+        restUntil = 0
+        toCopy = (listOf(done to false) + toCopy).take(20)
+        prefs.edit().remove("session").putLong("restUntil", 0).putString("toCopy", listJson()).apply()
     }
 
     fun discard() {
         session = null
-        rest(0)
-        prefs.edit().remove("session").apply()
+        restUntil = 0
+        prefs.edit().remove("session").putLong("restUntil", 0).apply()
     }
 
     /** Saves it on the PC (gym/stats/reloj_sesiones.json). */
     suspend fun send(i: Int): Boolean {
+        if (toCopy.getOrNull(i)?.second != false || loading || noPc()) return toCopy.getOrNull(i)?.second == true
+        loading = true
+        DeskRepo.holdWifi()
+        return try { sendHeld(i) } finally { DeskRepo.releaseWifi(); loading = false }
+    }
+
+    private suspend fun sendHeld(i: Int): Boolean {
         val (s, sent) = toCopy.getOrNull(i) ?: return false
         if (sent) return true
-        DeskRepo.holdWifi()
-        val ok = try { DeskRepo.postJson("/api/gym/sesion", sessionJson(s)) } finally { DeskRepo.releaseWifi() }
+        val ok = DeskRepo.postJson("/api/gym/sesion", sessionJson(s))
         if (ok) toCopy.indexOfFirst { it.first == s }.takeIf { it >= 0 }?.let { k ->
             saveList(toCopy.mapIndexed { j, p -> if (j == k) p.first to true else p })
         }
@@ -153,6 +208,8 @@ object GymRepo {
 
     private fun saveList(l: List<Pair<Session, Boolean>>) {
         toCopy = l.take(20)
-        prefs.edit().putString("toCopy", JSONArray().apply { toCopy.forEach { put(encodeSession(it.first, it.second)) } }.toString()).apply()
+        prefs.edit().putString("toCopy", listJson()).apply()
     }
+
+    private fun listJson(): String = JSONArray().apply { toCopy.forEach { put(encodeSession(it.first, it.second)) } }.toString()
 }

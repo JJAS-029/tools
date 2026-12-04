@@ -179,8 +179,11 @@ fun AgentsScreen() {
                 DeskRepo.Sent.OK -> if (voiceMode == "idea") "Anotando…" else "Enviado a $name"
                 DeskRepo.Sent.BUSY -> "Sigue con lo anterior"
                 DeskRepo.Sent.BAD_TOKEN -> "Token incorrecto"
-                DeskRepo.Sent.OFFLINE -> "Sin conexión con la PC"
+                DeskRepo.Sent.OFFLINE -> "Sin PC: lo guardé y lo mando al reconectar"
             }, Toast.LENGTH_SHORT).show()
+            // Dictated in vain otherwise: keep it and send it when the PC answers again.
+            if (sent == DeskRepo.Sent.OFFLINE) DeskRepo.keepPending(voiceMode, text.toString(),
+                if (voiceMode == "pregunta") null else DeskRepo.repo)
             } finally { DeskRepo.releaseWifi() }
         }
     }
@@ -216,6 +219,11 @@ fun AgentsScreen() {
 
     val d = DeskRepo.desk
     val link = DeskRepo.link
+    // Something dictated without the PC: send it as soon as the PC answers (this screen holds the Wi-Fi).
+    LaunchedEffect(link, DeskRepo.pending) {
+        if (link == DeskRepo.Link.OK && DeskRepo.pending != null && DeskRepo.sendPending() == DeskRepo.Sent.OK)
+            Toast.makeText(ctx, "Enviado lo que dictaste sin PC", Toast.LENGTH_SHORT).show()
+    }
     val fresh = d != null && now - d.ts < 30_000
     val c5 = d?.claude5h
 
@@ -327,6 +335,18 @@ fun AgentsScreen() {
             else job.answer.take(400).ifBlank { job.text.take(80) })
         val busy = job?.busy == true
         val noToken = DeskRepo.token.isEmpty()
+        DeskRepo.pending?.let { p ->
+            action(spec, if (link == DeskRepo.Link.OK) "Enviar lo pendiente" else "Pendiente: sin PC",
+                "«${p.text.take(60)}» · mantén para borrarlo", Icons.Rounded.Mic, Tone.FILLED,
+                enabled = !busy && !noToken,
+                onLongClick = { DeskRepo.dropPending(); Toast.makeText(ctx, "Borrado", Toast.LENGTH_SHORT).show() }) {
+                scope.launch {
+                    DeskRepo.holdWifi()
+                    val r = try { DeskRepo.sendPending() } finally { DeskRepo.releaseWifi() }
+                    Toast.makeText(ctx, if (r == DeskRepo.Sent.OK) "Enviado" else "Aún sin PC", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         action(spec, "Pregúntale a Claude", if (noToken) "Falta el token" else "Dicta o escribe",
             Icons.Rounded.Mic, Tone.TONAL, enabled = !busy && !noToken) {
             startDictation("pregunta", "¿Qué le preguntas?", false)

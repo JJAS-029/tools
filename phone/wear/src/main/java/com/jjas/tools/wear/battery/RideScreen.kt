@@ -63,10 +63,11 @@ fun RideScreen() {
         if (l.active) {
             info(spec, "${"%.0f".format(l.speedMs * 3.6)} km/h",
                 "${fmtDur(now - l.startTs)}${if (!l.gps && l.meters == 0.0) " · buscando GPS…" else ""}")
-            action(spec, "Terminar", "Los km se descuentan de la bici", Icons.Rounded.Stop, Tone.FILLED) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                RideService.stop(ctx)
-            }
+            action(spec, "Terminar", "Mantén presionado · descuenta los km", Icons.Rounded.Stop, Tone.FILLED,
+                onLongClick = {
+                    com.jjas.tools.wear.ui.longBuzz(ctx)
+                    RideService.stop(ctx)
+                }) { android.widget.Toast.makeText(ctx, "Mantén presionado para terminar", android.widget.Toast.LENGTH_SHORT).show() }
         } else {
             if (Ride.lastKm >= 0) info(spec,
                 if (Ride.lastKm >= MIN_RIDE_KM) "Registré ${fmtKm(Ride.lastKm)} km" else "Muy corta: no la registré",

@@ -75,6 +75,7 @@ object DeskRepo {
         pcIndex = prefs.getInt("pc", 0).coerceIn(0, (pcs.size - 1).coerceAtLeast(0))
         applyPc()
         repo = prefs.getString("repo", "tools") ?: "tools"
+        loadPending()
         agent = prefs.getString("agent", "auto") ?: "auto"
         // Last reading, to show something while offline.
         prefs.getString("last", null)?.let { s ->
@@ -348,8 +349,10 @@ object DeskRepo {
 
     // ---------- Small JSON calls for other screens (Gym) ----------
     /** GET [path] on the current PC with its token (null if unreachable). Needs the Wi-Fi held by the caller. */
-    suspend fun getJson(path: String, timeout: Int = 15_000): String? = withContext(Dispatchers.IO) {
-        if (server.isEmpty()) return@withContext null
+    fun appContext(): Context = app
+
+    suspend fun getJson(path: String, timeout: Int = 8_000): String? = withContext(Dispatchers.IO) {
+        if (server.isEmpty() || !hasLanPermission(app)) return@withContext null
         val net = waitWifi() ?: return@withContext null
         val c = runCatching { open(net, "$server$path", 4_000, timeout) }.getOrNull() ?: return@withContext null
         try {
@@ -359,7 +362,7 @@ object DeskRepo {
 
     /** POST JSON [body] to [path] on the current PC with its token; true if it answered ok. */
     suspend fun postJson(path: String, body: String): Boolean = withContext(Dispatchers.IO) {
-        if (server.isEmpty()) return@withContext false
+        if (server.isEmpty() || !hasLanPermission(app)) return@withContext false
         val net = waitWifi() ?: return@withContext false
         val c = runCatching { open(net, "$server$path", 4_000, 8_000) }.getOrNull() ?: return@withContext false
         try {
@@ -433,6 +436,34 @@ object DeskRepo {
      * Dictated on the watch: [mode] "pregunta" (Claude answers, read-only), "tarea" (Claude does it in [repo];
      * permissions come back to the watch) or "idea" (saved to [repo]/docs/ideas.md).
      */
+    /** A question/task/idea dictated while the PC was unreachable: sent as soon as it's back. */
+    data class Pending(val mode: String, val text: String, val repo: String?)
+
+    var pending by mutableStateOf<Pending?>(null)
+        private set
+
+    private fun loadPending() {
+        pending = prefs.getString("pendingVoice", null)?.let { s ->
+            runCatching { org.json.JSONObject(s).let { Pending(it.getString("mode"), it.getString("text"), it.optString("repo").ifEmpty { null }) } }.getOrNull()
+        }
+    }
+
+    fun keepPending(mode: String, text: String, repo: String?) {
+        pending = Pending(mode, text, repo)
+        prefs.edit().putString("pendingVoice", org.json.JSONObject().put("mode", mode).put("text", text)
+            .put("repo", repo ?: "").toString()).apply()
+    }
+
+    /** Sends the kept one (Wi-Fi already held by the caller). */
+    suspend fun sendPending(): Sent? {
+        val p = pending ?: return null
+        val r = send(p.mode, p.text, p.repo)
+        if (r == Sent.OK || r == Sent.BAD_TOKEN) { pending = null; prefs.edit().remove("pendingVoice").apply() }
+        return r
+    }
+
+    fun dropPending() { pending = null; prefs.edit().remove("pendingVoice").apply() }
+
     suspend fun send(mode: String, text: String, repo: String?, follow: Boolean = false): Sent =
         withContext(Dispatchers.IO) {
         if (server.isEmpty()) return@withContext Sent.OFFLINE

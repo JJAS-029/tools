@@ -136,4 +136,18 @@ class GymCalcTest {
         assertEquals(70.0, parseNumber("70")!!, 0.0)
         assertNull(parseNumber("setenta"))
     }
+
+    @Test
+    fun undoWorksAfterMovingOn() {
+        var s = Session(parseRoutine(json)!!, start = 0)
+        repeat(3) { s = logSet(s, s.nextSet()!!) }
+        s = nextPending(s) // the last set moved it to Laterales
+        assertEquals(1, s.exIdx)
+        assertEquals(0, undoTarget(s)) // «Deshacer» still points to the press
+        s = undoLast(s)
+        assertEquals(0, s.exIdx) // back to it
+        assertEquals(2, s.done[0].size)
+        assertEquals(s, decodeSession(encodeSession(s))!!.first) // lastEx survives saving
+        assertNull(undoTarget(Session(parseRoutine(json)!!, start = 0))) // nothing to undo yet
+    }
 }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.runtime.Composable
@@ -69,15 +70,15 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
     LaunchedEffect(Unit) {
         GymRepo.init(ctx)
         GymRepo.pickToday() // the saved week already has today's (works without the PC)
-        // Each time you open Gym (not mid-session): the PC caches 10 min, so a routine you updated shows up.
-        if (GymRepo.session == null) GymRepo.load()
-        // Sessions done without network (at the gym): saved on the PC as soon as it's reachable again.
-        GymRepo.toCopy.indices.filter { !GymRepo.toCopy[it].second }.forEach { GymRepo.send(it) }
     }
+    // While visible (not mid-session, at most every 5 min): one Wi-Fi burst to get the week and
+    // save the sessions done without network (battery audit 5, #1).
+    WhileVisible { GymRepo.init(ctx); GymRepo.syncOnOpen() }
     val r = GymRepo.routine
     val s = GymRepo.session
+    val list = rememberTransformingLazyColumnState()
 
-    ToolList { spec ->
+    ToolList(list) { spec ->
         header(spec, "Gym")
         if (s != null) {
             action(spec, "Continuar sesión",
@@ -103,7 +104,14 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
         }
         if (s == null) {
             // Straight from KeepStrong (skips the PC's 10 min cache): picks up a routine you just updated.
-            action(spec, "Actualizar rutina", r?.plan, Icons.Rounded.Refresh) { scope.launch { GymRepo.load(fresh = true) } }
+            action(spec, if (GymRepo.loading) "Descargando…" else "Actualizar rutina", r?.plan, Icons.Rounded.Refresh,
+                enabled = !GymRepo.loading) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                scope.launch {
+                    GymRepo.load(fresh = true)
+                    Toast.makeText(ctx, GymRepo.status.ifEmpty { "Rutina al día" }, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         if (s == null && GymRepo.week.size > 1) {
@@ -116,6 +124,7 @@ fun GymScreen(onSession: () -> Unit, onSummary: (Int) -> Unit) {
                     Icons.Rounded.FitnessCenter, Tone.VARIANT, enabled = !rest) {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     GymRepo.choose(d.day) // do this one today
+                    scope.launch { list.animateScrollToItem(0) } // its «Empezar» is at the top
                 }
             }
         }
@@ -161,24 +170,20 @@ fun GymSetScreen(onFinished: () -> Unit, onDiscarded: () -> Unit = {}) {
         parseNumber(r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_NUM))?.let { reps = it.toInt() }
     }
 
-    // Rest: screen on and a ticking clock only while it runs; vibrates at the end.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val resting = GymRepo.restUntil > now
+    // Rest: screen on while it runs and one wake-up at the end to vibrate. The ticking clock lives
+    // only in RestBanner, so the rest of the screen isn't redrawn every second (battery audit 5, #3).
+    val resting = GymRepo.restUntil > 0L
     WhileVisible(GymRepo.restUntil) {
-        if (GymRepo.restUntil == 0L) return@WhileVisible
-        while (true) {
-            now = System.currentTimeMillis()
-            if (now >= GymRepo.restUntil) {
-                // Back after a long while (screen was off): no late buzz.
-                if (now - GymRepo.restUntil < 3_000) longBuzz(ctx)
-                GymRepo.rest(0)
-                break
-            }
-            delay(1_000 - now % 1_000)
-        }
+        val until = GymRepo.restUntil
+        if (until == 0L) return@WhileVisible
+        val left = until - System.currentTimeMillis()
+        if (left > 0) delay(left)
+        // Back after a long while (screen was off): no late buzz.
+        if (System.currentTimeMillis() - until < 3_000) longBuzz(ctx)
+        GymRepo.rest(0)
     }
     val list = rememberTransformingLazyColumnState()
-    LaunchedEffect(resting) { if (resting) list.animateScrollToItem(0) } // the countdown is at the top
+    LaunchedEffect(resting) { list.animateScrollToItem(0) } // countdown at the top; back to the set when it ends
     val view = LocalView.current
     DisposableEffect(resting) {
         view.keepScreenOn = resting
@@ -187,18 +192,11 @@ fun GymSetScreen(onFinished: () -> Unit, onDiscarded: () -> Unit = {}) {
 
     ToolList(list) { spec ->
         if (resting) {
-            item {
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Descanso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(fmtClock((GymRepo.restUntil - now + 999) / 1_000), style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.primary)
-                    if (ex != null && next != null) {
-                        Text("Sig.: ${ex.name} · ${next.reps} × ${if (inLb) "${fmtKg(next.lb ?: kgToLb(next.kg))} lb" else "${fmtKg(next.kg)} ${ex.unit}"}",
-                            style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                    }
-                }
-            }
-            action(spec, "Saltar descanso", null, Icons.Rounded.SkipNext) { GymRepo.rest(0); now = System.currentTimeMillis() }
+            val nextText = if (ex != null && next != null)
+                "Sig.: ${ex.name} · ${next.reps} × ${if (inLb) "${fmtKg(next.lb ?: kgToLb(next.kg))} lb" else "${fmtKg(next.kg)} ${ex.unit}"}"
+            else null
+            item { RestBanner(nextText) }
+            action(spec, "Saltar descanso", null, Icons.Rounded.SkipNext) { GymRepo.rest(0) }
         }
 
         if (ex == null) {
@@ -208,6 +206,7 @@ fun GymSetScreen(onFinished: () -> Unit, onDiscarded: () -> Unit = {}) {
                 GymRepo.finish(System.currentTimeMillis())
                 onFinished()
             }
+            undoAction(spec, s, haptics)
             exerciseList(spec, s)
             return@ToolList
         }
@@ -216,16 +215,16 @@ fun GymSetScreen(onFinished: () -> Unit, onDiscarded: () -> Unit = {}) {
         val planned = ex.sets.getOrNull(s.setNumber() - 1)
         info(spec, if (planned == null) "Ya completo · serie ${s.setNumber()}" else "Serie ${s.setNumber()} de ${ex.sets.size}",
             planned?.let { "Plan: ${it.reps} × ${fmtKg(it.kg)} ${ex.unit}${if (inLb) " (${fmtKg(kgToLb(it.kg))} lb)" else ""}" } ?: "Serie extra")
-        // Tap the number to type it; tap «⇄» below to switch kg ↔ lb (this machine stays in that unit).
+        // Tap the number to type it; «Usar lb/kg» below switches the unit (this machine stays in it).
         val toggle = {
             if (inLb) kg = lbToKg(lb) else lb = kgToLb(kg)
             inLb = !inLb
             GymRepo.setLb(ex.id, inLb)
         }
         val askWeight = { typeWeight.launch(numberInput(if (inLb) "Peso en lb" else "Peso en kg")) }
-        if (inLb) stepper(spec, "${fmtKg(lb)} lb", "= ${fmtKg(lbToKg(lb))} kg ⇄", askWeight, toggle,
+        if (inLb) stepper(spec, "${fmtKg(lb)} lb", "= ${fmtKg(lbToKg(lb))} kg", askWeight, null,
             onMinus = { lb = (lb - 5).coerceAtLeast(0.0) }, onPlus = { lb += 5 })
-        else stepper(spec, "${fmtKg(kg)} ${ex.unit}", "= ${fmtKg(kgToLb(kg))} lb ⇄", askWeight, toggle,
+        else stepper(spec, "${fmtKg(kg)} ${ex.unit}", "= ${fmtKg(kgToLb(kg))} lb", askWeight, null,
             onMinus = { kg = (kg - kgStep(kg - 0.01)).coerceAtLeast(0.0) }, onPlus = { kg += kgStep(kg) })
         stepper(spec, "$reps reps", null, { typeReps.launch(numberInput("Repeticiones")) }, null,
             onMinus = { reps = (reps - 1).coerceAtLeast(0) },
@@ -235,13 +234,14 @@ fun GymSetScreen(onFinished: () -> Unit, onDiscarded: () -> Unit = {}) {
             var n = logSet(s, if (inLb) GSet(lbToKg(lb), reps, lb) else GSet(Math.round(kg * 100) / 100.0, reps))
             // Planned sets done: on to the next PENDING exercise (skips the ones you already did).
             if (n.done[n.exIdx].size == ex.sets.size) n = nextPending(n)
-            GymRepo.update(n)
-            if (n.current != null) { now = System.currentTimeMillis(); GymRepo.rest(now + ex.rest * 1_000L) }
+            GymRepo.updateAndRest(n, ex.rest, System.currentTimeMillis())
         }
-        if (s.done[s.exIdx].isNotEmpty()) {
-            val l = s.done[s.exIdx].last()
-            action(spec, "Deshacer última", setText(l), Icons.Rounded.Undo) { GymRepo.update(undoSet(s)) }
+        action(spec, if (inLb) "Usar kg" else "Usar lb", if (inLb) "Esta máquina va en libras" else "Si la máquina va en libras",
+            Icons.Rounded.SwapHoriz, Tone.VARIANT) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            toggle()
         }
+        undoAction(spec, s, haptics)
         val pending = nextPending(s)
         action(spec, "Siguiente pendiente", pending.current?.name ?: "Ya no hay: terminar",
             Icons.Rounded.SkipNext, Tone.VARIANT) { GymRepo.rest(0); GymRepo.update(pending) }
@@ -270,8 +270,10 @@ fun GymSummaryScreen(idx: Int, onDone: () -> Unit) {
     LaunchedEffect(Unit) { GymRepo.init(ctx) }
     val entry = GymRepo.toCopy.getOrNull(idx)
     var sending by remember { mutableStateOf(false) }
-    // Saved on the PC right away (if it's reachable); you can retry from here.
-    LaunchedEffect(idx) { if (entry != null && !entry.second) { sending = true; GymRepo.send(idx); sending = false } }
+    // Saved on the PC right away if it's reachable (only while you look at it); you can retry from here.
+    WhileVisible(idx, entry?.first?.start) {
+        if (entry != null && !entry.second) { sending = true; GymRepo.send(idx); sending = false }
+    }
 
     ToolList { spec ->
         if (entry == null) { info(spec, "Ya copiado", ""); return@ToolList }
@@ -286,13 +288,14 @@ fun GymSummaryScreen(idx: Int, onDone: () -> Unit) {
             }
         }
         if (!sent) {
-            action(spec, if (sending) "Guardando…" else "Guardar en la PC", "gym/stats", Icons.Rounded.Upload,
+            action(spec, if (sending) "Guardando…" else "Guardar en la PC", "Para tu historial", Icons.Rounded.Upload,
                 enabled = !sending) {
                 scope.launch {
                     sending = true
                     val ok = GymRepo.send(idx)
                     sending = false
-                    Toast.makeText(ctx, if (ok) "Guardado en la PC" else "No respondió la PC", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, if (ok) "Guardado en la PC" else "No respondió la PC: revisa que esté prendida y en tu Wi-Fi",
+                        Toast.LENGTH_LONG).show()
                 }
             }
         } else info(spec, "Guardado en la PC ✓", "")
@@ -300,6 +303,34 @@ fun GymSummaryScreen(idx: Int, onDone: () -> Unit) {
             onLongClick = { longBuzz(ctx); GymRepo.copied(idx); onDone() }) {
             Toast.makeText(ctx, "Mantén presionado al terminar de copiarlo", Toast.LENGTH_SHORT).show()
         }
+    }
+}
+
+/** The rest countdown: the only part of the set screen that redraws every second. */
+@Composable
+private fun RestBanner(nextText: String?) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(GymRepo.restUntil) {
+        while (GymRepo.restUntil > now) { delay(1_000 - now % 1_000); now = System.currentTimeMillis() }
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Descanso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(fmtClock(((GymRepo.restUntil - now + 999) / 1_000).coerceAtLeast(0)), style = MaterialTheme.typography.displayMedium,
+            color = MaterialTheme.colorScheme.primary)
+        if (nextText != null) Text(nextText, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+    }
+}
+
+/** «Deshacer última»: the last logged set, even after it moved to another exercise (usability audit #4). */
+private fun TransformingLazyColumnScope.undoAction(
+    spec: TransformationSpec, s: Session, haptics: androidx.compose.ui.hapticfeedback.HapticFeedback,
+) {
+    val i = undoTarget(s) ?: return
+    val l = s.done[i].last()
+    action(spec, "Deshacer última", "${s.routine.exercises[i].name} · ${setText(l)}", Icons.Rounded.Undo) {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        GymRepo.rest(0)
+        GymRepo.update(undoLast(s))
     }
 }
 
@@ -340,7 +371,7 @@ private fun TransformingLazyColumnScope.stepper(
             Text(value, style = MaterialTheme.typography.titleLarge,
                 modifier = if (onValue == null) Modifier else Modifier.clickable {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm); onValue()
-                })
+                }.padding(horizontal = 8.dp, vertical = 8.dp))
             if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 2.dp).then(if (onSub == null) Modifier else Modifier.clickable {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm); onSub()

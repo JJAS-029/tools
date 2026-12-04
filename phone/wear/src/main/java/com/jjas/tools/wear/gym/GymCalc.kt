@@ -65,6 +65,7 @@ data class Session(
     val end: Long = 0,
     val done: List<List<GSet>> = routine.exercises.map { emptyList() },
     val exIdx: Int = 0, // current exercise
+    val lastEx: Int = -1, // exercise of the last logged set (undo works after moving on)
 ) {
     val finished: Boolean get() = end > 0
     val current: Ex? get() = routine.exercises.getOrNull(exIdx)
@@ -81,7 +82,17 @@ data class Session(
 }
 
 fun logSet(s: Session, set: GSet): Session =
-    s.copy(done = s.done.mapIndexed { i, l -> if (i == s.exIdx) l + set else l })
+    s.copy(done = s.done.mapIndexed { i, l -> if (i == s.exIdx) l + set else l }, lastEx = s.exIdx)
+
+/** The exercise whose last set «Deshacer» would remove (the last one logged), or null. */
+fun undoTarget(s: Session): Int? =
+    (if (s.lastEx >= 0) s.lastEx else s.exIdx).takeIf { s.done.getOrNull(it)?.isNotEmpty() == true }
+
+/** Removes the last logged set and goes back to its exercise (even after it moved on). */
+fun undoLast(s: Session): Session {
+    val i = undoTarget(s) ?: return s
+    return s.copy(done = s.done.mapIndexed { j, l -> if (j == i) l.dropLast(1) else l }, exIdx = i, lastEx = i)
+}
 
 fun undoSet(s: Session): Session =
     s.copy(done = s.done.mapIndexed { i, l -> if (i == s.exIdx) l.dropLast(1) else l })
@@ -139,7 +150,7 @@ fun routineJson(r: Routine): JSONObject = JSONObject()
 
 /** [sent]: the PC already has it (gym/stats/reloj_sesiones.json). */
 fun encodeSession(s: Session, sent: Boolean = false): String = JSONObject()
-    .put("r", routineJson(s.routine)).put("s", s.start).put("e", s.end).put("i", s.exIdx).put("sent", sent)
+    .put("r", routineJson(s.routine)).put("s", s.start).put("e", s.end).put("i", s.exIdx).put("l", s.lastEx).put("sent", sent)
     .put("d", JSONArray().apply {
         s.done.forEach { l -> put(JSONArray().apply { l.forEach { put(setJson(it)) } }) }
     }).toString()
@@ -152,7 +163,8 @@ fun decodeSession(json: String): Pair<Session, Boolean>? = runCatching {
         val l = d.optJSONArray(i) ?: JSONArray()
         (0 until l.length()).map { k -> setFrom(l.getJSONObject(k)) }
     }
-    Session(r, j.optLong("s"), j.optLong("e"), done, j.optInt("i").coerceIn(0, r.exercises.size)) to j.optBoolean("sent")
+    Session(r, j.optLong("s"), j.optLong("e"), done, j.optInt("i").coerceIn(0, r.exercises.size),
+        j.optInt("l", -1).coerceIn(-1, r.exercises.size - 1)) to j.optBoolean("sent")
 }.getOrNull()
 
 /** Step for the +/- buttons: 1 kg on light weights, 2.5 kg on heavy ones. */

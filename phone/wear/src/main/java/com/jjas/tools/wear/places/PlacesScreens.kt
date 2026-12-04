@@ -202,10 +202,15 @@ fun PlaceGoScreen(idx: Int) {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
-        action(spec, "Actualizar aquí", "Guarda tu ubicación actual", Icons.Rounded.MyLocation,
-            Tone.VARIANT, enabled = loc != null) {
-            loc?.let { PlacesRepo.saveHere(idx, it); longBuzz(ctx) }
-        }
+        action(spec, "Actualizar aquí", "Mantén presionado · sobrescribe el punto", Icons.Rounded.MyLocation,
+            Tone.VARIANT, enabled = loc != null,
+            onLongClick = {
+                loc?.let {
+                    PlacesRepo.saveHere(idx, it)
+                    longBuzz(ctx)
+                    android.widget.Toast.makeText(ctx, "Ubicación actualizada", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { android.widget.Toast.makeText(ctx, "Mantén presionado para actualizar", android.widget.Toast.LENGTH_SHORT).show() }
         info(spec, "Tip", "La flecha apunta según hacia dónde ves el reloj")
     }
 }

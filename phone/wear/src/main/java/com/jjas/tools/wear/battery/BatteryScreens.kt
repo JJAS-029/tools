@@ -138,10 +138,12 @@ fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit, onKit: () -> Unit) {
             BattRepo.updateBike { bikeUndo(it) }
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         }
-        action(spec, "Cargué 100%", "Reinicia la cuenta", Icons.Rounded.BatteryChargingFull, Tone.FILLED) {
-            BattRepo.updateBike { bikeCharge(it, now()) }
-            longBuzz(ctx)
-        }
+        // Resets the trips: hold to confirm (a stray tap while scrolling used to wipe them).
+        action(spec, "Cargué 100%", "Mantén presionado · reinicia la cuenta", Icons.Rounded.BatteryChargingFull, Tone.FILLED,
+            onLongClick = {
+                BattRepo.updateBike { bikeCharge(it, now()) }
+                longBuzz(ctx)
+            }) { android.widget.Toast.makeText(ctx, "Mantén presionado para reiniciar la carga", android.widget.Toast.LENGTH_SHORT).show() }
         action(spec, "Autonomía", "${b.rangeKm} km por carga", Icons.Rounded.Tune, Tone.VARIANT) {
             onEdit(-1)
         }
@@ -184,11 +186,12 @@ fun WatchBatScreen() {
             }
             info(spec, "Hace ${fmtDur(s.sinceMs)}", "Carga · desde ${w.chargeLevel}%")
         }
-        action(spec, "Lo cargué", "Marca la carga ahora", Icons.Rounded.BatteryChargingFull, Tone.FILLED) {
-            reading = BattRepo.readBattery(ctx)
-            BattRepo.updateWatch { watchCharge(it, reading.first, now()) }
-            longBuzz(ctx)
-        }
+        action(spec, "Lo cargué", "Mantén presionado · marca la carga", Icons.Rounded.BatteryChargingFull, Tone.FILLED,
+            onLongClick = {
+                reading = BattRepo.readBattery(ctx)
+                BattRepo.updateWatch { watchCharge(it, reading.first, now()) }
+                longBuzz(ctx)
+            }) { android.widget.Toast.makeText(ctx, "Mantén presionado para marcar la carga", android.widget.Toast.LENGTH_SHORT).show() }
         info(spec, "Tip", "Ábrela al quitarlo del cargador")
     }
 }
