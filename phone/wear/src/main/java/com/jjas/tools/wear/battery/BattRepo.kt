@@ -135,7 +135,7 @@ object BattRepo {
             List(a.length()) { a.getJSONObject(it).let { t -> Trip(t.getDouble("km"), t.getLong("ts")) } }
         } ?: d.trips
         val uses = o.optJSONArray("uses")?.let { a ->
-            List(a.length()) { a.getJSONObject(it).let { u -> Use(u.getString("n"), u.getInt("km")) } }
+            migrateUses(List(a.length()) { a.getJSONObject(it).let { u -> Use(u.getString("n"), u.getDouble("km")) } })
         } ?: d.uses
         return Bike(
             rangeKm = o.optInt("rangeKm", d.rangeKm),

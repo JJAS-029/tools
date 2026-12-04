@@ -50,7 +50,7 @@ import com.jjas.tools.wear.ui.info
 import com.jjas.tools.wear.ui.longBuzz
 
 private val TRACK = Color(0xFF2F2A35)
-private val USE_ICONS = listOf(Icons.Rounded.Work, Icons.Rounded.Home, Icons.Rounded.ShoppingBag)
+private val USE_ICONS = listOf(Icons.Rounded.Work, Icons.Rounded.Work, Icons.Rounded.Home, Icons.Rounded.ShoppingBag)
 
 private fun now() = System.currentTimeMillis()
 
@@ -121,7 +121,7 @@ fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit, onKit: () -> Unit) {
         b.uses.forEachIndexed { i, u ->
             val left = s.left[i]
             action(spec, u.n,
-                "${u.km} km" + if (s.charged) " · $left ${if (left == 1) "viaje" else "viajes"}" else "",
+                "${fmtKm(u.km)} km" + if (s.charged) " · $left ${if (left == 1) "viaje" else "viajes"}" else "",
                 USE_ICONS.getOrNull(i),
                 onLongClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -205,10 +205,14 @@ fun EditKmScreen(onDone: () -> Unit) {
     val idx = BattRepo.editIdx
     val b = BattRepo.bike
     val isRange = idx < 0
-    val min = if (isRange) 10 else 1
-    val max = if (isRange) 150 else 60
-    val cur = (if (isRange) b.rangeKm else b.uses.getOrNull(idx)?.km ?: min).coerceIn(min, max)
+    // In tenths for routes (6.4 km), whole km for the range.
+    val step = if (isRange) 1.0 else 0.1
+    val min = if (isRange) 10 else 5 // 10 km / 0.5 km
+    val max = if (isRange) 150 else 600 // 150 km / 60 km
+    val curUnits = if (isRange) b.rangeKm else Math.round((b.uses.getOrNull(idx)?.km ?: 1.0) / step).toInt()
+    val cur = curUnits.coerceIn(min, max)
     val label = if (isRange) "Autonomía" else b.uses.getOrNull(idx)?.n ?: ""
+    fun kmOf(i: Int) = Math.round((min + i) * step * 10) / 10.0
     val state = rememberPickerState(initialNumberOfOptions = max - min + 1, initiallySelectedIndex = cur - min)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -222,17 +226,17 @@ fun EditKmScreen(onDone: () -> Unit) {
             Text(label, style = MaterialTheme.typography.titleMedium)
             Picker(
                 state = state,
-                contentDescription = { "${min + state.selectedOptionIndex} km" },
+                contentDescription = { "${fmtKm(kmOf(state.selectedOptionIndex))} km" },
                 modifier = Modifier.size(width = 140.dp, height = 110.dp).focusRequester(focus),
             ) { i ->
-                Text("${min + i} km", style = MaterialTheme.typography.displaySmall)
+                Text("${fmtKm(kmOf(i))} km", style = MaterialTheme.typography.displaySmall)
             }
             Spacer(Modifier.height(6.dp))
             Button(
                 onClick = {
-                    val v = min + state.selectedOptionIndex
+                    val v = kmOf(state.selectedOptionIndex)
                     BattRepo.updateBike { bk ->
-                        if (isRange) bk.copy(rangeKm = v)
+                        if (isRange) bk.copy(rangeKm = v.toInt())
                         else bk.copy(uses = bk.uses.mapIndexed { i, u -> if (i == idx) u.copy(km = v) else u })
                     }
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)

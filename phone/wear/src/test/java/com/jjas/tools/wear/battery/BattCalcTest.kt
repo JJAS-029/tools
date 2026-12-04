@@ -22,7 +22,7 @@ class BattCalcTest {
         assertEquals(31.0, s.remaining, 0.0)
         assertEquals(62, s.pct)
         assertEquals(9.5, s.daily, 0.0)
-        assertEquals(listOf(3, 5, 10), s.left)
+        assertEquals(listOf(5, 4, 5, 10), s.left) // 31 km left: 6.0, 6.4, 6.0 and 3.0 km routes
         assertTrue(abs(s.etaTs - (t0 + 2 * DAY + (31 / 9.5 * DAY).roundToLong())) < 1000)
 
         // Recharging learns the average and resets the trips.
@@ -37,6 +37,18 @@ class BattCalcTest {
     }
 
     @Test
+    fun routesWithDecimalsAndOldDataMigrated() {
+        val old = listOf(Use("Trabajo", 8.0), Use("Casa Koala", 5.0), Use("Mandados", 3.0))
+        val m = migrateUses(old)
+        assertEquals(listOf("Ida al trabajo", "Regreso del trabajo", "Casa Koala", "Mandados"), m.map { it.n })
+        assertEquals(6.4, m[1].km, 0.0)
+        assertEquals(5.0, m[2].km, 0.0) // your own km for the others are kept
+        assertEquals(m, migrateUses(m)) // only once
+        val b = bikeAddTrip(bikeCharge(Bike(), t0), 1, t0 + HOUR)
+        assertEquals(6.4, b.trips.last().km, 0.0)
+    }
+
+    @Test
     fun noEtaWithoutData() {
         val b = bikeAddTrip(bikeCharge(Bike(), t0), 0, t0)
         assertEquals(0L, bikeState(b, t0 + HOUR).etaTs)
@@ -45,7 +57,7 @@ class BattCalcTest {
     @Test
     fun tripsMergeAndUndo() {
         var b = Bike()
-        repeat(MAX_TRIPS + 3) { b = bikeAddTrip(b, 2, t0) } // 13 x 3 km
+        repeat(MAX_TRIPS + 3) { b = bikeAddTrip(b, 3, t0) } // 13 x 3 km (Mandados)
         assertEquals(MAX_TRIPS, b.trips.size)
         assertEquals(39.0, bikeState(b, t0).used, 0.0)
         assertEquals(t0, b.chargeTs) // first trip assumes a full charge

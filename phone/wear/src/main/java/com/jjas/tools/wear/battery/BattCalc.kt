@@ -12,14 +12,25 @@ const val DAY = 86_400_000L
 const val HOUR = 3_600_000L
 const val MAX_TRIPS = 10 // older trips get merged; only the recent ones matter for undo
 
-data class Use(val n: String, val km: Int)
+/** A quick route: tap it to log its km (decimals: 6.4 km). */
+data class Use(val n: String, val km: Double)
+
+/**
+ * Work there and back differ (one-way streets and crossings): 6.0 km in the morning,
+ * 6.4 km back, measured by Samsung Health on 2026-12-03.
+ */
+val DEFAULT_USES = listOf(Use("Ida al trabajo", 6.0), Use("Regreso del trabajo", 6.4), Use("Casa Koala", 6.0), Use("Mandados", 3.0))
+
+/** Saved routes of the old version ("Trabajo" both ways, whole km) → the new ones; the rest kept. */
+fun migrateUses(saved: List<Use>): List<Use> =
+    if (saved.map { it.n } == listOf("Trabajo", "Casa Koala", "Mandados")) DEFAULT_USES.take(2) + saved.drop(1) else saved
 data class Trip(val km: Double, val ts: Long)
 
 data class Bike(
     val rangeKm: Int = 50,
     val chargeTs: Long = 0,
     val trips: List<Trip> = emptyList(), // since the last charge
-    val uses: List<Use> = listOf(Use("Trabajo", 8), Use("Casa Koala", 6), Use("Mandados", 3)),
+    val uses: List<Use> = DEFAULT_USES,
     val avgDaily: Double = 0.0, // km/day learned in previous charges
     val totalTrips: Int = 0, // all-time counter (the Koala gets happy with new trips)
     val odoKm: Double = -1.0, // odometer for Bici Kit (-1 = not started: the current charge's km)
@@ -96,7 +107,7 @@ fun bikeCharge(b: Bike, now: Long): Bike {
 /** Adds a trip of use [idx]. The first trip ever assumes the bike started full. */
 fun bikeAddTrip(b: Bike, idx: Int, now: Long): Bike {
     val use = b.uses.getOrNull(idx) ?: return b
-    return bikeAddKm(b, use.km.toDouble(), now)
+    return bikeAddKm(b, use.km, now)
 }
 
 const val MIN_RIDE_KM = 0.2 // shorter rides (a test, a parking lap) aren't logged
