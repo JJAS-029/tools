@@ -13,7 +13,6 @@ import com.jjas.tools.phone.brief.WeatherRepository
 import com.jjas.tools.phone.camera.CameraRepository
 import com.jjas.tools.phone.fx.FxRepository
 import com.jjas.tools.phone.media.MediaRepository
-import com.jjas.tools.phone.safety.SafetyRepository
 import com.jjas.tools.phone.spotify.SpotifyAuth
 import com.jjas.tools.phone.ui.HomeScreen
 import com.jjas.tools.phone.ui.SpotifyUi
@@ -31,7 +30,6 @@ class MainActivity : ComponentActivity() {
         CameraRepository.init(this)
         FxRepository.init(this)
         WeatherRepository.init(this)
-        SafetyRepository.init(this)
         // Bike rides (Health Connect → watch): hourly, and once now if there's access.
         com.jjas.tools.phone.rides.RideSync.load(this)
         com.jjas.tools.phone.rides.RideSync.schedule(this)

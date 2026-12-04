@@ -87,7 +87,6 @@ import com.jjas.tools.phone.bridge.Protocol
 import com.jjas.tools.phone.bridge.WatchLink
 import com.jjas.tools.phone.brief.WeatherRepository
 import com.jjas.tools.phone.fx.FxRepository
-import com.jjas.tools.phone.safety.SafetyRepository
 import com.jjas.tools.phone.media.MediaRepository
 import com.jjas.tools.phone.spotify.SpotifyApi
 import com.jjas.tools.phone.spotify.SpotifyRepository
@@ -124,7 +123,6 @@ fun HomeScreen(hasAccess: Boolean, onGrantAccess: () -> Unit, spotify: SpotifyUi
             item { SpotifyCard(spotify) }
             item { CameraCard() }
             item { RidesCard() }
-            item { SafetyCard() }
             item { FxCard() }
             item { WeatherCard() }
             item { LogCard() }
@@ -354,155 +352,6 @@ private fun RidesCard() {
         }
         st.rides.take(5).forEach {
             Text(com.jjas.tools.phone.rides.rideLine(it), style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
-        }
-    }
-}
-
-// ---------- Phase 2: Bike beacon, "¿Dónde estás?" SMS, Wi-Fi leave reminder ----------
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SafetyCard() {
-    val ctx = LocalContext.current
-    val st by SafetyRepository.state.collectAsState()
-    val cs = MaterialTheme.colorScheme
-    var phone by remember(st.contactPhone) { mutableStateOf(st.contactPhone) }
-
-    // Step 2 (Android 10+): "Allow all the time" is asked separately, after the normal one.
-    val askBackground = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { ok ->
-        SafetyRepository.setStatus(
-            if (ok) "Listo: puedo responder \"¿Dónde estás?\" con la app cerrada"
-            else "Sin 'Todo el tiempo', \"¿Dónde estás?\" solo sabe tu ubicación con la app abierta"
-        )
-    }
-    val askPerms = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { res ->
-        val fine = res[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            SafetyRepository.hasPerm(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
-        if (fine && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            !SafetyRepository.hasBackgroundLocation(ctx)
-        ) {
-            SafetyRepository.setStatus("En la siguiente pantalla elige \"Permitir todo el tiempo\"")
-            askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        } else {
-            SafetyRepository.setStatus("Permisos actualizados")
-        }
-    }
-
-    fun requestNeededPerms() {
-        val list = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.RECEIVE_SMS,
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            list.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        askPerms.launch(list.toTypedArray())
-    }
-
-    val sub = when {
-        st.riding -> "En bici · avisando cada ${st.intervalMin} min"
-        st.lastSent.isNotEmpty() -> "Último SMS a las ${st.lastSent}"
-        else -> "Aviso en bici y ¿Dónde estás?"
-    }
-
-    ExpressiveCard {
-        CardTitle(
-            M3Shapes.Cookie12, cs.primary, cs.onPrimary, Icons.Rounded.DirectionsBike,
-            "Seguridad y bici", sub,
-        )
-        OutlinedTextField(
-            value = phone,
-            onValueChange = {
-                phone = it
-                SafetyRepository.updateContact(st.contactName, it)
-            },
-            label = { Text("Celular de ${st.contactName} (10 dígitos)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!st.riding) {
-                Button(onClick = { SafetyRepository.startRide(ctx) }) {
-                    Icon(Icons.Rounded.DirectionsBike, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Salí en bici")
-                }
-            } else {
-                Button(onClick = { SafetyRepository.stopRide(ctx) }) {
-                    Icon(Icons.Rounded.Stop, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Ya llegué")
-                }
-            }
-            FilledTonalButton(onClick = { SafetyRepository.cycleInterval() }) {
-                Text("Cada ${st.intervalMin} min")
-            }
-            OutlinedButton(onClick = { requestNeededPerms() }) {
-                Text("Permisos")
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Responder \"¿Dónde estás?\" por SMS", style = MaterialTheme.typography.bodyMedium)
-                Text("Solo a ${st.contactName}, máx. 1 cada 3 min", style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant)
-            }
-            Switch(checked = st.autoReply, onCheckedChange = { SafetyRepository.setAutoReply(it) })
-        }
-        // ---- "¿Dónde estás?" over WhatsApp ----
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Responder \"¿Dónde estás?\" por WhatsApp", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    if (st.waName.isBlank()) "Elige el chat abajo" else "Solo al chat \"${st.waName}\", máx. 1 cada 3 min",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = st.waAutoReply,
-                enabled = st.waName.isNotBlank(),
-                onCheckedChange = { SafetyRepository.setWaAutoReply(it) },
-            )
-        }
-        var waName by remember(st.waName) { mutableStateOf(st.waName) }
-        OutlinedTextField(
-            value = waName,
-            onValueChange = {
-                waName = it
-                SafetyRepository.setWaName(it)
-            },
-            label = { Text("Nombre del chat en WhatsApp") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (st.waLastSender.isNotBlank() && !SafetyRepository.sameName(st.waLastSender, st.waName)) {
-            TextButton(onClick = { SafetyRepository.setWaName(st.waLastSender) }) {
-                Text("Usar \"${st.waLastSender}\" (último chat que te escribió)")
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("¿Llevas todo? al salir del Wi-Fi", style = MaterialTheme.typography.bodyMedium)
-                Text(st.leaveItems, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            }
-            Switch(checked = st.leaveReminder, onCheckedChange = { SafetyRepository.setLeaveReminder(it) })
-        }
-        if (st.statusMsg.isNotEmpty()) {
-            Text(st.statusMsg, style = MaterialTheme.typography.bodySmall, color = cs.primary)
         }
     }
 }
