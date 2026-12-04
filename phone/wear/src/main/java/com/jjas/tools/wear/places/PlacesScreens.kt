@@ -89,7 +89,11 @@ fun PlacesScreen(onGo: (Int) -> Unit) {
     var note by remember { mutableStateOf<String?>(null) }
 
     fun saveHere(i: Int) {
-        val l = loc ?: run { note = "Esperando GPS..."; return }
+        val l = loc ?: run {
+            note = "Esperando GPS..."
+            android.widget.Toast.makeText(ctx, "Aún sin GPS: sal a cielo abierto un momento", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         PlacesRepo.saveHere(i, l)
         note = "${PlacesRepo.places[i].name} guardado"
         longBuzz(ctx)
@@ -104,6 +108,8 @@ fun PlacesScreen(onGo: (Int) -> Unit) {
                 else -> "GPS listo · ±${loc.accuracy.toInt()} m"
             },
             "Mantén un lugar para guardarlo aquí")
+        if (!perm) action(spec, "Dar permiso de ubicación", "Si no aparece, actívalo en Ajustes", Icons.Rounded.MyLocation,
+            Tone.FILLED) { com.jjas.tools.wear.ui.openAppSettings(ctx) }
         PlacesRepo.places.forEachIndexed { i, p ->
             val sub = when {
                 !p.saved -> "Toca para guardar aquí"
@@ -200,6 +206,8 @@ fun PlaceGoScreen(idx: Int) {
             runCatching {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.apps.maps")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure {
+                android.widget.Toast.makeText(ctx, "Instala Google Maps en el reloj para navegar", android.widget.Toast.LENGTH_LONG).show()
             }
         }
         action(spec, "Actualizar aquí", "Mantén presionado · sobrescribe el punto", Icons.Rounded.MyLocation,

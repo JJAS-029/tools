@@ -73,7 +73,8 @@ fun BatteriesScreen(onBike: () -> Unit, onWatch: () -> Unit) {
     val ctx = LocalContext.current
     val t = now()
     val bs = bikeState(BattRepo.bike, t)
-    val (lvl, _) = remember { BattRepo.readBattery(ctx) }
+    var lvl by remember { mutableStateOf(BattRepo.readBattery(ctx).first) }
+    com.jjas.tools.wear.ui.WhileVisible { lvl = BattRepo.readBattery(ctx).first }
     val ws = watchState(BattRepo.watch, lvl, t)
     ToolList { spec ->
         header(spec, "Baterías")
@@ -155,6 +156,7 @@ fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit, onKit: () -> Unit) {
 fun WatchBatScreen() {
     val ctx = LocalContext.current
     var reading by remember { mutableStateOf(BattRepo.readBattery(ctx)) }
+    com.jjas.tools.wear.ui.WhileVisible { reading = BattRepo.readBattery(ctx) }
     LaunchedEffect(Unit) {
         val (lvl, charging) = reading
         // Opened while charging at 100%: record the charge on its own.

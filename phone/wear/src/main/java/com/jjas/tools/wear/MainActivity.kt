@@ -50,6 +50,8 @@ class MainActivity : ComponentActivity() {
         ActivityRepo.init(this)
         PlacesRepo.init(this)
         DeskRepo.init(this)
+        com.jjas.tools.wear.gym.GymRepo.init(this)
+        com.jjas.tools.wear.battery.KitRepo.init(this)
         // Older versions counted steps with an alarm: remove it (the Koala no longer counts steps).
         com.jjas.tools.wear.koala.cancelOldStepAlarm(this)
         handle(intent)
@@ -146,6 +148,7 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
 @Composable
 private fun MenuScreen(open: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var note by remember { mutableStateOf("Tus herramientas") }
     ToolList { spec ->
         header(spec, "JJAS Tools")
@@ -153,7 +156,10 @@ private fun MenuScreen(open: (String) -> Unit) {
         TOOLS.forEach { t ->
             action(spec, t.name, icon = t.icon) {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                if (t.route != null) open(t.route) else note = "${t.name}: pronto"
+                if (t.route != null) open(t.route) else {
+                    note = "${t.name}: pronto"
+                    android.widget.Toast.makeText(ctx, "${t.name}: pronto", android.widget.Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

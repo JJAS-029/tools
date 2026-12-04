@@ -22,6 +22,13 @@ fun kgToLb(kg: Double): Double = Math.round(kg / KG_PER_LB * 2) / 2.0
 /** A set as you did it: "31.75×10 (70 lb)" or "18×13". */
 fun setText(g: GSet): String = "${fmtKg(g.kg)}×${g.reps}" + (g.lb?.let { " (${fmtKg(it)} lb)" } ?: "")
 
+/** Equal sets in a row grouped (usability audit #8): "2 series de 31.8×10 · 31.8×8". */
+fun grouped(sets: List<GSet>): String {
+    val out = mutableListOf<Pair<GSet, Int>>()
+    sets.forEach { g -> if (out.isNotEmpty() && out.last().first == g) out[out.size - 1] = g to out.last().second + 1 else out += g to 1 }
+    return out.joinToString(" · ") { (g, n) -> if (n > 1) "$n series de ${setText(g)}" else setText(g) }
+}
+
 /** Same as the plan, allowing for the kg↔lb rounding (70 lb = 31.75 vs the plan's 31.8). */
 fun samePlan(did: List<GSet>, plan: List<GSet>): Boolean =
     did.size == plan.size && did.zip(plan).all { (a, b) -> a.reps == b.reps && Math.abs(a.kg - b.kg) < 0.15 }
@@ -120,9 +127,9 @@ fun summary(s: Session): List<SummaryLine> = s.routine.exercises.mapIndexed { i,
     val did = s.done.getOrElse(i) { emptyList() }
     SummaryLine(
         ex.name, ex.original,
-        if (did.isEmpty()) "no hecho" else did.joinToString(" · ") { setText(it) },
+        if (did.isEmpty()) "no hecho" else grouped(did),
         !samePlan(did, ex.sets),
-        ex.sets.joinToString(" · ") { "${fmtKg(it.kg)}×${it.reps}" },
+        grouped(ex.sets),
     )
 }
 

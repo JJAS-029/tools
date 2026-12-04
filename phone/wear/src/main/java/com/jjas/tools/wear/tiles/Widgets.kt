@@ -301,9 +301,11 @@ class BikeWidget : GlanceWearWidget() {
         val z = ZoneId.systemDefault()
         val d = Instant.ofEpochMilli(ts).atZone(z).toLocalDate()
         val today = Instant.ofEpochMilli(now).atZone(z).toLocalDate()
-        return when (d) {
-            today -> "hoy"
-            today.plusDays(1) -> "mañana"
+        val days = java.time.temporal.ChronoUnit.DAYS.between(today, d)
+        return when {
+            d == today -> "hoy"
+            d == today.plusDays(1) -> "mañana"
+            days >= 7 -> "en $days días" // a weekday a week+ away reads like this weekend
             else -> listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")[d.dayOfWeek.value - 1]
         }
     }

@@ -98,8 +98,10 @@ fun AgentsScreen() {
 
     // Android 17: permission to talk to devices on your own network.
     var lanOk by remember { mutableStateOf(DeskRepo.hasLanPermission(ctx)) }
-    val askLan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { lanOk = it }
-    LaunchedEffect(lanOk) { if (!lanOk) askLan.launch(LAN_PERMISSION) }
+    // Two permissions asked one after the other (both at once, the system can drop the second).
+    var askActNext by remember { mutableStateOf(false) }
+    val askLan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { lanOk = it; askActNext = true }
+    LaunchedEffect(Unit) { if (!lanOk) askLan.launch(LAN_PERMISSION) else askActNext = true }
     // ---- Koala: asleep/awake from Health Services, pets, two-frame animation ----
     var actOk by remember {
         mutableStateOf(ctx.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) ==
@@ -109,7 +111,8 @@ fun AgentsScreen() {
         actOk = it
         if (it) ActivityRepo.register(ctx)
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(askActNext) {
+        if (!askActNext) return@LaunchedEffect
         if (actOk) ActivityRepo.register(ctx) else askAct.launch(Manifest.permission.ACTIVITY_RECOGNITION)
     }
     var frame by remember { mutableStateOf(0) }
@@ -164,11 +167,13 @@ fun AgentsScreen() {
     // Voice: the same keyboard/mic screen for the three modes; [voiceMode] remembers which one.
     var voiceMode by remember { mutableStateOf("pregunta") }
     var voiceFollow by remember { mutableStateOf(false) }
+    var sendingVoice by remember { mutableStateOf(false) }
     val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_VOICE)
         // The keyboard/mic screen paused us (Wi-Fi released): hold it ourselves while sending.
         if (!text.isNullOrBlank()) scope.launch {
             DeskRepo.holdWifi()
+            sendingVoice = true // «Enviando…» and the buttons wait (no double dictation)
             try {
             val sent = DeskRepo.send(voiceMode, text.toString(),
                 if (voiceMode == "pregunta") null else DeskRepo.repo, follow = voiceFollow)
@@ -184,7 +189,7 @@ fun AgentsScreen() {
             // Dictated in vain otherwise: keep it and send it when the PC answers again.
             if (sent == DeskRepo.Sent.OFFLINE) DeskRepo.keepPending(voiceMode, text.toString(),
                 if (voiceMode == "pregunta") null else DeskRepo.repo)
-            } finally { DeskRepo.releaseWifi() }
+            } finally { DeskRepo.releaseWifi(); sendingVoice = false }
         }
     }
     val startDictation: (String, String, Boolean) -> Unit = { mode, label, follow ->
@@ -197,7 +202,10 @@ fun AgentsScreen() {
     }
     val typeToken = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_TOKEN)
-        if (!text.isNullOrBlank()) DeskRepo.saveToken(text.toString())
+        if (!text.isNullOrBlank()) {
+            DeskRepo.saveToken(text.toString())
+            Toast.makeText(ctx, "Token guardado", Toast.LENGTH_SHORT).show()
+        }
     }
     val answer: (String, Boolean) -> Unit = { id, allow ->
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -210,6 +218,7 @@ fun AgentsScreen() {
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_SERVER)
         if (!text.isNullOrBlank()) {
             DeskRepo.saveServer(text.toString())
+            Toast.makeText(ctx, "Dirección guardada · conectando…", Toast.LENGTH_SHORT).show()
             scope.launch {
                 DeskRepo.holdWifi()
                 try { DeskRepo.fetch() } finally { DeskRepo.releaseWifi() }
@@ -265,6 +274,7 @@ fun AgentsScreen() {
             when {
                 !lanOk -> "Falta el permiso de red local"
                 d == null -> "Sin datos de la PC"
+                !fresh -> "Sin conexión con la PC"
                 d.needs != null -> "✋ Claude te necesita"
                 d.claude && d.agy -> "Claude y Antigravity trabajan"
                 d.claude -> "Claude trabajando"
@@ -273,16 +283,20 @@ fun AgentsScreen() {
             },
             when {
                 d == null -> ""
+                // Old data first: never show a stale «working» / «needs you» as if it were now.
+                !fresh -> "Sin conexión · último dato hace ${fmtSpan(now - d.ts)}"
                 d.needs != null -> d.needs.ifBlank { "Revisa la PC" }
                 d.claude && claudeSince > 0 && now - claudeSince > 60_000 -> "Va ${fmtSpan(now - claudeSince)}"
                 d.agy && agySince > 0 && now - agySince > 60_000 -> "Va ${fmtSpan(now - agySince)}"
-                !fresh -> "Último dato hace ${fmtSpan(now - d.ts)}"
                 else -> "Al momento"
             })
+        if (!lanOk) action(spec, "Dar permiso de red local", "Para hablar con tu PC · o en Ajustes",
+            Icons.Rounded.Computer, Tone.FILLED) { com.jjas.tools.wear.ui.openAppSettings(ctx) }
 
         header(spec, "Tu día lo alimenta")
         val sleep = ActivityRepo.sleepLastNight()
-        if (!actOk) info(spec, "Falta el permiso de actividad", "Para saber cuándo duermes")
+        if (!actOk) action(spec, "Dar permiso de actividad", "Para saber cuándo duermes · o en Ajustes",
+            Icons.Rounded.Favorite, Tone.FILLED) { com.jjas.tools.wear.ui.openAppSettings(ctx) }
         info(spec,
             if (sleep >= 0) "Dormiste ${fmtSleep(sleep)}" else "Sueño: sin dato",
             when {
@@ -330,7 +344,7 @@ fun AgentsScreen() {
         if (job != null) info(spec,
             "${modeLabel(job.mode)}${if (job.agent.isNotEmpty()) " · ${agentLabel(job.agent)}" else ""}" +
                 "${if (job.mode != "pregunta") " · ${job.repo}" else ""}: " +
-                if (job.busy) "Claude trabaja…" else if (job.state == "error") "no se pudo" else "listo",
+                if (job.busy) "trabajando…" else if (job.state == "error") "no se pudo" else "listo",
             if (job.busy) "«${job.text.take(80)}» · ${fmtSpan(now - job.start)}"
             else job.answer.take(400).ifBlank { job.text.take(80) })
         val busy = job?.busy == true
@@ -347,16 +361,17 @@ fun AgentsScreen() {
                 }
             }
         }
-        action(spec, "Pregúntale a Claude", if (noToken) "Falta el token" else "Dicta o escribe",
-            Icons.Rounded.Mic, Tone.TONAL, enabled = !busy && !noToken) {
+        if (sendingVoice) info(spec, "Enviando…", "")
+        action(spec, "Hacer una pregunta", if (noToken) "Falta el token" else "Dicta o escribe",
+            Icons.Rounded.Mic, Tone.TONAL, enabled = !busy && !noToken && !sendingVoice) {
             startDictation("pregunta", "¿Qué le preguntas?", false)
         }
         action(spec, "Encárgale una tarea", "En ${DeskRepo.repo} · los permisos te llegan aquí",
-            Icons.Rounded.Build, Tone.TONAL, enabled = !busy && !noToken) {
+            Icons.Rounded.Build, Tone.TONAL, enabled = !busy && !noToken && !sendingVoice) {
             startDictation("tarea", "¿Qué hace en ${DeskRepo.repo}?", false)
         }
-        action(spec, "Anota una idea", "En ${DeskRepo.repo}/docs/ideas.md",
-            Icons.Rounded.Lightbulb, Tone.TONAL, enabled = !busy && !noToken) {
+        action(spec, "Anota una idea", "En tus ideas de ${DeskRepo.repo}",
+            Icons.Rounded.Lightbulb, Tone.TONAL, enabled = !busy && !noToken && !sendingVoice) {
             startDictation("idea", "Tu idea", false)
         }
         // Follow-up in the same conversation (same agent and repo).
@@ -366,10 +381,14 @@ fun AgentsScreen() {
         }
         action(spec, "Agente: ${agentLabel(DeskRepo.agent)}",
             if (DeskRepo.agent == "auto") "Claude, o Gemini si a Claude le queda poco" else "Toca para cambiarlo",
-            Icons.Rounded.Psychology, Tone.VARIANT) { DeskRepo.nextAgent() }
+            Icons.Rounded.Psychology, Tone.VARIANT) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            DeskRepo.nextAgent()
+        }
         val repos = d?.repos.orEmpty()
         if (repos.size > 1) action(spec, "Repo: ${DeskRepo.repo}", "Toca para cambiarlo",
             Icons.Rounded.Folder, Tone.VARIANT) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             val i = repos.indexOf(DeskRepo.repo)
             DeskRepo.saveRepo(repos[(i + 1) % repos.size])
         }
@@ -400,7 +419,7 @@ fun AgentsScreen() {
                 DeskRepo.Link.NOT_FOUND -> "No encontré la PC"
                 DeskRepo.Link.IDLE -> "Conectando..."
             },
-            DeskRepo.server.removePrefix("http://").ifBlank { "Abre monitor_cel en la PC" })
+            DeskRepo.server.removePrefix("http://").ifBlank { "Abre el panel en la PC" })
         action(spec, "Buscar la PC", "En tu red Wi-Fi · si es otra, se agrega", Icons.Rounded.Search, Tone.VARIANT,
             enabled = link != DeskRepo.Link.SEARCHING) {
             scope.launch { if (DeskRepo.search()) DeskRepo.fetch() }

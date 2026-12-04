@@ -102,6 +102,14 @@ fun TransformingLazyColumnScope.action(
     )
 }
 
+/** The app's page in the system settings (a permission you said no to, to turn it on there). */
+fun openAppSettings(ctx: Context) {
+    runCatching {
+        ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package", ctx.packageName, null)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 /** Strong vibration (alerts: low battery, charge recorded). */
 fun longBuzz(ctx: Context) {
     runCatching {

@@ -46,7 +46,7 @@ class GymCalcTest {
         s = logSet(s, GSet(20.0, 11))
         s = finish(s, 48 * 60_000L)
         val sum = summary(s)
-        assertEquals("31.8×10 · 31.8×10 · 31.8×8", sum[0].sets)
+        assertEquals("2 series de 31.8×10 · 31.8×8", sum[0].sets)
         assertFalse(sum[0].changed)
         assertEquals("20×11", sum[1].sets)
         assertTrue(sum[1].changed)
@@ -109,7 +109,7 @@ class GymCalcTest {
         assertEquals(70.0, s.done[0][1].lb!!, 0.0)
         val l = summary(s)[0]
         assertFalse(l.changed) // 70 lb = 31.75 kg counts as the plan's 31.8
-        assertEquals("31.75×10 (70 lb) · 31.75×10 (70 lb) · 31.75×8 (70 lb)", l.sets)
+        assertEquals("2 series de 31.75×10 (70 lb) · 31.75×8 (70 lb)", l.sets)
         assertEquals(s, decodeSession(encodeSession(s))!!.first) // pounds survive saving
         assertTrue(sessionJson(s).contains("\"lb\":70"))
     }
