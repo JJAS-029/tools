@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         RideSync.load(this)
-        RideSync.schedule(this) // hourly, plus when the watch says a ride ended
+        // The periodic check is scheduled by the first sync that has access (RideSync.sync).
         enableEdgeToEdge()
         setContent { JJASToolsTheme { HomeScreen() } }
     }

@@ -47,6 +47,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen() {
+    val ctx = LocalContext.current
+    // Once when the app opens (not each time the card scrolls back into view).
+    LaunchedEffect(Unit) { RideSync.refreshAccess(ctx); if (RideSync.ui.value.hasAccess) RideSync.sync(ctx, urgent = true) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         LazyColumn(
             modifier = Modifier.statusBarsPadding().navigationBarsPadding(),
@@ -88,9 +91,8 @@ private fun RidesCard() {
     val st by RideSync.ui.collectAsState()
     val scope = rememberCoroutineScope()
     val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
-        scope.launch { RideSync.refreshAccess(ctx); if (RideSync.ui.value.hasAccess) RideSync.sync(ctx) }
+        scope.launch { RideSync.refreshAccess(ctx); if (RideSync.ui.value.hasAccess) RideSync.sync(ctx, urgent = true) }
     }
-    LaunchedEffect(Unit) { RideSync.refreshAccess(ctx); if (RideSync.ui.value.hasAccess) RideSync.sync(ctx) }
 
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.secondaryContainer) {
         Column(Modifier.padding(20.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -110,7 +112,7 @@ private fun RidesCard() {
                         ask.launch(if (RideSync.backgroundSupported(ctx)) RideSync.permissions + RideSync.BACKGROUND else RideSync.permissions)
                     }) { Text("Dar permiso") }
                 }
-                if (st.hasAccess) FilledTonalButton(onClick = { scope.launch { RideSync.sync(ctx) } }) { Text("Sincronizar ahora") }
+                if (st.hasAccess) FilledTonalButton(onClick = { scope.launch { RideSync.sync(ctx, urgent = true) } }) { Text("Sincronizar ahora") }
             }
             st.rides.take(8).forEach {
                 Text(rideLine(it), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)

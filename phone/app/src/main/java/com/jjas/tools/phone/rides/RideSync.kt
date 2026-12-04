@@ -83,15 +83,19 @@ object RideSync {
         })
     }
 
-    /** Reads the new bike rides and sends the list to the watch. Returns how many it read. */
-    suspend fun sync(ctx: Context): Int = withContext(Dispatchers.IO) {
+    /**
+     * Reads the recent bike rides and, only if something is new or changed, saves them and
+     * sends them to the watch. Returns how many were new/changed (battery audit, phone #1).
+     */
+    suspend fun sync(ctx: Context, urgent: Boolean = false): Int = withContext(Dispatchers.IO) {
         if (!available(ctx)) return@withContext 0
         val hc = client(ctx)
         if (!hc.permissionController.getGrantedPermissions().containsAll(permissions)) {
             _ui.value = _ui.value.copy(hasAccess = false, status = "Falta el permiso de Health Connect")
             return@withContext 0
         }
-        val from = Instant.ofEpochMilli(since(ctx))
+        // Only the last 2 days (Samsung Health may share a ride late, never days later): reads stay small.
+        val from = Instant.ofEpochMilli(maxOf(since(ctx), System.currentTimeMillis() - 2 * 86_400_000L))
         val sessions = hc.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.after(from))).records
             .filter { it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_BIKING }
         val fresh = sessions.map { s ->
@@ -101,44 +105,59 @@ object RideSync {
             val km = (agg[DistanceRecord.DISTANCE_TOTAL]?.inKilometers) ?: 0.0
             PhoneRide(s.metadata.id, s.startTime.toEpochMilli(), s.endTime.toEpochMilli(), km, s.metadata.dataOrigin.packageName)
         }
-        val known = mergeRides(ridesFromJson(prefs(ctx).getString("known", "") ?: ""), fresh)
-        prefs(ctx).edit().putString("known", ridesToJson(known)).apply()
-        sendToWatch(ctx, known)
+        val before = ridesFromJson(prefs(ctx).getString("known", "") ?: "")
+        val known = mergeRides(before, fresh)
+        val changed = changedRides(before, fresh)
+        if (changed > 0) {
+            prefs(ctx).edit().putString("known", ridesToJson(known)).apply()
+            sendToWatch(ctx, known, urgent)
+            // Found it: the other retries the watch asked for aren't needed.
+            WorkManager.getInstance(ctx).let { wm -> RETRIES.forEach { wm.cancelUniqueWork("rides-$it") } }
+        }
+        schedule(ctx) // there is access: keep the periodic check (KEEP: doesn't restart it)
         _ui.value = _ui.value.copy(hasAccess = true, rides = known.reversed(),
-            status = if (fresh.isEmpty()) "Sin rodadas nuevas" else "${fresh.size} rodada(s) enviadas al reloj")
-        Log.i(TAG, "${fresh.size} bike sessions, ${known.size} known")
-        fresh.size
+            status = if (changed == 0) "Sin rodadas nuevas" else "$changed rodada(s) enviadas al reloj")
+        Log.i(TAG, "${fresh.size} bike sessions, $changed new/changed, ${known.size} known")
+        changed
     }
 
-    /** A data item: the watch gets it even if it's connected later. */
-    private fun sendToWatch(ctx: Context, rides: List<PhoneRide>) {
+    /** A data item: the watch gets it even if it's connected later. Urgent only when the watch asked. */
+    private fun sendToWatch(ctx: Context, rides: List<PhoneRide>, urgent: Boolean) {
         val req = PutDataMapRequest.create(RIDES_PATH).apply {
             dataMap.putString("json", ridesToJson(rides))
-            dataMap.putLong("ts", System.currentTimeMillis()) // always a change
-        }.asPutDataRequest().setUrgent()
+        }.asPutDataRequest().let { if (urgent) it.setUrgent() else it }
         runCatching { Tasks.await(Wearable.getDataClient(ctx).putDataItem(req), 20, TimeUnit.SECONDS) }
             .onFailure { Log.w(TAG, "data layer: ${it.message}") }
     }
 
-    /** Every hour, plus on demand. */
+    /**
+     * A safety net every 6 h with battery not low: the normal path is the watch asking when a
+     * ride ends ([soon]). Scheduled only once there's Health Connect access.
+     */
     fun schedule(ctx: Context) {
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("rides",
-            ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<RideWorker>(1, TimeUnit.HOURS).build())
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("rides", ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<RideWorker>(6, TimeUnit.HOURS)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .build())
     }
+
+    private val RETRIES = listOf(2L, 10L, 30L)
 
     /** The watch saw a ride end: Samsung Health may take a few minutes to share it, so retry. */
     fun soon(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
-        listOf(2L, 10L, 30L).forEach { m ->
+        RETRIES.forEach { m ->
             wm.enqueueUniqueWork("rides-$m", ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<RideWorker>().setInitialDelay(m, TimeUnit.MINUTES).build())
+                OneTimeWorkRequestBuilder<RideWorker>().setInitialDelay(m, TimeUnit.MINUTES)
+                    .setInputData(androidx.work.workDataOf("urgent" to true)).build())
         }
     }
 }
 
 class RideWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        runCatching { RideSync.sync(applicationContext) }.onFailure { Log.w("RideSync", "sync", it) }
+        runCatching { RideSync.sync(applicationContext, urgent = inputData.getBoolean("urgent", false)) }
+            .onFailure { Log.w("RideSync", "sync", it) }
         return Result.success()
     }
 }

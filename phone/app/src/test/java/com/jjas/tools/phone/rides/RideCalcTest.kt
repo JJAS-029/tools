@@ -33,4 +33,11 @@ class RideCalcTest {
         val r = PhoneRide("x", 0, 36 * 60_000, 9.416, "")
         assertEquals("1/1 00:00 · 9.4 km · 36 min", rideLine(r, ZoneOffset.UTC))
     }
+
+    @Test
+    fun onlyNewOrChangedRidesCount() {
+        assertEquals(0, changedRides(listOf(a, b), listOf(a, b))) // nothing new: no write, no send
+        assertEquals(1, changedRides(listOf(a), listOf(a, b)))
+        assertEquals(1, changedRides(listOf(a, b), listOf(a.copy(km = 6.1)))) // Samsung Health corrected it
+    }
 }

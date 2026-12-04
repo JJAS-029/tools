@@ -35,6 +35,12 @@ fun ridesFromJson(json: String): List<PhoneRide> = runCatching {
 fun mergeRides(known: List<PhoneRide>, fresh: List<PhoneRide>): List<PhoneRide> =
     (known.associateBy { it.id } + fresh.associateBy { it.id }).values.sortedBy { it.end }.takeLast(MAX_SENT)
 
+/** How many of [fresh] are new or changed compared with [known] (0 = nothing to save or send). */
+fun changedRides(known: List<PhoneRide>, fresh: List<PhoneRide>): Int {
+    val k = known.associateBy { it.id }
+    return fresh.count { f -> k[f.id]?.let { Math.abs(it.km - f.km) >= 0.005 || it.end != f.end } ?: true }
+}
+
 /** "Hoy 18:06 · 9.4 km · 36 min". */
 fun rideLine(r: PhoneRide, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
     val d = java.time.Instant.ofEpochMilli(r.start).atZone(zone)
