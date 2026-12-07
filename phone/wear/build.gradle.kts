@@ -74,6 +74,7 @@ dependencies {
     implementation("androidx.wear.tiles:tiles:1.6.2") // tiles: Koala, Agentes, Bici
     implementation("androidx.wear.protolayout:protolayout:1.4.2")
     implementation("androidx.wear:wear-input:1.2.0") // keyboard / voice to type the PC address
+    implementation("com.google.zxing:core:3.5.3") // QR made on the watch (no network)
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303") // real org.json for DeskCalc tests
     debugImplementation(libs.androidx.compose.ui.tooling)

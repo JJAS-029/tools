@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.SmartToy
@@ -89,6 +90,7 @@ private val TOOLS = listOf(
     Tool("Koala y agentes", Icons.Rounded.Pets, "koala"),
     Tool("Bici Kit", Icons.Rounded.Build, "bikekit"),
     Tool("Gym", Icons.Rounded.FitnessCenter, "gym"),
+    Tool("QR", Icons.Rounded.QrCode2, "qr"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
 )
 
@@ -138,6 +140,13 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                     com.jjas.tools.wear.gym.GymSummaryScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0) {
                         nav.popBackStack()
                     }
+                }
+                composable("qr") {
+                    com.jjas.tools.wear.qr.QrListScreen(onShow = { nav.navigate("qrshow/$it") }, onAdd = { nav.navigate("qradd") })
+                }
+                composable("qradd") { com.jjas.tools.wear.qr.QrAddScreen(onDone = { nav.popBackStack() }) }
+                composable("qrshow/{idx}") { e ->
+                    com.jjas.tools.wear.qr.QrShowScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0)
                 }
                 composable("editkm") { EditKmScreen(onDone = { nav.popBackStack() }) }
             }
