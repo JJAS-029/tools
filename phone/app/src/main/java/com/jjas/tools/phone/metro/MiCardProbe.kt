@@ -23,19 +23,46 @@ object MiCardProbe {
     /** Last balance read (cents), for the phone screen. */
     private val _balance = MutableStateFlow<Pair<Int, Long>?>(null)
     val balance: StateFlow<Pair<Int, Long>?> = _balance
-    private var found: Int? = null
+    private var lastSent: Pair<Int, Long>? = null
 
-    /** A card was tapped: read it, show the balance and send it to the watch. */
+    /** A card was tapped: read the balance, show it and send it to the watch. */
     fun onTag(tag: Tag, ctx: android.content.Context) {
-        found = null
-        val out = runCatching { probe(tag) }.getOrElse { "Error al leer: ${it.message}" }
-        Log.i(TAG, out) // the details stay in the phone's log, for debugging
-        val cents = found
-        if (cents == null) { _result.value = "No pude leer el saldo. Acerca la tarjeta otra vez, sin moverla."; return }
+        // Fast path: select the transport app + one balance query (battery audit 6, H3).
+        val cents = IsoDep.get(tag)?.let { runCatching { quickBalance(it) }.getOrNull() }
+        if (cents == null) {
+            // Only when that fails: the full scan, to the log, to see why.
+            Log.i(TAG, runCatching { probe(tag) }.getOrElse { "Error al leer: ${it.message}" })
+            _result.value = "No pude leer el saldo. Acerca la tarjeta otra vez, sin moverla."
+            return
+        }
         val ts = System.currentTimeMillis()
         _balance.value = cents to ts
+        // Same balance again within a minute (a double tap): no need to wake the watch (H4).
+        val prev = lastSent
+        if (prev != null && prev.first == cents && ts - prev.second < 60_000) {
+            _result.value = "Saldo leído: ${"$%.2f".format(cents / 100.0)} · ya estaba en el reloj"
+            return
+        }
+        lastSent = cents to ts
         _result.value = "Saldo leído: ${"$%.2f".format(cents / 100.0)} · enviado al reloj"
         sendToWatch(ctx, cents, ts)
+    }
+
+    /** Calypso: SELECT 1TIC.ICA + SV Get (read-only, no key). Cents, or null. */
+    private fun quickBalance(iso: IsoDep): Int? {
+        iso.connect()
+        iso.timeout = 2_000
+        try {
+            val aid = "1TIC.ICA".toByteArray()
+            val (_, sel) = iso.apdu(0x00, 0xA4, 0x04, 0x00, aid.size, *aid.map { it.toInt() and 0xFF }.toIntArray(), 0x00)
+            if (sel != 0x9000 && (sel shr 8) != 0x61) return null
+            var (data, sw) = iso.apdu(0x00, 0x7C, 0x00, 0x09, 0x00)
+            if ((sw shr 8) == 0x6C) { val r = iso.apdu(0x00, 0x7C, 0x00, 0x09, sw and 0xFF); data = r.first; sw = r.second }
+            if (sw != 0x9000 || data.size < 11) return null
+            var bal = ((data[8].toInt() and 0xFF) shl 16) or ((data[9].toInt() and 0xFF) shl 8) or (data[10].toInt() and 0xFF)
+            if (bal and 0x800000 != 0) bal -= 0x1000000
+            return bal.takeIf { it >= 0 } // the purse counts in cents ($33.00 = 3300, checked 2026-12-07)
+        } finally { runCatching { iso.close() } }
     }
 
     /** Data item (the watch gets it even if it connects later); urgent: you're about to ride. */
@@ -159,7 +186,6 @@ object MiCardProbe {
                     // KVC(1) TNum(2) SigLo(3) Challenge(2) Balance(3, signed) …
                     var bal = ((data[8].toInt() and 0xFF) shl 16) or ((data[9].toInt() and 0xFF) shl 8) or (data[10].toInt() and 0xFF)
                     if (bal and 0x800000 != 0) bal -= 0x1000000
-                    if (bal >= 0 && found == null) found = bal // the purse counts in cents ($33.00 = 3300, checked 2026-12-07)
                     appendLine("SALDO (SV Get %02X): $bal → $${"%.2f".format(bal / 100.0)} · ${data.size} bytes".format(p2))
                 } else appendLine("SV Get %02X: sw %04X".format(p2, ok))
             }

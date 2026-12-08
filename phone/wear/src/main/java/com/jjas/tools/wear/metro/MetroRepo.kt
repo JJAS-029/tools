@@ -85,9 +85,11 @@ object MetroRepo {
     fun startTrip(r: Route, now: Long): Boolean {
         trip = r; tripPos = 0
         last = r.from to r.to
-        val low = charge(Fare.METRO)
+        val low = applyCharge(Fare.METRO)
+        // Trip + charge in one write (battery audit 6, H6).
         prefs.edit().putString("tripFrom", r.from).putString("tripTo", r.to).putInt("tripPos", 0)
-            .putString("last", pairsJson(listOf(r.from to r.to))).apply()
+            .putString("last", pairsJson(listOf(r.from to r.to)))
+            .putInt("balance", balance).putInt("lastCharge", lastCharge).apply()
         scheduleAlert(now)
         return low
     }
@@ -126,11 +128,17 @@ object MetroRepo {
     // ---------- Tarjeta MI ----------
     /** Charges a fare; true if it just went below 2 trips (warn once). */
     fun charge(f: Fare): Boolean {
+        val low = applyCharge(f)
+        prefs.edit().putInt("balance", balance).putInt("lastCharge", lastCharge).apply()
+        return low
+    }
+
+    /** The charge in memory only (the caller saves). */
+    private fun applyCharge(f: Fare): Boolean {
         if (balance < 0) return false
         val before = balance
         balance = (balance - f.cents).coerceAtLeast(0)
         lastCharge = before - balance
-        prefs.edit().putInt("balance", balance).putInt("lastCharge", lastCharge).apply()
         return crossedLow(before, balance)
     }
 
@@ -181,7 +189,7 @@ object MetroAlarm {
             .setSmallIcon(R.drawable.ic_stat_bike)
             .setContentTitle(title).setContentText(text)
             .setContentIntent(open).setAutoCancel(true)
-            .setVibrate(longArrayOf(0, 500, 200, 500))
+            .setSilent(true) // the receiver already vibrates: one vibration, not two (H5)
             .build()
         runCatching { nm.notify(70, n) }
     }

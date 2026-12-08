@@ -72,9 +72,12 @@ Dos pasos con la **corona**:
 ```
 - **Aviso al bajar** (vibración larga una estación antes) de dos formas:
   - **manual:** el toque «Llegué a la siguiente» avanza; vibra al quedar una;
-  - **por tiempo:** una sola alarma inexacta (`setAndAllowWhileIdle`) a la hora
-    estimada de la penúltima estación; se cancela al terminar. Sin GPS, sin
-    servicio en primer plano.
+  - **por tiempo:** una sola alarma **exacta** (`setExactAndAllowWhileIdle`, permiso
+    `USE_EXACT_ALARM`) a la hora estimada de la penúltima estación; se cancela al
+    quedar una estación o al terminar. Sin GPS, sin servicio en primer plano.
+    **Excepción a la regla D1 del estándar de batería:** en la prueba del 2026-12-07 la
+    alarma inexacta recibió una ventana de 27 min (avisaría después de tu estación); es
+    una sola por viaje. Código en `metro/MetroRepo.kt` (`MetroAlarm`).
 - Transbordo: vibración corta «Cambia a la L1 en Balderas».
 - Botones grandes: se usa caminando y con el tren en movimiento.
 

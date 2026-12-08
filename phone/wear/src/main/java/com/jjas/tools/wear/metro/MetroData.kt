@@ -75,7 +75,14 @@ private const val TRANSFER_WEIGHT = 3 // a transfer "costs" like 3 stations (few
  * Shortest route (Dijkstra over line|station; a transfer weighs 3 stations).
  * null = unknown station or same station.
  */
-fun findRoute(from: String, to: String): Route? {
+fun findRoute(from: String, to: String): Route? =
+    // Routes never change: computed once per pair, not on every redraw (battery audit 6, H6).
+    synchronized(routeCache) { routeCache.getOrPut(from to to) { Optional(computeRoute(from, to)) }.value }
+
+private class Optional<T>(val value: T?)
+private val routeCache = HashMap<Pair<String, String>, Optional<Route>>()
+
+private fun computeRoute(from: String, to: String): Route? {
     if (from == to || from !in ALL_STATIONS || to !in ALL_STATIONS) return null
     data class Node(val line: String, val st: String)
     val dist = HashMap<Node, Int>()

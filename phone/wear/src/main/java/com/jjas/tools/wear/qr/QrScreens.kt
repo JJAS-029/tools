@@ -204,41 +204,45 @@ fun QrShowScreen(start: Int) {
     val payload = q?.let { qrPayload(it) }
     val matrix = remember(payload?.getOrNull()) { payload?.getOrNull()?.let { encodeQr(it) } }
 
-    // Brightness up and screen on while it's being scanned, for 60 s at most.
+    // Brightness up and screen on only while it's visible and has a QR, 30 s (a tap restarts it).
+    // Tied to the lifecycle: going home or covering the screen restores it at once (battery audit 6, H1).
     val view = LocalView.current
-    var awake by remember { mutableStateOf(true) }
-    LaunchedEffect(idx) { awake = true; delay(60_000); awake = false }
-    DisposableEffect(awake) {
-        val w = (view.context as? Activity)?.window
-        val old = w?.attributes?.screenBrightness
-        if (awake) {
-            view.keepScreenOn = true
-            w?.attributes = w?.attributes?.apply { screenBrightness = 1f }
-        }
-        onDispose {
+    var taps by remember { mutableIntStateOf(0) }
+    com.jjas.tools.wear.ui.WhileVisible(idx, taps, matrix != null) {
+        if (matrix == null) return@WhileVisible
+        val w = (view.context as? Activity)?.window ?: return@WhileVisible
+        val old = w.attributes.screenBrightness
+        view.keepScreenOn = true
+        w.attributes = w.attributes.apply { screenBrightness = 1f }
+        try { delay(30_000) } finally {
             view.keepScreenOn = false
-            if (old != null) w.attributes = w.attributes.apply { screenBrightness = old }
+            w.attributes = w.attributes.apply { screenBrightness = old }
         }
     }
 
     val px = LocalConfiguration.current.screenWidthDp
+    // Black screen with a white square only around the QR (its quiet zone): far fewer lit pixels (H2).
     Box(
-        Modifier.fillMaxSize().background(Color.White).clickable(
+        Modifier.fillMaxSize().background(Color.Black).clickable(
             interactionSource = remember { MutableInteractionSource() }, indication = null,
-        ) { if (items.size > 1) { idx = (idx + 1) % items.size; longBuzzShort(ctx) } },
+        ) {
+            taps++
+            if (items.size > 1) { idx = (idx + 1) % items.size; longBuzzShort(ctx) }
+        },
         contentAlignment = Alignment.Center,
     ) {
         when {
-            q == null -> Text("Sin QR", color = Color.Black)
-            matrix == null -> Text(payload?.exceptionOrNull()?.message ?: "No se pudo", color = Color.Black,
+            q == null -> Text("Sin QR", color = Color.White)
+            matrix == null -> Text(payload?.exceptionOrNull()?.message ?: "No se pudo", color = Color.White,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
             // Below the system clock and inside the circle: smaller title, QR and caption.
             else -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 14.dp)) {
-                Text(q.name, color = Color.Black, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                // Inside the round screen: a square of ~66 % of the width fits in the circle with its margin.
-                QrCanvas(matrix, Modifier.size((px * 0.54f).dp))
+                Text(q.name, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Box(Modifier.padding(vertical = 4.dp).background(Color.White).padding(8.dp)) {
+                    QrCanvas(matrix, Modifier.size((px * 0.5f).dp))
+                }
                 // What it is, in small letters (for whoever scans it, and to tell your CLABEs apart).
-                Text(qrCaption(q), color = Color.DarkGray, style = MaterialTheme.typography.labelSmall,
+                Text(qrCaption(q), color = Color.LightGray, style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center)
                 if (items.size > 1) Text("${idx + 1}/${items.size} · toca", color = Color.Gray,
                     style = MaterialTheme.typography.labelSmall)
