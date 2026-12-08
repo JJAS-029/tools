@@ -220,11 +220,13 @@ private fun longBuzzShort(ctx: Context) = runCatching {
 }
 
 private fun encodeQr(text: String): BitMatrix? = runCatching {
-    QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(
+    val hints = mutableMapOf<EncodeHintType, Any>(
         EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-        EncodeHintType.CHARACTER_SET to "UTF-8",
         EncodeHintType.MARGIN to 1, // the white screen around it is the rest of the quiet zone
-    ))
+    )
+    // UTF-8 adds an ECI marker that some phone scanners mishandle: only when there are accents/ñ.
+    if (text.any { it.code > 127 }) hints[EncodeHintType.CHARACTER_SET] = "UTF-8"
+    QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints)
 }.getOrNull()
 
 @Composable
