@@ -122,17 +122,21 @@ private fun RidesCard() {
     }
 }
 
-/** Tarjeta MI (test): bring the card to the back of the phone with the app open. */
+/** Tarjeta MI: bring the card to the back of the phone with the app open; the balance goes to the watch. */
 @Composable
 private fun MiCardCard() {
     val cs = MaterialTheme.colorScheme
     val r by com.jjas.tools.phone.metro.MiCardProbe.result.collectAsState()
+    val bal by com.jjas.tools.phone.metro.MiCardProbe.balance.collectAsState()
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.tertiaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Tarjeta MI (prueba)", style = MaterialTheme.typography.titleLarge, color = cs.onTertiaryContainer)
-            Text(if (r.isEmpty()) "Acerca la tarjeta a la parte de atrás del teléfono con esta pantalla abierta."
-                else r, style = MaterialTheme.typography.bodySmall, color = cs.onTertiaryContainer,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            Text("Tarjeta MI", style = MaterialTheme.typography.titleLarge, color = cs.onTertiaryContainer)
+            bal?.let { (cents, _) ->
+                Text("$%.2f".format(cents / 100.0), style = MaterialTheme.typography.displaySmall, color = cs.onTertiaryContainer)
+                Text("${cents / 500} viajes de Metro", style = MaterialTheme.typography.bodyMedium, color = cs.onTertiaryContainer)
+            }
+            Text(r.ifEmpty { "Acerca la tarjeta a la parte de atrás del teléfono con esta pantalla abierta: el saldo se manda al reloj." },
+                style = MaterialTheme.typography.bodySmall, color = cs.onTertiaryContainer)
         }
     }
 }

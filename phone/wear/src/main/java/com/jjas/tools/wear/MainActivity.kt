@@ -88,7 +88,7 @@ private val TOOLS = listOf(
     Tool("Koala y agentes", Icons.Rounded.Pets, "koala"),
     Tool("Bici Kit", Icons.Rounded.Build, "bikekit"),
     Tool("QR", Icons.Rounded.QrCode2, "qr"),
-    Tool("Metro CDMX", Icons.Rounded.Train, null),
+    Tool("Metro CDMX", Icons.Rounded.Train, "metro"),
 )
 
 @Composable
@@ -121,6 +121,27 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                 composable("placego/{idx}") { e ->
                     PlaceGoScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0)
                 }
+                composable("metro") {
+                    com.jjas.tools.wear.metro.MetroScreen(
+                        onPick = { nav.navigate("metropick/$it") }, onRoute = { nav.navigate("metroroute") },
+                        onTrip = { nav.navigate("metrotrip") { launchSingleTop = true } }, onCard = { nav.navigate("metrocard") },
+                    )
+                }
+                composable("metropick/{slot}") { e ->
+                    val slot = e.arguments?.getString("slot") ?: "from"
+                    com.jjas.tools.wear.metro.MetroPickLineScreen(slot) { nav.navigate("metroline/$slot/$it") }
+                }
+                composable("metroline/{slot}/{line}") { e ->
+                    com.jjas.tools.wear.metro.MetroPickStationScreen(e.arguments?.getString("slot") ?: "from",
+                        e.arguments?.getString("line") ?: "1") { nav.popBackStack("metro", inclusive = false) }
+                }
+                composable("metroroute") {
+                    com.jjas.tools.wear.metro.MetroRouteScreen(onStart = {
+                        nav.navigate("metrotrip") { popUpTo("metro") { inclusive = false } }
+                    })
+                }
+                composable("metrotrip") { com.jjas.tools.wear.metro.MetroTripScreen(onDone = { nav.popBackStack("metro", inclusive = false) }) }
+                composable("metrocard") { com.jjas.tools.wear.metro.MetroCardScreen() }
                 composable("qr") {
                     com.jjas.tools.wear.qr.QrListScreen(onShow = { nav.navigate("qrshow/$it") }, onAdd = { nav.navigate("qradd") },
                         onEdit = { nav.navigate("qredit/$it") })

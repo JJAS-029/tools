@@ -20,11 +20,35 @@ object MiCardProbe {
     private val _result = MutableStateFlow("")
     val result: StateFlow<String> = _result
 
-    fun onTag(tag: Tag) {
+    /** Last balance read (cents), for the phone screen. */
+    private val _balance = MutableStateFlow<Pair<Int, Long>?>(null)
+    val balance: StateFlow<Pair<Int, Long>?> = _balance
+    private var found: Int? = null
+
+    /** A card was tapped: read it, show the balance and send it to the watch. */
+    fun onTag(tag: Tag, ctx: android.content.Context) {
+        found = null
         val out = runCatching { probe(tag) }.getOrElse { "Error al leer: ${it.message}" }
-        Log.i(TAG, out)
-        _result.value = out
+        Log.i(TAG, out) // the details stay in the phone's log, for debugging
+        val cents = found
+        if (cents == null) { _result.value = "No pude leer el saldo. Acerca la tarjeta otra vez, sin moverla."; return }
+        val ts = System.currentTimeMillis()
+        _balance.value = cents to ts
+        _result.value = "Saldo leído: ${"$%.2f".format(cents / 100.0)} · enviado al reloj"
+        sendToWatch(ctx, cents, ts)
     }
+
+    /** Data item (the watch gets it even if it connects later); urgent: you're about to ride. */
+    private fun sendToWatch(ctx: android.content.Context, cents: Int, ts: Long) {
+        val req = com.google.android.gms.wearable.PutDataMapRequest.create(CARD_PATH).apply {
+            dataMap.putInt("cents", cents)
+            dataMap.putLong("ts", ts)
+        }.asPutDataRequest().setUrgent()
+        com.google.android.gms.wearable.Wearable.getDataClient(ctx).putDataItem(req)
+            .addOnFailureListener { Log.w(TAG, "data layer: ${it.message}") }
+    }
+
+    const val CARD_PATH = "/metro/card"
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02X".format(it) }
 
@@ -135,7 +159,8 @@ object MiCardProbe {
                     // KVC(1) TNum(2) SigLo(3) Challenge(2) Balance(3, signed) …
                     var bal = ((data[8].toInt() and 0xFF) shl 16) or ((data[9].toInt() and 0xFF) shl 8) or (data[10].toInt() and 0xFF)
                     if (bal and 0x800000 != 0) bal -= 0x1000000
-                    appendLine("SALDO (SV Get %02X): $bal → $${"%.2f".format(bal / 100.0)} si son centavos · ${data.size} bytes · ${hex(data)}".format(p2))
+                    if (bal >= 0 && found == null) found = bal // the purse counts in cents ($33.00 = 3300, checked 2026-12-07)
+                    appendLine("SALDO (SV Get %02X): $bal → $${"%.2f".format(bal / 100.0)} · ${data.size} bytes".format(p2))
                 } else appendLine("SV Get %02X: sw %04X".format(p2, ok))
             }
             // READ RECORD #1 of each short file (SFI 1..31): only the ones the card lets read freely.

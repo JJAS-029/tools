@@ -71,6 +71,19 @@
             </intent-filter>
         </service>
 
+        <!-- Metro: Tarjeta MI balance read by the phone (NFC), and the trip's single «bajas en la siguiente» alarm. -->
+        <service
+            android:name=".metro.MetroCardService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:path="/metro/card" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".metro.MetroAlarmReceiver"
+            android:exported="false" />
+
         <!-- «Rodada» en bici (Health Services, GPS). -->
         <service
             android:name=".battery.RideService"
