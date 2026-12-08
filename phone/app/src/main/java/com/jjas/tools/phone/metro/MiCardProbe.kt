@@ -25,6 +25,14 @@ object MiCardProbe {
     val balance: StateFlow<Pair<Int, Long>?> = _balance
     private var lastSent: Pair<Int, Long>? = null
 
+    /** The last read, after the app was closed. */
+    fun load(ctx: android.content.Context) {
+        val p = ctx.getSharedPreferences("micard", android.content.Context.MODE_PRIVATE)
+        if (_balance.value == null && p.contains("cents")) _balance.value = p.getInt("cents", 0) to p.getLong("ts", 0)
+    }
+
+    fun reading() { _result.value = "Leyendo la tarjeta… no la muevas" }
+
     /** A card was tapped: read the balance, show it and send it to the watch. */
     fun onTag(tag: Tag, ctx: android.content.Context) {
         // Fast path: select the transport app + one balance query (battery audit 6, H3).
@@ -37,6 +45,8 @@ object MiCardProbe {
         }
         val ts = System.currentTimeMillis()
         _balance.value = cents to ts
+        ctx.getSharedPreferences("micard", android.content.Context.MODE_PRIVATE).edit()
+            .putInt("cents", cents).putLong("ts", ts).apply() // still there after closing the app
         // Same balance again within a minute (a double tap): no need to wake the watch (H4).
         val prev = lastSent
         if (prev != null && prev.first == cents && ts - prev.second < 60_000) {
@@ -44,7 +54,7 @@ object MiCardProbe {
             return
         }
         lastSent = cents to ts
-        _result.value = "Saldo leído: ${"$%.2f".format(cents / 100.0)} · enviado al reloj"
+        _result.value = "Saldo leído: ${"$%.2f".format(cents / 100.0)} · enviando al reloj…"
         sendToWatch(ctx, cents, ts)
     }
 
@@ -71,8 +81,14 @@ object MiCardProbe {
             dataMap.putInt("cents", cents)
             dataMap.putLong("ts", ts)
         }.asPutDataRequest().setUrgent()
+        val pesos = "$%.2f".format(cents / 100.0)
         com.google.android.gms.wearable.Wearable.getDataClient(ctx).putDataItem(req)
-            .addOnFailureListener { Log.w(TAG, "data layer: ${it.message}") }
+            .addOnSuccessListener { _result.value = "Saldo leído: $pesos · enviado al reloj" }
+            .addOnFailureListener {
+                Log.w(TAG, "data layer: ${it.message}")
+                lastSent = null
+                _result.value = "Saldo leído: $pesos · no se pudo mandar al reloj (¿está conectado al teléfono?)"
+            }
     }
 
     const val CARD_PATH = "/metro/card"

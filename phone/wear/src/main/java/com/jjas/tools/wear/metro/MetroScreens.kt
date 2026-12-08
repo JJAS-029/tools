@@ -4,6 +4,7 @@ import android.app.RemoteInput
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +80,19 @@ private fun TransformingLazyColumnScope.lineButton(
     )
 }
 
+/** A route leg: the line's color as a stripe, text only (not a button: nothing to tap). */
+private fun TransformingLazyColumnScope.lineInfo(spec: TransformationSpec, ln: Line, title: String, sub: String) = item {
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 6.dp, height = 40.dp).background(Color(ln.color), androidx.compose.foundation.shape.RoundedCornerShape(3.dp)))
+        Spacer(Modifier.size(10.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Color(ln.color))
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 private fun routeSub(r: Route) = "≈ ${r.minutes} min · ${r.stops} est." + if (r.transfers > 0) " · ${r.transfers} transb." else ""
 
 /** Home: favorites, origin/destination, your balance. */
@@ -113,7 +127,7 @@ fun MetroScreen(onPick: (String) -> Unit, onRoute: () -> Unit, onTrip: () -> Uni
             }
         }
         val b = MetroRepo.balance
-        action(spec, "Tarjeta MI", if (b < 0) "Acerca la tarjeta al teléfono" else "${money(b)} · ${tripsLeft(b)} viajes de Metro",
+        action(spec, "Tarjeta MI", if (b < 0) "Acerca la tarjeta al teléfono" else "${money(b)} · ${plural(tripsLeft(b), "viaje", "viajes")} de Metro",
             Icons.Rounded.CreditCard, Tone.VARIANT) { onCard() }
         if (MetroRepo.favorites.isNotEmpty()) info(spec, "Tip", "Mantén un favorito para borrarlo")
     }
@@ -158,7 +172,7 @@ fun MetroPickStationScreen(slot: String, lineId: String, onDone: () -> Unit) {
                 if (slot == "from") MetroRepo.from = st else MetroRepo.to = st
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 onDone()
-            }, label = { Text("Elegir ${ln.stations[state.selectedOptionIndex]}", maxLines = 1) })
+            }, label = { Text("Elegir", maxLines = 1) })
         }
     }
 }
@@ -176,12 +190,16 @@ fun MetroRouteScreen(onStart: () -> Unit) {
         header(spec, "${r.from} → ${r.to}")
         r.legs.forEachIndexed { i, leg ->
             if (i > 0) info(spec, "Transbordo en ${leg.from}", "A la ${line(leg.line)?.name}")
-            lineButton(spec, line(leg.line)!!, "${line(leg.line)!!.name} dir. ${leg.toward}",
-                "${leg.stops} est. · hasta ${leg.to}") {}
+            lineInfo(spec, line(leg.line)!!, "${line(leg.line)!!.name} dir. ${leg.toward}",
+                "${plural(leg.stops, "estación", "estaciones")} · hasta ${leg.to}")
         }
-        info(spec, "≈ ${r.minutes} min", "${r.stops} estaciones" + if (r.transfers > 0) " · ${r.transfers} transbordo(s)" else "")
+        info(spec, "≈ ${r.minutes} min", "${r.stops} estaciones" + if (r.transfers > 0) " · ${plural(r.transfers, "transbordo", "transbordos")}" else "")
         val bal = MetroRepo.balance
-        action(spec, "Empezar viaje", if (bal < 0) "Avisa al bajar" else "Cobra ${money(Fare.METRO.cents)} · quedan ${money((bal - Fare.METRO.cents).coerceAtLeast(0))}",
+        action(spec, "Empezar viaje", when {
+                bal < 0 -> "Avisa al bajar"
+                !canPay(bal) -> "Saldo insuficiente (${money(bal)}): recarga · no se cobra"
+                else -> "Cobra ${money(Fare.METRO.cents)} · quedan ${money(bal - Fare.METRO.cents)}"
+            },
             Icons.Rounded.PlayArrow, Tone.FILLED) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             if (MetroRepo.startTrip(r, System.currentTimeMillis()))
@@ -212,9 +230,9 @@ fun MetroTripScreen(onDone: () -> Unit) {
         val next = stops.getOrNull(pos)
         val left = stops.size - pos
         item {
-            Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(78.dp), contentAlignment = Alignment.Center) {
                 WavyRing(pct = pos * 100 / stops.size.coerceAtLeast(1), color = color(next?.line ?: r.legs.last().line),
-                    track = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(92.dp))
+                    track = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(76.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (next == null) "Llegaste" else "faltan $left", style = MaterialTheme.typography.titleMedium)
                     Text(r.to, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -223,23 +241,27 @@ fun MetroTripScreen(onDone: () -> Unit) {
             }
         }
         if (next != null) {
-            info(spec, "Siguiente: ${next.station}", "${line(next.line)?.name}" + if (next.transferHere) " · transbordo aquí" else "")
+            // Always the line AND its direction (which platform), also after a transfer (#8).
+            val leg = legAt(r, pos)
+            info(spec, "Siguiente: ${next.station}", "${line(leg.line)?.name} · dir. ${leg.toward}" +
+                if (next.transferHere) " · transbordo aquí" else "")
             action(spec, "Llegué a la siguiente", if (left == 1) "Es tu estación" else "Toca al llegar a ${next.station}",
                 Icons.Rounded.Train, Tone.FILLED) {
                 val reached = MetroRepo.advance(System.currentTimeMillis()) ?: return@action
                 val nowLeft = stops.size - MetroRepo.tripPos
+                // The transfer first: «bajas en la siguiente» must never hide «cambia de línea» (#4).
+                val change = if (reached.transferHere) legAt(r, MetroRepo.tripPos).let { "Cambia a la ${line(it.line)?.name} dir. ${it.toward}" } else null
                 when {
                     nowLeft == 0 -> { longBuzz(ctx); Toast.makeText(ctx, "Llegaste a ${reached.station}", Toast.LENGTH_SHORT).show() }
-                    nowLeft == 1 -> { longBuzz(ctx); Toast.makeText(ctx, "Bajas en la siguiente: ${stops.last().station}", Toast.LENGTH_LONG).show() }
-                    reached.transferHere -> {
-                        longBuzz(ctx)
-                        val nxt = stops[MetroRepo.tripPos]
-                        val leg = r.legs.firstOrNull { it.from == reached.station && it.line == nxt.line }
-                        Toast.makeText(ctx, "Cambia a la ${line(nxt.line)?.name}" + (leg?.let { " dir. ${it.toward}" } ?: ""), Toast.LENGTH_LONG).show()
-                    }
+                    nowLeft == 1 -> { longBuzz(ctx); Toast.makeText(ctx, listOfNotNull(change, "Bajas en la siguiente: ${stops.last().station}").joinToString(" · "), Toast.LENGTH_LONG).show() }
+                    change != null -> { longBuzz(ctx); Toast.makeText(ctx, change, Toast.LENGTH_LONG).show() }
                     else -> haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 }
             }
+        }
+        if (pos > 0) action(spec, "Me equivoqué: una atrás", "Vuelve a ${stops[pos - 1].station}", Icons.Rounded.Undo, Tone.VARIANT) {
+            MetroRepo.stepBack(System.currentTimeMillis())
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         }
         action(spec, if (next == null) "Terminar" else "Terminar viaje", if (next == null) null else "Mantén presionado",
             Icons.Rounded.Stop, if (next == null) Tone.FILLED else Tone.VARIANT,
@@ -247,7 +269,10 @@ fun MetroTripScreen(onDone: () -> Unit) {
             if (next == null) { MetroRepo.finishTrip(); onDone() }
             else Toast.makeText(ctx, "Mantén presionado para terminar", Toast.LENGTH_SHORT).show()
         }
-        info(spec, "Aviso al bajar", "Vibra una estación antes: al tocar o por tiempo")
+        if (MetroRepo.exactAlarms()) info(spec, "Aviso al bajar", "Vibra una estación antes: al tocar o por tiempo")
+        else action(spec, "Aviso por tiempo aproximado", "Activa «alarmas exactas» para que llegue a tiempo", Icons.Rounded.Edit, Tone.FILLED) {
+            com.jjas.tools.wear.ui.openAppSettings(ctx)
+        }
     }
 }
 
@@ -261,13 +286,17 @@ fun MetroCardScreen() {
     LaunchedEffect(Unit) { MetroRepo.init(ctx) }
     val typed = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val t = res.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_BAL)?.toString() ?: return@rememberLauncherForActivityResult
-        val pesos = Regex("""\d+(?:[.,]\d{1,2})?""").find(t)?.value?.replace(',', '.')?.toDoubleOrNull() ?: return@rememberLauncherForActivityResult
+        val pesos = Regex("""\d+(?:[.,]\d{1,2})?""").find(t)?.value?.replace(',', '.')?.toDoubleOrNull()
+            ?: run { Toast.makeText(ctx, "No entendí el número: escríbelo con cifras, por ejemplo 45.50", Toast.LENGTH_LONG).show(); return@rememberLauncherForActivityResult }
         MetroRepo.setManual(Math.round(pesos * 100).toInt())
         Toast.makeText(ctx, "Saldo: ${money(MetroRepo.balance)}", Toast.LENGTH_SHORT).show()
     }
     val charge: (Fare) -> Unit = { f ->
-        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        if (MetroRepo.charge(f)) Toast.makeText(ctx, "Te alcanza para menos de 2 viajes: recarga", Toast.LENGTH_LONG).show()
+        if (!canPay(MetroRepo.balance, f)) Toast.makeText(ctx, "Saldo insuficiente para ${f.label}: recarga", Toast.LENGTH_LONG).show()
+        else {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (MetroRepo.charge(f)) Toast.makeText(ctx, "Te alcanza para menos de 2 viajes: recarga", Toast.LENGTH_LONG).show()
+        }
     }
     ToolList { spec ->
         header(spec, "Tarjeta MI")
@@ -276,14 +305,22 @@ fun MetroCardScreen() {
         info(spec, if (b < 0) "Sin saldo" else money(b),
             when {
                 b < 0 -> "Acerca la tarjeta al teléfono con JJAS Tools abierta"
-                ts > 0 -> "${tripsLeft(b)} viajes de Metro · leída ${ago(ts)}"
-                else -> "${tripsLeft(b)} viajes de Metro · escrito a mano"
+                ts > 0 -> "${plural(tripsLeft(b), "viaje", "viajes")} de Metro · leída ${ago(ts)}"
+                else -> "${plural(tripsLeft(b), "viaje", "viajes")} de Metro · escrito a mano"
             })
         if (b >= 0) {
             action(spec, "Cobrar Metro", "−${money(Fare.METRO.cents)}", Icons.Rounded.Train, Tone.TONAL) { charge(Fare.METRO) }
             action(spec, "Cobrar Metrobús", "−${money(Fare.METROBUS.cents)}", Icons.Rounded.DirectionsBus, Tone.TONAL) { charge(Fare.METROBUS) }
             if (MetroRepo.lastCharge > 0) action(spec, "Deshacer último cobro", "+${money(MetroRepo.lastCharge)}",
                 Icons.Rounded.Undo, Tone.VARIANT) { MetroRepo.undoCharge() }
+        }
+        header(spec, "Recargué")
+        listOf(2000, 5000, 10000).forEach { c ->
+            action(spec, "+${money(c)}", null, Icons.Rounded.CreditCard, Tone.VARIANT) {
+                MetroRepo.recharge(c)
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                Toast.makeText(ctx, "Saldo: ${money(MetroRepo.balance)}", Toast.LENGTH_SHORT).show()
+            }
         }
         action(spec, "Escribir saldo", "Si no tienes el teléfono a la mano", Icons.Rounded.Edit, Tone.VARIANT) {
             val ri = RemoteInput.Builder(KEY_BAL).setLabel("Saldo en pesos").build()

@@ -44,6 +44,21 @@ fun clabeValid(s: String): Boolean {
 /** Wi-Fi QR fields escape \ ; , : " (ZXing/Android convention). */
 private fun wifiEscape(s: String) = s.replace(Regex("""([\\;,:"])"""), """\\$1""")
 
+/** Fields you may leave empty (cancel the keyboard = skip): CLABE holder and bank, open Wi‑Fi password. */
+fun isOptional(t: QrType, i: Int): Boolean = (t == QrType.CLABE && i >= 1) || (t == QrType.WIFI && i == 1)
+
+/** Checks one field as soon as it's typed (null = fine), so a wrong digit doesn't cost the other fields. */
+fun fieldError(t: QrType, i: Int, v: String): String? {
+    val s = v.trim()
+    if (s.isEmpty()) return if (isOptional(t, i)) null else "Este dato no puede ir vacío"
+    return when {
+        t == QrType.WHATSAPP -> if (mxPhone(s) == null) "El número debe tener 10 dígitos" else null
+        t == QrType.CLABE && i == 0 -> if (!clabeValid(s)) "La CLABE no es válida: revisa los 18 dígitos" else null
+        t == QrType.CONTACT && i == 1 -> if (mxPhone(s) == null) "El teléfono debe tener 10 dígitos" else null
+        else -> null
+    }
+}
+
 /** What goes inside the QR, or the reason it can't be made (shown on the watch). */
 fun qrPayload(q: QrItem): Result<String> {
     val v = q.values.map { it.trim() }

@@ -140,7 +140,12 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                         nav.navigate("metrotrip") { popUpTo("metro") { inclusive = false } }
                     })
                 }
-                composable("metrotrip") { com.jjas.tools.wear.metro.MetroTripScreen(onDone = { nav.popBackStack("metro", inclusive = false) }) }
+                composable("metrotrip") {
+                    com.jjas.tools.wear.metro.MetroTripScreen(onDone = {
+                        // Opened from the «bajas en la siguiente» notification: Metro may not be behind it.
+                        if (!nav.popBackStack("metro", inclusive = false)) nav.navigate("metro") { popUpTo("metrotrip") { inclusive = true } }
+                    })
+                }
                 composable("metrocard") { com.jjas.tools.wear.metro.MetroCardScreen() }
                 composable("qr") {
                     com.jjas.tools.wear.qr.QrListScreen(onShow = { nav.navigate("qrshow/$it") }, onAdd = { nav.navigate("qradd") },

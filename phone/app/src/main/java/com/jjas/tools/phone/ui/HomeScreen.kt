@@ -126,14 +126,26 @@ private fun RidesCard() {
 @Composable
 private fun MiCardCard() {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     val r by com.jjas.tools.phone.metro.MiCardProbe.result.collectAsState()
     val bal by com.jjas.tools.phone.metro.MiCardProbe.balance.collectAsState()
+    LaunchedEffect(Unit) { com.jjas.tools.phone.metro.MiCardProbe.load(ctx) }
+    // NFC off or missing: say it, with the way to turn it on (it used to just do nothing).
+    val nfc = android.nfc.NfcAdapter.getDefaultAdapter(ctx)
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.tertiaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Tarjeta MI", style = MaterialTheme.typography.titleLarge, color = cs.onTertiaryContainer)
-            bal?.let { (cents, _) ->
+            bal?.let { (cents, ts) ->
                 Text("$%.2f".format(cents / 100.0), style = MaterialTheme.typography.displaySmall, color = cs.onTertiaryContainer)
-                Text("${cents / 500} viajes de Metro", style = MaterialTheme.typography.bodyMedium, color = cs.onTertiaryContainer)
+                val trips = cents / 500
+                Text("$trips ${if (trips == 1) "viaje" else "viajes"} de Metro · leída " +
+                    android.text.format.DateUtils.getRelativeTimeSpanString(ts).toString().lowercase(),
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onTertiaryContainer)
+            }
+            if (nfc == null) Text("Este teléfono no tiene NFC: escribe el saldo en el reloj.", style = MaterialTheme.typography.bodyMedium, color = cs.error)
+            else if (!nfc.isEnabled) {
+                Text("El NFC está apagado: préndelo para leer la tarjeta.", style = MaterialTheme.typography.bodyMedium, color = cs.error)
+                FilledTonalButton(onClick = { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NFC_SETTINGS)) }) { Text("Prender NFC") }
             }
             Text(r.ifEmpty { "Acerca la tarjeta a la parte de atrás del teléfono con esta pantalla abierta: el saldo se manda al reloj." },
                 style = MaterialTheme.typography.bodySmall, color = cs.onTertiaryContainer)

@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
 
     private fun listen() {
         android.nfc.NfcAdapter.getDefaultAdapter(this)?.enableReaderMode(this,
-            { tag -> com.jjas.tools.phone.metro.MiCardProbe.onTag(tag, applicationContext) },
+            { tag -> com.jjas.tools.phone.metro.MiCardProbe.reading(); com.jjas.tools.phone.metro.MiCardProbe.onTag(tag, applicationContext) },
             android.nfc.NfcAdapter.FLAG_READER_NFC_A or android.nfc.NfcAdapter.FLAG_READER_NFC_B or
                 android.nfc.NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null)
     }

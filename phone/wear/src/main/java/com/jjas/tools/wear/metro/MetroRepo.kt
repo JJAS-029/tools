@@ -105,6 +105,23 @@ object MetroRepo {
         return stops[tripPos - 1]
     }
 
+    /** One station back (a double tap in the car); the time alert is rescheduled (usability audit 2, #3). */
+    fun stepBack(now: Long) {
+        if (trip == null || tripPos <= 0) return
+        tripPos--
+        prefs.edit().putInt("tripPos", tripPos).apply()
+        scheduleAlert(now)
+    }
+
+    /** You recharged without the phone at hand: add it (the next card read corrects it anyway). */
+    fun recharge(cents: Int) {
+        if (cents <= 0) return
+        balance = balance.coerceAtLeast(0) + cents; lastCharge = 0
+        prefs.edit().putInt("balance", balance).putInt("lastCharge", 0).apply()
+    }
+
+    fun exactAlarms(): Boolean = app.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
     fun finishTrip() {
         trip = null; tripPos = 0
         prefs.edit().remove("tripFrom").remove("tripTo").remove("tripPos").apply()
@@ -135,7 +152,7 @@ object MetroRepo {
 
     /** The charge in memory only (the caller saves). */
     private fun applyCharge(f: Fare): Boolean {
-        if (balance < 0) return false
+        if (balance < 0 || !canPay(balance, f)) return false // not enough: never charge (or fake) it
         val before = balance
         balance = (balance - f.cents).coerceAtLeast(0)
         lastCharge = before - balance
@@ -186,7 +203,7 @@ object MetroAlarm {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, "metro")
-            .setSmallIcon(R.drawable.ic_stat_bike)
+            .setSmallIcon(R.drawable.ic_stat_metro)
             .setContentTitle(title).setContentText(text)
             .setContentIntent(open).setAutoCancel(true)
             .setSilent(true) // the receiver already vibrates: one vibration, not two (H5)

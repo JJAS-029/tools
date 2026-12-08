@@ -45,6 +45,17 @@ class QrCalcTest {
     }
 
     @Test
+    fun eachFieldIsCheckedRightAway() {
+        assertEquals("La CLABE no es válida: revisa los 18 dígitos", fieldError(QrType.CLABE, 0, "1234"))
+        assertEquals(null, fieldError(QrType.CLABE, 0, withCheck("00218000000000001")))
+        assertEquals(null, fieldError(QrType.CLABE, 1, "")) // holder: optional
+        assertEquals(null, fieldError(QrType.WIFI, 1, "")) // open network
+        assertEquals("Este dato no puede ir vacío", fieldError(QrType.WIFI, 0, " "))
+        assertTrue(isOptional(QrType.CLABE, 2))
+        assertFalse(isOptional(QrType.WHATSAPP, 0))
+    }
+
+    @Test
     fun captionSaysWhatItIs() {
         val clabe = withCheck("00218000000000001")
         assertEquals("Cuenta CLABE · Banco X\n$clabe",

@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,57 +109,70 @@ fun QrListScreen(onShow: (Int) -> Unit, onAdd: () -> Unit, onEdit: (Int) -> Unit
 
 private const val KEY_FIELD = "field"
 
-/** Pick a type, then type (or dictate) each field; the QR is checked before saving. */
+/**
+ * Pick a type, then type (or dictate) each field. Each field is checked as soon as it's
+ * typed and only that one is asked again; optional ones can be skipped (cancel the
+ * keyboard). Survives the keyboard screen recreating this one (usability audit 2, #2).
+ */
 @Composable
 fun QrAddScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(Unit) { QrRepo.init(ctx) }
-    var type by remember { mutableStateOf<QrType?>(null) }
-    var values by remember { mutableStateOf<List<String>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var typeName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var values by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<String>()) }
+    var error by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val type = typeName?.let { QrType.valueOf(it) }
 
-    fun askField(t: QrType, i: Int, launch: (android.content.Intent) -> Unit) {
-        val label = if (i < t.fields.size) t.fields[i] else "Nombre para verlo en el reloj"
-        val ri = RemoteInput.Builder(KEY_FIELD).setLabel(label).build()
-        launch(RemoteInputIntentHelper.createActionRemoteInputIntent().also { RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(ri)) })
-    }
+    fun labelOf(t: QrType, i: Int) = if (i < t.fields.size) t.fields[i] + (if (isOptional(t, i)) " (opcional)" else "")
+        else "Nombre para verlo en el reloj"
 
-    lateinit var next: (android.content.Intent) -> Unit
+    lateinit var ask: (QrType, Int) -> Unit
     val typer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val t = type ?: return@rememberLauncherForActivityResult
+        val i = values.size
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_FIELD)?.toString()
-        if (text == null) return@rememberLauncherForActivityResult // cancelled: stays on this step
-        values = values + text
-        if (values.size < t.fields.size) { askField(t, values.size, next); return@rememberLauncherForActivityResult }
-        if (values.size == t.fields.size) {
-            // Check it can be made before asking for the name.
-            val check = qrPayload(QrItem("", t, values))
-            if (check.isFailure) { error = check.exceptionOrNull()?.message; values = emptyList(); return@rememberLauncherForActivityResult }
-            askField(t, values.size, next)
+        if (i < t.fields.size) {
+            // Cancelled: an optional field is skipped; a required one waits on this screen («Continuar»).
+            val v = text ?: if (isOptional(t, i)) "" else return@rememberLauncherForActivityResult
+            fieldError(t, i, v)?.let { error = it; return@rememberLauncherForActivityResult }
+            error = null
+            values = values + v.trim()
+            ask(t, values.size)
             return@rememberLauncherForActivityResult
         }
-        // Last one: the name (empty → the type's name).
-        QrRepo.add(QrItem(text.trim().ifEmpty { t.label }, t, values.dropLast(1)))
+        // Last: the name (cancel or empty → the type's name).
+        QrRepo.add(QrItem(text?.trim().orEmpty().ifEmpty { t.label }, t, values))
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         Toast.makeText(ctx, "QR guardado", Toast.LENGTH_SHORT).show()
+        typeName = null; values = emptyList()
         onDone()
     }
-    next = { typer.launch(it) }
+    ask = { t, i ->
+        val ri = RemoteInput.Builder(KEY_FIELD).setLabel(labelOf(t, i)).build()
+        typer.launch(RemoteInputIntentHelper.createActionRemoteInputIntent().also { RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(ri)) })
+    }
 
     ToolList { spec ->
         header(spec, "Nuevo QR")
-        error?.let { info(spec, it, "Vuelve a intentarlo") }
-        val t = type
-        if (t != null && values.isEmpty() && error != null) {
-            action(spec, "Corregir ${t.label}", null, Icons.Rounded.Edit, Tone.FILLED) {
-                error = null; askField(t, 0, next)
+        if (type != null) {
+            val i = values.size
+            info(spec, type.label, "Paso ${i + 1} de ${type.fields.size + 1}" + (error?.let { " · $it" } ?: ""))
+            action(spec, if (error != null) "Corregir" else "Continuar", labelOf(type, i), Icons.Rounded.Edit, Tone.FILLED) {
+                ask(type, i)
             }
+            if (i < type.fields.size && isOptional(type, i)) action(spec, "Omitir", "Dejarlo vacío", Icons.Rounded.Edit, Tone.VARIANT) {
+                error = null; values = values + ""; ask(type, values.size)
+            }
+            if (i > 0) action(spec, "Corregir el anterior", labelOf(type, i - 1), Icons.Rounded.Edit, Tone.VARIANT) {
+                error = null; values = values.dropLast(1); ask(type, values.size)
+            }
+            header(spec, "Otro tipo")
         }
         QrType.entries.forEach { qt ->
             action(spec, qt.label, qt.fields.joinToString(" · "), TYPE_ICONS[qt] ?: Icons.Rounded.QrCode2, Tone.TONAL) {
-                type = qt; values = emptyList(); error = null
-                askField(qt, 0, next)
+                typeName = qt.name; values = emptyList(); error = null
+                ask(qt, 0)
             }
         }
     }
@@ -208,6 +224,9 @@ fun QrShowScreen(start: Int) {
     // Tied to the lifecycle: going home or covering the screen restores it at once (battery audit 6, H1).
     val view = LocalView.current
     var taps by remember { mutableIntStateOf(0) }
+    var crown by remember { mutableStateOf(0f) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     com.jjas.tools.wear.ui.WhileVisible(idx, taps, matrix != null) {
         if (matrix == null) return@WhileVisible
         val w = (view.context as? Activity)?.window ?: return@WhileVisible
@@ -223,12 +242,21 @@ fun QrShowScreen(start: Int) {
     val px = LocalConfiguration.current.screenWidthDp
     // Black screen with a white square only around the QR (its quiet zone): far fewer lit pixels (H2).
     Box(
-        Modifier.fillMaxSize().background(Color.Black).clickable(
-            interactionSource = remember { MutableInteractionSource() }, indication = null,
-        ) {
-            taps++
-            if (items.size > 1) { idx = (idx + 1) % items.size; longBuzzShort(ctx) }
-        },
+        Modifier.fillMaxSize().background(Color.Black)
+            // A tap only keeps it bright (an accidental tap never switches to another account).
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { taps++ }
+            // The crown switches between your QRs (a deliberate gesture).
+            .onRotaryScrollEvent { e ->
+                if (items.size > 1) {
+                    crown += e.verticalScrollPixels
+                    if (kotlin.math.abs(crown) > 60f) {
+                        idx = Math.floorMod(idx + (if (crown > 0) 1 else -1), items.size)
+                        crown = 0f; taps++; longBuzzShort(ctx)
+                    }
+                }
+                true
+            }
+            .focusRequester(focus).focusable(),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -237,14 +265,15 @@ fun QrShowScreen(start: Int) {
                 textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
             // Below the system clock and inside the circle: smaller title, QR and caption.
             else -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 14.dp)) {
-                Text(q.name, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Text(q.name, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
                 Box(Modifier.padding(vertical = 4.dp).background(Color.White).padding(8.dp)) {
                     QrCanvas(matrix, Modifier.size((px * 0.5f).dp))
                 }
                 // What it is, in small letters (for whoever scans it, and to tell your CLABEs apart).
                 Text(qrCaption(q), color = Color.LightGray, style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center)
-                if (items.size > 1) Text("${idx + 1}/${items.size} · toca", color = Color.Gray,
+                if (items.size > 1) Text("${idx + 1}/${items.size} · gira la corona", color = Color.Gray,
                     style = MaterialTheme.typography.labelSmall)
             }
         }

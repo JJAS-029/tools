@@ -48,6 +48,16 @@ class MetroDataTest {
     }
 
     @Test
+    fun legDuringTheTrip() {
+        val r = findRoute("Zapata", "Insurgentes")!!
+        assertEquals("3", legAt(r, 0).line)
+        assertEquals("1", legAt(r, r.legs[0].stops).line) // after Balderas: L1
+        assertEquals("1 viaje", plural(1, "viaje", "viajes"))
+        assertEquals("6 viajes", plural(6, "viaje", "viajes"))
+        assertFalse(canPay(450))
+    }
+
+    @Test
     fun noRoute() {
         assertNull(findRoute("Zapata", "Zapata"))
         assertNull(findRoute("Zapata", "Atlantis"))

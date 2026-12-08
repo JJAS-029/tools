@@ -132,8 +132,20 @@ fun stopsOf(r: Route): List<Stop> = r.legs.flatMapIndexed { li, leg ->
     seq.mapIndexed { i, st -> Stop(st, leg.line, transferHere = i == seq.size - 1 && li < r.legs.size - 1) }
 }
 
+/** The leg you're on after passing [pos] stations (for «Línea 1 · dir. Observatorio» during the trip). */
+fun legAt(r: Route, pos: Int): Leg {
+    var acc = 0
+    for (l in r.legs) { acc += l.stops; if (pos < acc) return l }
+    return r.legs.last()
+}
+
+/** "1 viaje" / "3 viajes". */
+fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
+
 // ---------- Tarjeta MI (balance in cents: the card itself counts in cents) ----------
 enum class Fare(val label: String, val cents: Int) { METRO("Metro", 500), METROBUS("Metrobús", 600), CABLEBUS("Cablebús", 700), TREN("Tren Ligero", 300) }
+
+fun canPay(balanceCents: Int, fare: Fare = Fare.METRO): Boolean = balanceCents >= fare.cents
 
 fun tripsLeft(balanceCents: Int, fare: Fare = Fare.METRO): Int = (balanceCents / fare.cents).coerceAtLeast(0)
 
