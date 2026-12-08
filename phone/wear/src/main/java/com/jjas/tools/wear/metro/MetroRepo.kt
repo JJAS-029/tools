@@ -161,8 +161,11 @@ object MetroAlarm {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     fun schedule(ctx: Context, at: Long, dest: String) {
-        // Inexact and allowed while idle: no exact-alarm permission, a minute late is fine here.
-        ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(ctx, dest))
+        // Exact: an inexact alarm got a 27-minute window in the test (it would warn after your stop).
+        // One alarm per trip, rescheduled only when you advance: no battery cost to speak of.
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(ctx, dest))
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(ctx, dest))
     }
 
     fun cancel(ctx: Context) = ctx.getSystemService(AlarmManager::class.java).cancel(pending(ctx))

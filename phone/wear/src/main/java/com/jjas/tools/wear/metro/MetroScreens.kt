@@ -134,8 +134,9 @@ fun MetroPickStationScreen(slot: String, lineId: String, onDone: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val ln = line(lineId) ?: return
     val current = if (slot == "from") MetroRepo.from else MetroRepo.to
+    // Not circular: a line has two ends (Universidad never shows up above Indios Verdes).
     val state = rememberPickerState(initialNumberOfOptions = ln.stations.size,
-        initiallySelectedIndex = ln.stations.indexOf(current).coerceAtLeast(0))
+        initiallySelectedIndex = ln.stations.indexOf(current).coerceAtLeast(0), shouldRepeatOptions = false)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     ScreenScaffold {
@@ -146,7 +147,10 @@ fun MetroPickStationScreen(slot: String, lineId: String, onDone: () -> Unit) {
                 contentDescription = { ln.stations[state.selectedOptionIndex] },
                 modifier = Modifier.size(width = 190.dp, height = 110.dp).focusRequester(focus),
             ) { i ->
-                Text(ln.stations[i], style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2)
+                // The one you're about to pick, in the line's color; the rest, gray.
+                val sel = i == state.selectedOptionIndex
+                Text(ln.stations[i], style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2,
+                    color = if (sel) Color(ln.color) else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(6.dp))
             Button(onClick = {
@@ -154,7 +158,7 @@ fun MetroPickStationScreen(slot: String, lineId: String, onDone: () -> Unit) {
                 if (slot == "from") MetroRepo.from = st else MetroRepo.to = st
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 onDone()
-            }, label = { Text("Elegir") })
+            }, label = { Text("Elegir ${ln.stations[state.selectedOptionIndex]}", maxLines = 1) })
         }
     }
 }

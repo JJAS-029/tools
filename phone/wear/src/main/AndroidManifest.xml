@@ -3,6 +3,8 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Metro: the single «bajas en la siguiente» alarm of a trip must be on time (personal app). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Koala: your steps and sleep (Health Services) feed it. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- Lugares: distance and direction to saved spots (only while the screen is open). -->

@@ -19,7 +19,8 @@
 | ✅ | Batería: 4 auditorías de Gemini (EGM) y 5 tandas de arreglos; veredicto «lista» | hecho (docs/auditorias) |
 | ✅ | Fase 6 · Bici Kit: odómetro de rodadas y viajes, mantenimiento por km (aviso al registrar un viaje), checklist diario | hecho 2026-12-02 |
 | 🗑️ | Gym (KeepStrong): retirado 2026-12-07, KeepStrong ya tiene app oficial para Wear OS que guarda las sesiones | ver docs/designs/gym-boceto.md |
-| ⬜ | Fase 6 · Metro CDMX, Mi jornada, Dividir cuenta, QR, Anki (Agua descartada) | bocetos en docs/designs/fase6-bocetos.md |
+| ✅ | Metro CDMX: rutas sin red, viaje con aviso al bajar (toque y alarma exacta), cobro automático y Tarjeta MI con saldo leído por NFC en el teléfono (Calypso, sin llaves) · QR con CLABE/enlaces | hecho 2026-12-07 · docs/designs/metro-boceto.md |
+| ⬜ | Fase 6 · Mi jornada, Dividir cuenta, Anki | bocetos en docs/designs/fase6-bocetos.md |
 | ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
 | 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets | pendiente |
 
