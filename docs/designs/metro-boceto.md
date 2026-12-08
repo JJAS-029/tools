@@ -103,8 +103,17 @@ un viaje. Cumple el [estándar](../standards/bateria-wear.md) (U1/D1/D2).
 - `metro/MetroScreens.kt` (inicio, líneas, estación, ruta, en viaje, tarjeta).
 - `metro/MetroAlarm.kt` (alarma única del aviso).
 
-## Decisiones abiertas (para ti)
-1. ¿Aviso al bajar **manual**, **por tiempo** o **ambos**? (Boceto: ambos.)
-2. ¿«Empezar viaje» cobra la tarjeta automáticamente?
-3. ¿Qué favoritos fijos de inicio? (sin datos personales en el repo: se crean en
-   el reloj).
+## Decisiones (2026-12-07)
+1. Aviso al bajar: **ambos** (manual y por tiempo).
+2. «Empezar viaje» **cobra la tarjeta automáticamente**.
+3. Favoritos: ninguno fijo en el repo (datos personales); se guardan en el reloj con
+   «☆ Guardar favorito».
+
+## Saldo de partida: leer la Tarjeta MI con NFC (por probar)
+App CDMX y Mercado Pago leen el saldo al acercar la tarjeta al teléfono (NFC). Idea:
+la app del teléfono lee el saldo y lo manda al reloj (Data Layer, como las rodadas); el
+reloj descuenta cada viaje y se corrige cada vez que vuelves a acercar la tarjeta (por
+ejemplo tras recargar). Falta comprobar qué chip trae la tarjeta y si el saldo se puede
+leer sin las llaves del operador: **solo se lee lo que la tarjeta deja leer libremente;
+nunca se intentan romper llaves**. Si no se puede, el saldo se escribe a mano una vez
+(viéndolo en App CDMX o Mercado Pago) y el reloj descuenta desde ahí.
