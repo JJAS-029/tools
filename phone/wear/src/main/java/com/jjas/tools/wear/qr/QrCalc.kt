@@ -93,7 +93,7 @@ fun qrCaption(q: QrItem): String {
     return when (q.type) {
         QrType.WHATSAPP -> "WhatsApp · escanea para escribirme"
         QrType.CLABE -> "Cuenta CLABE" + (if (at(2).isNotEmpty()) " · ${at(2)}" else "") +
-            "\n" + digits(at(0)).chunked(4).joinToString(" ")
+            "\n" + digits(at(0)) // all 18 together, without spaces: easier to copy
         QrType.WIFI -> "Wi‑Fi · ${at(0)}"
         QrType.CONTACT -> "Contacto · ${at(0)}"
         QrType.TEXT -> linkHost(at(0))?.let { "Enlace · $it" } ?: "Texto"

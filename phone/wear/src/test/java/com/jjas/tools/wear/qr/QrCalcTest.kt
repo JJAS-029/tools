@@ -47,7 +47,7 @@ class QrCalcTest {
     @Test
     fun captionSaysWhatItIs() {
         val clabe = withCheck("00218000000000001")
-        assertEquals("Cuenta CLABE · Banco X\n${clabe.chunked(4).joinToString(" ")}",
+        assertEquals("Cuenta CLABE · Banco X\n$clabe",
             qrCaption(QrItem("C", QrType.CLABE, listOf(clabe, "", "Banco X"))))
         assertEquals("Enlace · ejemplo.org", qrCaption(QrItem("L", QrType.TEXT, listOf("https://www.ejemplo.org/a?b=1"))))
         assertEquals("Texto", qrCaption(QrItem("T", QrType.TEXT, listOf("hola"))))

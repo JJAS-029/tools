@@ -58,6 +58,7 @@ fun HomeScreen() {
         ) {
             item { Header() }
             item { RidesCard() }
+            item { MiCardCard() }
         }
     }
 }
@@ -117,6 +118,21 @@ private fun RidesCard() {
             st.rides.take(8).forEach {
                 Text(rideLine(it), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
             }
+        }
+    }
+}
+
+/** Tarjeta MI (test): bring the card to the back of the phone with the app open. */
+@Composable
+private fun MiCardCard() {
+    val cs = MaterialTheme.colorScheme
+    val r by com.jjas.tools.phone.metro.MiCardProbe.result.collectAsState()
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.tertiaryContainer) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Tarjeta MI (prueba)", style = MaterialTheme.typography.titleLarge, color = cs.onTertiaryContainer)
+            Text(if (r.isEmpty()) "Acerca la tarjeta a la parte de atrás del teléfono con esta pantalla abierta."
+                else r, style = MaterialTheme.typography.bodySmall, color = cs.onTertiaryContainer,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         }
     }
 }

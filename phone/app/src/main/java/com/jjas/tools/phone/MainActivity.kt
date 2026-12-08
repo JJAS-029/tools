@@ -17,4 +17,31 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent { JJASToolsTheme { HomeScreen() } }
     }
+
+    // NFC turned on from the quick panel while the app is open: start listening without a restart.
+    private val nfcOn = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            if (i.getIntExtra(android.nfc.NfcAdapter.EXTRA_ADAPTER_STATE, 0) == android.nfc.NfcAdapter.STATE_ON) listen()
+        }
+    }
+
+    // Tarjeta MI test reader: NFC only while the app is in front (nothing in the background).
+    override fun onResume() {
+        super.onResume()
+        registerReceiver(nfcOn, android.content.IntentFilter(android.nfc.NfcAdapter.ACTION_ADAPTER_STATE_CHANGED))
+        listen()
+    }
+
+    private fun listen() {
+        android.nfc.NfcAdapter.getDefaultAdapter(this)?.enableReaderMode(this,
+            { tag -> com.jjas.tools.phone.metro.MiCardProbe.onTag(tag) },
+            android.nfc.NfcAdapter.FLAG_READER_NFC_A or android.nfc.NfcAdapter.FLAG_READER_NFC_B or
+                android.nfc.NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        runCatching { unregisterReceiver(nfcOn) }
+        android.nfc.NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this)
+    }
 }
