@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Watch
@@ -47,10 +48,12 @@ import com.jjas.tools.wear.ui.WavyRing
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
 import com.jjas.tools.wear.ui.info
+import com.jjas.tools.wear.ui.note
 import com.jjas.tools.wear.ui.longBuzz
 
 private val TRACK = Color(0xFF2F2A35)
-private val USE_ICONS = listOf(Icons.Rounded.Work, Icons.Rounded.Work, Icons.Rounded.Home, Icons.Rounded.ShoppingBag)
+// Way to work, way back home, Casa Koala, errands: one icon per idea.
+private val USE_ICONS = listOf(Icons.Rounded.Work, Icons.Rounded.Home, Icons.Rounded.Pets, Icons.Rounded.ShoppingBag)
 
 private fun now() = System.currentTimeMillis()
 
@@ -106,7 +109,7 @@ fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit, onKit: () -> Unit) {
             )
         }
         if (!s.charged) {
-            info(spec, "Sin carga", "Toca Cargué 100%")
+            info(spec, "Sin carga", "Mantén «Cargué 100%» al cargarla")
         } else {
             info(spec,
                 if (s.etaTs > 0) fmtWhen(s.etaTs, t) else "Calculando",
@@ -140,7 +143,7 @@ fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit, onKit: () -> Unit) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         }
         // Resets the trips: hold to confirm (a stray tap while scrolling used to wipe them).
-        action(spec, "Cargué 100%", "Mantén presionado · reinicia la cuenta", Icons.Rounded.BatteryChargingFull, Tone.FILLED,
+        action(spec, "Cargué 100%", "Mantén presionado · reinicia la cuenta", Icons.Rounded.BatteryChargingFull, Tone.VARIANT,
             onLongClick = {
                 BattRepo.updateBike { bikeCharge(it, now()) }
                 longBuzz(ctx)
@@ -148,7 +151,7 @@ fun BikeScreen(onEdit: (Int) -> Unit, onRide: () -> Unit, onKit: () -> Unit) {
         action(spec, "Autonomía", "${b.rangeKm} km por carga", Icons.Rounded.Tune, Tone.VARIANT) {
             onEdit(-1)
         }
-        info(spec, "Tip", "Mantén un viaje para editar sus km")
+        note("Consejo: mantén un viaje para editar sus km")
     }
 }
 
@@ -179,22 +182,22 @@ fun WatchBatScreen() {
             )
         }
         if (!s.charged) {
-            info(spec, "Sin carga", "Toca Lo cargué")
+            info(spec, "Sin carga", "Mantén «Lo cargué» al quitarlo del cargador")
         } else {
             info(spec, if (s.etaTs > 0) fmtWhen(s.etaTs, t) else "Midiendo",
-                if (s.etaTs > 0) "Se acaba la pila" else "Faltan ~2 h de datos")
+                if (s.etaTs > 0) "Se acaba la batería" else "Faltan ~2 h de datos")
             if (s.rate > 0) {
                 info(spec, "~${s.rate} %/h", if (s.measured) "Consumo actual" else "Cargas anteriores")
             }
             info(spec, "Hace ${fmtDur(s.sinceMs)}", "Carga · desde ${w.chargeLevel}%")
         }
-        action(spec, "Lo cargué", "Mantén presionado · marca la carga", Icons.Rounded.BatteryChargingFull, Tone.FILLED,
+        action(spec, "Lo cargué", "Mantén presionado · marca la carga", Icons.Rounded.BatteryChargingFull, Tone.VARIANT,
             onLongClick = {
                 reading = BattRepo.readBattery(ctx)
                 BattRepo.updateWatch { watchCharge(it, reading.first, now()) }
                 longBuzz(ctx)
             }) { android.widget.Toast.makeText(ctx, "Mantén presionado para marcar la carga", android.widget.Toast.LENGTH_SHORT).show() }
-        info(spec, "Tip", "Ábrela al quitarlo del cargador")
+        note("Consejo: ábrela al quitar el reloj del cargador")
     }
 }
 

@@ -124,7 +124,8 @@ fun NeedsBars(m: Mirror) {
 @Composable
 private fun NeedBar(label: String, value: Int, color: Color, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+        // The number too: the color is never the only clue.
+        Text("$label $value%", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(
             Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))

@@ -63,7 +63,7 @@ fun RideScreen() {
         if (l.active) {
             info(spec, "${"%.0f".format(l.speedMs * 3.6)} km/h",
                 "${fmtDur(now - l.startTs)}${if (!l.gps && l.meters == 0.0) " · buscando GPS…" else ""}")
-            action(spec, "Terminar", "Mantén presionado · descuenta los km", Icons.Rounded.Stop, Tone.FILLED,
+            action(spec, "Terminar", "Mantén presionado · descuenta los km", Icons.Rounded.Stop, Tone.VARIANT,
                 onLongClick = {
                     com.jjas.tools.wear.ui.longBuzz(ctx)
                     RideService.stop(ctx)

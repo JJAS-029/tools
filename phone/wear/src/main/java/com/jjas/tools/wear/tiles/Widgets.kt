@@ -250,6 +250,7 @@ class AgentsWidget : GlanceWearWidget() {
         val color = Color(com.jjas.tools.wear.desk.quotaArgb(pct, com.jjas.tools.wear.desk.CLAUDE_ARGB))
         val title = when {
             d == null -> "Sin datos de la PC"
+            System.currentTimeMillis() - d.ts > 10 * 60_000L -> "Sin conexión con la PC"
             d.needs != null -> "Claude te necesita"
             d.who != null -> "${d.who} trabaja"
             else -> "Nadie trabaja"
@@ -264,7 +265,7 @@ class AgentsWidget : GlanceWearWidget() {
         val big = large(params)
         return doc {
             if (big) LargeCard(context, "agents", { Ring(pct, color, value, 72) }, title,
-                d?.claudeWeek?.let { "Semana ${it.freePct}% libre" } ?: sub)
+                (if (d != null && System.currentTimeMillis() - d.ts > 10 * 60_000L) null else d?.claudeWeek?.let { "Semana ${it.freePct}% libre" }) ?: sub)
             else SmallCard(context, "agents", { Ring(pct, color, value, 44) }, title, sub)
         }
     }

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,6 +61,7 @@ import com.jjas.tools.wear.ui.WavyRing
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
 import com.jjas.tools.wear.ui.info
+import com.jjas.tools.wear.ui.note
 import com.jjas.tools.wear.ui.longBuzz
 
 private fun color(id: String) = Color(line(id)?.color ?: 0xFF888888)
@@ -70,8 +72,11 @@ private fun TransformingLazyColumnScope.lineButton(
 ) = item {
     Button(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = Color(ln.color), contentColor = Color.Black,
-            secondaryContentColor = Color.Black.copy(alpha = 0.75f), iconColor = Color.Black),
+        colors = Color(ln.color).let { bg ->
+            // Readable on every line color: dark text on light lines, white on dark ones.
+            val fg = if (bg.luminance() > 0.4f) Color.Black else Color.White
+            ButtonDefaults.buttonColors(containerColor = bg, contentColor = fg, secondaryContentColor = fg.copy(alpha = 0.8f), iconColor = fg)
+        },
         modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
         transformation = SurfaceTransformation(spec),
         icon = { Icon(Icons.Rounded.Train, contentDescription = null) },
@@ -129,7 +134,7 @@ fun MetroScreen(onPick: (String) -> Unit, onRoute: () -> Unit, onTrip: () -> Uni
         val b = MetroRepo.balance
         action(spec, "Tarjeta MI", if (b < 0) "Acerca la tarjeta al teléfono" else "${money(b)} · ${plural(tripsLeft(b), "viaje", "viajes")} de Metro",
             Icons.Rounded.CreditCard, Tone.VARIANT) { onCard() }
-        if (MetroRepo.favorites.isNotEmpty()) info(spec, "Tip", "Mantén un favorito para borrarlo")
+        if (MetroRepo.favorites.isNotEmpty()) note("Consejo: mantén un favorito para borrarlo")
     }
 }
 
@@ -154,7 +159,8 @@ fun MetroPickStationScreen(slot: String, lineId: String, onDone: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     ScreenScaffold {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(ln.name, style = MaterialTheme.typography.titleMedium, color = Color(ln.color))
             Picker(
                 state = state,
@@ -234,7 +240,7 @@ fun MetroTripScreen(onDone: () -> Unit) {
                 WavyRing(pct = pos * 100 / stops.size.coerceAtLeast(1), color = color(next?.line ?: r.legs.last().line),
                     track = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(76.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (next == null) "Llegaste" else "faltan $left", style = MaterialTheme.typography.titleMedium)
+                    Text(if (next == null) "¡Llegaste!" else "Faltan $left", style = MaterialTheme.typography.titleMedium)
                     Text(r.to, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1)
                 }

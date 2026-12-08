@@ -65,13 +65,24 @@ fun TransformingLazyColumnScope.info(spec: TransformationSpec, title: String, su
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        Text(
+        if (sub.isNotEmpty()) Text(
             sub,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/** A tip or explanation at the foot of a screen: small and quiet (not the weight of a key value). */
+fun TransformingLazyColumnScope.note(text: String) = item {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 }
 
 fun TransformingLazyColumnScope.action(

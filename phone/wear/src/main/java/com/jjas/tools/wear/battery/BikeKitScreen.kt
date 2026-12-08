@@ -56,7 +56,7 @@ fun BikeKitScreen() {
             val ok = i in checks
             action(spec, name, if (ok) "Listo" else "Toca para marcar",
                 if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                if (ok) Tone.FILLED else Tone.VARIANT) {
+                if (ok) Tone.VARIANT else Tone.TONAL) {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 KitRepo.toggleCheck(i)
                 if (KitRepo.checks.size == CHECK_ITEMS.size) longBuzz(ctx)

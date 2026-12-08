@@ -47,6 +47,7 @@ import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
 import com.jjas.tools.wear.ui.info
+import com.jjas.tools.wear.ui.note
 import com.jjas.tools.wear.ui.longBuzz
 
 private val ICONS = mapOf(
@@ -219,6 +220,6 @@ fun PlaceGoScreen(idx: Int) {
                     android.widget.Toast.makeText(ctx, "Ubicación actualizada", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }) { android.widget.Toast.makeText(ctx, "Mantén presionado para actualizar", android.widget.Toast.LENGTH_SHORT).show() }
-        info(spec, "Tip", "La flecha apunta según hacia dónde ves el reloj")
+        note("Consejo: la flecha apunta según hacia dónde ves el reloj")
     }
 }

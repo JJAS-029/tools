@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Button
@@ -102,7 +103,7 @@ private fun RidesCard() {
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("Rodadas de bici", style = MaterialTheme.typography.titleLarge, color = cs.onSecondaryContainer)
-                    Text("Los km reales de Samsung Health se descuentan de la pila de la bici en el reloj.",
+                    Text("Los km reales de Samsung Health se descuentan de la batería de la bici en el reloj.",
                         style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
                 }
             }
@@ -134,7 +135,15 @@ private fun MiCardCard() {
     val nfc = android.nfc.NfcAdapter.getDefaultAdapter(ctx)
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.tertiaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Tarjeta MI", style = MaterialTheme.typography.titleLarge, color = cs.onTertiaryContainer)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShapeTile(M3Shapes.Clover, cs.tertiary, Icons.Rounded.CreditCard, cs.onTertiary)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("Tarjeta MI", style = MaterialTheme.typography.titleLarge, color = cs.onTertiaryContainer)
+                    Text("El saldo real de tu tarjeta, para el Metro en el reloj.", style = MaterialTheme.typography.bodySmall,
+                        color = cs.onTertiaryContainer)
+                }
+            }
             bal?.let { (cents, ts) ->
                 Text("$%.2f".format(cents / 100.0), style = MaterialTheme.typography.displaySmall, color = cs.onTertiaryContainer)
                 val trips = cents / 500

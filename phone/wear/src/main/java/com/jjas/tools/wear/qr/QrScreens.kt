@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -61,6 +62,7 @@ import com.jjas.tools.wear.ui.ToolList
 import com.jjas.tools.wear.ui.action
 import com.jjas.tools.wear.ui.header
 import com.jjas.tools.wear.ui.info
+import com.jjas.tools.wear.ui.note
 import com.jjas.tools.wear.ui.longBuzz
 import kotlinx.coroutines.delay
 
@@ -86,7 +88,7 @@ object QrRepo {
 }
 
 private val TYPE_ICONS = mapOf(
-    QrType.WHATSAPP to Icons.Rounded.Contacts, QrType.CLABE to Icons.Rounded.Payments,
+    QrType.WHATSAPP to Icons.Rounded.Chat, QrType.CLABE to Icons.Rounded.Payments,
     QrType.WIFI to Icons.Rounded.Wifi, QrType.CONTACT to Icons.Rounded.Contacts, QrType.TEXT to Icons.Rounded.Link,
 )
 
@@ -103,7 +105,7 @@ fun QrListScreen(onShow: (Int) -> Unit, onAdd: () -> Unit, onEdit: (Int) -> Unit
                 onLongClick = { onEdit(i) }) { onShow(i) }
         }
         action(spec, "Agregar QR", "Tus datos se quedan solo en el reloj", Icons.Rounded.Add, Tone.FILLED) { onAdd() }
-        if (QrRepo.items.isNotEmpty()) info(spec, "Tip", "Mantén un QR para renombrarlo o borrarlo")
+        if (QrRepo.items.isNotEmpty()) note("Consejo: mantén un QR para renombrarlo o borrarlo")
     }
 }
 

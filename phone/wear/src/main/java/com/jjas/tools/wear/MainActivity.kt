@@ -82,13 +82,14 @@ class MainActivity : ComponentActivity() {
 
 private data class Tool(val name: String, val icon: ImageVector, val route: String?)
 
+// Ordered by daily use (design audit #8). Bici Kit also lives inside Baterías › Bici.
 private val TOOLS = listOf(
-    Tool("Baterías", Icons.Rounded.BatteryChargingFull, "battery"),
-    Tool("Lugares", Icons.Rounded.Place, "places"),
     Tool("Koala y agentes", Icons.Rounded.Pets, "koala"),
-    Tool("Bici Kit", Icons.Rounded.Build, "bikekit"),
-    Tool("QR", Icons.Rounded.QrCode2, "qr"),
+    Tool("Baterías", Icons.Rounded.BatteryChargingFull, "battery"),
     Tool("Metro CDMX", Icons.Rounded.Train, "metro"),
+    Tool("QR", Icons.Rounded.QrCode2, "qr"),
+    Tool("Lugares", Icons.Rounded.Place, "places"),
+    Tool("Bici Kit", Icons.Rounded.Build, "bikekit"),
 )
 
 @Composable
@@ -115,8 +116,9 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                 composable("bikekit") { com.jjas.tools.wear.battery.BikeKitScreen() }
                 composable("ride") { com.jjas.tools.wear.battery.RideScreen() }
                 // Koala and agents are one screen now (widgets and notifications use both routes).
-                composable("koala") { AgentsScreen() }
-                composable("agents") { AgentsScreen() }
+                composable("koala") { AgentsScreen(onPcSettings = { nav.navigate("agentspc") }) }
+                composable("agents") { AgentsScreen(onPcSettings = { nav.navigate("agentspc") }) }
+                composable("agentspc") { AgentsScreen(pcOnly = true) }
                 composable("places") { PlacesScreen(onGo = { nav.navigate("placego/$it") }) }
                 composable("placego/{idx}") { e ->
                     PlaceGoScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0)
@@ -168,17 +170,12 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
 private fun MenuScreen(open: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var note by remember { mutableStateOf("Tus herramientas") }
     ToolList { spec ->
         header(spec, "JJAS Tools")
-        info(spec, note, "")
         TOOLS.forEach { t ->
             action(spec, t.name, icon = t.icon) {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                if (t.route != null) open(t.route) else {
-                    note = "${t.name}: pronto"
-                    android.widget.Toast.makeText(ctx, "${t.name}: pronto", android.widget.Toast.LENGTH_SHORT).show()
-                }
+                t.route?.let(open)
             }
         }
     }
