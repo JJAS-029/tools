@@ -82,6 +82,15 @@
                 <data android:scheme="wear" android:host="*" android:path="/metro/card" />
             </intent-filter>
         </service>
+        <!-- The phone's wallpaper colors, so watch and phone look like one app. -->
+        <service
+            android:name=".ui.ThemeService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:path="/theme/colors" />
+            </intent-filter>
+        </service>
         <receiver
             android:name=".metro.MetroAlarmReceiver"
             android:exported="false" />

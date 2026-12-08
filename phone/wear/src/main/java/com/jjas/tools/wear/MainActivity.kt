@@ -94,7 +94,12 @@ private val TOOLS = listOf(
 
 @Composable
 fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
-    MaterialTheme {
+    // Colors from the watch face (dynamic color, like the phone's wallpaper); default palette if the watch has none.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Galaxy watches don't share them: then the phone's wallpaper colors (ThemeRepo).
+    LaunchedEffect(Unit) { com.jjas.tools.wear.ui.ThemeRepo.init(ctx) }
+    val scheme = androidx.wear.compose.material3.dynamicColorScheme(ctx) ?: com.jjas.tools.wear.ui.ThemeRepo.scheme
+    MaterialTheme(colorScheme = scheme ?: androidx.wear.compose.material3.ColorScheme()) {
         AppScaffold {
             val nav = rememberSwipeDismissableNavController()
             LaunchedEffect(startRoute) {

@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         RideSync.load(this)
+        com.jjas.tools.phone.ui.theme.ThemeSync.send(this) // wallpaper colors → watch (only if they changed)
         // The periodic check is scheduled by the first sync that has access (RideSync.sync).
         enableEdgeToEdge()
         setContent { JJASToolsTheme { HomeScreen() } }

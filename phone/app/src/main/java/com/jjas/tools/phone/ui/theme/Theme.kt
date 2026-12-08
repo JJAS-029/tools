@@ -46,10 +46,16 @@ private val ExpressiveShapes = Shapes(
     extraLarge = RoundedCornerShape(40.dp),
 )
 
+/**
+ * Colors from your wallpaper (Material You, Android 12+), like the rest of the phone and the
+ * watch; the green palette only as a fallback. Always dark.
+ */
 @Composable
 fun JJASToolsTheme(content: @Composable () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) androidx.compose.material3.dynamicDarkColorScheme(ctx) else ExpressiveDark
     MaterialTheme(
-        colorScheme = ExpressiveDark,
+        colorScheme = scheme,
         typography = Typography,
         shapes = ExpressiveShapes,
         content = content,
