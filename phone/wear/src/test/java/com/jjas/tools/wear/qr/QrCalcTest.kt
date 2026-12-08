@@ -45,6 +45,15 @@ class QrCalcTest {
     }
 
     @Test
+    fun captionSaysWhatItIs() {
+        val clabe = withCheck("00218000000000001")
+        assertEquals("Cuenta CLABE · Banco X\n${clabe.chunked(4).joinToString(" ")}",
+            qrCaption(QrItem("C", QrType.CLABE, listOf(clabe, "", "Banco X"))))
+        assertEquals("Enlace · ejemplo.org", qrCaption(QrItem("L", QrType.TEXT, listOf("https://www.ejemplo.org/a?b=1"))))
+        assertEquals("Texto", qrCaption(QrItem("T", QrType.TEXT, listOf("hola"))))
+    }
+
+    @Test
     fun hintsHideTheSecretAndListSurvivesSaving() {
         assertEquals("CLABE · ···0011", qrHint(QrItem("C", QrType.CLABE, listOf("000000000000000011"))))
         val l = listOf(QrItem("Wi‑Fi casa", QrType.WIFI, listOf("Casa", "x")), QrItem("Cobrar", QrType.TEXT, listOf("hola")))

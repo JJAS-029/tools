@@ -83,6 +83,27 @@ fun qrHint(q: QrItem): String {
     }
 }
 
+/**
+ * The small text under the QR: what it is, so whoever scans it knows (and you, when
+ * you have several CLABEs). The CLABE goes complete and in groups of 4, easy to dictate.
+ */
+fun qrCaption(q: QrItem): String {
+    val v = q.values.map { it.trim() }
+    fun at(i: Int) = v.getOrElse(i) { "" }
+    return when (q.type) {
+        QrType.WHATSAPP -> "WhatsApp · escanea para escribirme"
+        QrType.CLABE -> "Cuenta CLABE" + (if (at(2).isNotEmpty()) " · ${at(2)}" else "") +
+            "\n" + digits(at(0)).chunked(4).joinToString(" ")
+        QrType.WIFI -> "Wi‑Fi · ${at(0)}"
+        QrType.CONTACT -> "Contacto · ${at(0)}"
+        QrType.TEXT -> linkHost(at(0))?.let { "Enlace · $it" } ?: "Texto"
+    }
+}
+
+/** "https://jjas-029.github.io/x" → "jjas-029.github.io" (null if it isn't a link). */
+fun linkHost(s: String): String? =
+    Regex("""^https?://([^/?#]+)""", RegexOption.IGNORE_CASE).find(s.trim())?.groupValues?.get(1)?.removePrefix("www.")
+
 fun qrListJson(l: List<QrItem>): String = JSONArray().apply {
     l.forEach { q -> put(JSONObject().put("n", q.name).put("t", q.type.name).put("v", JSONArray(q.values))) }
 }.toString()

@@ -122,7 +122,11 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                     PlaceGoScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0)
                 }
                 composable("qr") {
-                    com.jjas.tools.wear.qr.QrListScreen(onShow = { nav.navigate("qrshow/$it") }, onAdd = { nav.navigate("qradd") })
+                    com.jjas.tools.wear.qr.QrListScreen(onShow = { nav.navigate("qrshow/$it") }, onAdd = { nav.navigate("qradd") },
+                        onEdit = { nav.navigate("qredit/$it") })
+                }
+                composable("qredit/{idx}") { e ->
+                    com.jjas.tools.wear.qr.QrEditScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0) { nav.popBackStack() }
                 }
                 composable("qradd") { com.jjas.tools.wear.qr.QrAddScreen(onDone = { nav.popBackStack() }) }
                 composable("qrshow/{idx}") { e ->

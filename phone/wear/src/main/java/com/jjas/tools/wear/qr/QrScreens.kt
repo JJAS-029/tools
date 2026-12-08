@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Contacts
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Payments
@@ -74,6 +75,7 @@ object QrRepo {
 
     fun add(q: QrItem) = save(items + q)
     fun remove(i: Int) = save(items.filterIndexed { j, _ -> j != i })
+    fun rename(i: Int, name: String) = save(items.mapIndexed { j, q -> if (j == i) q.copy(name = name) else q })
     private fun save(l: List<QrItem>) {
         items = l
         prefs.edit().putString("items", qrListJson(l)).apply()
@@ -87,7 +89,7 @@ private val TYPE_ICONS = mapOf(
 
 /** Your QRs: tap to show it, hold to delete it. */
 @Composable
-fun QrListScreen(onShow: (Int) -> Unit, onAdd: () -> Unit) {
+fun QrListScreen(onShow: (Int) -> Unit, onAdd: () -> Unit, onEdit: (Int) -> Unit = {}) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { QrRepo.init(ctx) }
     ToolList { spec ->
@@ -95,14 +97,10 @@ fun QrListScreen(onShow: (Int) -> Unit, onAdd: () -> Unit) {
         if (QrRepo.items.isEmpty()) info(spec, "Aún no tienes QR", "Agrega tu WhatsApp, CLABE, Wi‑Fi…")
         QrRepo.items.forEachIndexed { i, q ->
             action(spec, q.name, qrHint(q), TYPE_ICONS[q.type] ?: Icons.Rounded.QrCode2, Tone.TONAL,
-                onLongClick = {
-                    QrRepo.remove(i)
-                    longBuzz(ctx)
-                    Toast.makeText(ctx, "${q.name}: borrado", Toast.LENGTH_SHORT).show()
-                }) { onShow(i) }
+                onLongClick = { onEdit(i) }) { onShow(i) }
         }
         action(spec, "Agregar QR", "Tus datos se quedan solo en el reloj", Icons.Rounded.Add, Tone.FILLED) { onAdd() }
-        if (QrRepo.items.isNotEmpty()) info(spec, "Tip", "Mantén un QR para borrarlo")
+        if (QrRepo.items.isNotEmpty()) info(spec, "Tip", "Mantén un QR para renombrarlo o borrarlo")
     }
 }
 
@@ -164,6 +162,37 @@ fun QrAddScreen(onDone: () -> Unit) {
     }
 }
 
+/** Hold a QR: rename it or delete it (delete also needs a hold). */
+@Composable
+fun QrEditScreen(idx: Int, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { QrRepo.init(ctx) }
+    val q = QrRepo.items.getOrNull(idx)
+    val rename = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY_FIELD)?.toString()?.trim()
+        if (!text.isNullOrEmpty()) {
+            QrRepo.rename(idx, text)
+            Toast.makeText(ctx, "Ahora se llama «$text»", Toast.LENGTH_SHORT).show()
+        }
+    }
+    ToolList { spec ->
+        if (q == null) { info(spec, "Ya no existe", ""); return@ToolList }
+        header(spec, q.name)
+        info(spec, qrHint(q), q.type.label)
+        action(spec, "Renombrar", "Por ejemplo «CLABE Mercado Pago»", Icons.Rounded.Edit, Tone.FILLED) {
+            val ri = RemoteInput.Builder(KEY_FIELD).setLabel("Nuevo nombre").build()
+            rename.launch(RemoteInputIntentHelper.createActionRemoteInputIntent().also { RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(ri)) })
+        }
+        action(spec, "Borrar", "Mantén presionado", Icons.Rounded.Delete, Tone.VARIANT,
+            onLongClick = {
+                QrRepo.remove(idx)
+                longBuzz(ctx)
+                Toast.makeText(ctx, "${q.name}: borrado", Toast.LENGTH_SHORT).show()
+                onDone()
+            }) { Toast.makeText(ctx, "Mantén presionado para borrarlo", Toast.LENGTH_SHORT).show() }
+    }
+}
+
 /** Full screen, black on white, brightness up; tap for the next one. */
 @Composable
 fun QrShowScreen(start: Int) {
@@ -203,11 +232,15 @@ fun QrShowScreen(start: Int) {
             q == null -> Text("Sin QR", color = Color.Black)
             matrix == null -> Text(payload?.exceptionOrNull()?.message ?: "No se pudo", color = Color.Black,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
-            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(q.name, color = Color.Black, style = MaterialTheme.typography.labelMedium)
+            // Below the system clock and inside the circle: smaller title, QR and caption.
+            else -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 14.dp)) {
+                Text(q.name, color = Color.Black, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 // Inside the round screen: a square of ~66 % of the width fits in the circle with its margin.
-                QrCanvas(matrix, Modifier.size((px * 0.66f).dp))
-                if (items.size > 1) Text("${idx + 1}/${items.size} · toca", color = Color.DarkGray,
+                QrCanvas(matrix, Modifier.size((px * 0.54f).dp))
+                // What it is, in small letters (for whoever scans it, and to tell your CLABEs apart).
+                Text(qrCaption(q), color = Color.DarkGray, style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center)
+                if (items.size > 1) Text("${idx + 1}/${items.size} · toca", color = Color.Gray,
                     style = MaterialTheme.typography.labelSmall)
             }
         }
