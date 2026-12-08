@@ -1,5 +1,11 @@
 # Boceto: Gym en el reloj (KeepStrong)
 
+> **Retirado el 2026-12-07.** El desarrollador de KeepStrong publicó su app oficial para
+> Wear OS (26.12.03), que sí guarda los entrenamientos de fuerza desde el reloj. Se quitó
+> nuestro Gym del reloj (`wear/gym/`, menú y rutas) y de monitor_cel (`src/gym.js`,
+> `/api/gym/hoy` y `/api/gym/sesion`). Este documento queda como historia. Las sesiones que
+> ya se guardaron en `gym/stats/reloj_sesiones.json` siguen ahí.
+
 KeepStrong (练练健身) no tiene app para Wear OS. Su API para agentes (skill
 `keepstrong-training` 1.29.0, `https://lianlian.gzyunke.cn/api/v1/ai/...`) ya la usa
 el repo `gym` (`eje.py` lee, `entrena.py` sube rutinas).

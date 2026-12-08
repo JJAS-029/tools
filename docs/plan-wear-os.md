@@ -18,7 +18,7 @@
 | ✅ | Fase 5 · Voz: preguntarle a Claude, encargar tareas, libreta de ideas, `avisa` | **probado dictando desde el reloj** (2026-12-01): pregunta respondida en 5 s; falta probar una tarea con permiso |
 | ✅ | Batería: 4 auditorías de Gemini (EGM) y 5 tandas de arreglos; veredicto «lista» | hecho (docs/auditorias) |
 | ✅ | Fase 6 · Bici Kit: odómetro de rodadas y viajes, mantenimiento por km (aviso al registrar un viaje), checklist diario | hecho 2026-12-02 |
-| ✅ | Gym (KeepStrong): semana guardada (repite el ciclo sin PC), series con kg/reps o lb (toca el peso), descanso que vibra, resumen «Por copiar» y copia en gym/stats | hecho 2026-12-02 · docs/designs/gym-boceto.md |
+| 🗑️ | Gym (KeepStrong): retirado 2026-12-07, KeepStrong ya tiene app oficial para Wear OS que guarda las sesiones | ver docs/designs/gym-boceto.md |
 | ⬜ | Fase 6 · Metro CDMX, Mi jornada, Dividir cuenta, QR, Anki (Agua descartada) | bocetos en docs/designs/fase6-bocetos.md |
 | ⬜ | Fase 7 · Retirar la app de AppGallery, restaurar pantallas | pendiente |
 | 🔎 | Por verificar · sueño de esta noche en el Koala, «Avisarme» con un turno real, vistas previas de los widgets | pendiente |

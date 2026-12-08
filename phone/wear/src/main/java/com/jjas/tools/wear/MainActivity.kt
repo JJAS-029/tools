@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Place
@@ -51,7 +50,6 @@ class MainActivity : ComponentActivity() {
         ActivityRepo.init(this)
         PlacesRepo.init(this)
         DeskRepo.init(this)
-        com.jjas.tools.wear.gym.GymRepo.init(this)
         com.jjas.tools.wear.battery.KitRepo.init(this)
         // Older versions counted steps with an alarm: remove it (the Koala no longer counts steps).
         com.jjas.tools.wear.koala.cancelOldStepAlarm(this)
@@ -89,7 +87,6 @@ private val TOOLS = listOf(
     Tool("Lugares", Icons.Rounded.Place, "places"),
     Tool("Koala y agentes", Icons.Rounded.Pets, "koala"),
     Tool("Bici Kit", Icons.Rounded.Build, "bikekit"),
-    Tool("Gym", Icons.Rounded.FitnessCenter, "gym"),
     Tool("QR", Icons.Rounded.QrCode2, "qr"),
     Tool("Metro CDMX", Icons.Rounded.Train, null),
 )
@@ -123,23 +120,6 @@ fun WearApp(startRoute: String? = null, onRouteShown: () -> Unit = {}) {
                 composable("places") { PlacesScreen(onGo = { nav.navigate("placego/$it") }) }
                 composable("placego/{idx}") { e ->
                     PlaceGoScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0)
-                }
-                composable("gym") {
-                    com.jjas.tools.wear.gym.GymScreen(
-                        onSession = { nav.navigate("gymset") { launchSingleTop = true } },
-                        onSummary = { nav.navigate("gymsum/$it") },
-                    )
-                }
-                composable("gymset") {
-                    com.jjas.tools.wear.gym.GymSetScreen(onFinished = {
-                        // The finished session's screen leaves the back stack: «Copiado» goes back to Gym/menu.
-                        nav.navigate("gymsum/0") { popUpTo("gymset") { inclusive = true } }
-                    }, onDiscarded = { nav.popBackStack() })
-                }
-                composable("gymsum/{idx}") { e ->
-                    com.jjas.tools.wear.gym.GymSummaryScreen(e.arguments?.getString("idx")?.toIntOrNull() ?: 0) {
-                        nav.popBackStack()
-                    }
                 }
                 composable("qr") {
                     com.jjas.tools.wear.qr.QrListScreen(onShow = { nav.navigate("qrshow/$it") }, onAdd = { nav.navigate("qradd") })
