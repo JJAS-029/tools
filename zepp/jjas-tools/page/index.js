@@ -4,8 +4,8 @@ import ui from '@zos/ui'
 
 // Connection test: can the phone-side service reach the PC on the home network, and an app
 // on the same phone? (that's how the Metro balance and Koala y agentes would reach the watch).
-const PC = 'http://192.168.11.135:4747/api/state'
-const PHONE = 'http://127.0.0.1:4790/ping'
+const PC = 'http://192.168.1.7:4747/api/state' // the PC's current IP (later: set in the Zepp settings page)
+const PHONE = 'http://127.0.0.1:4790/saldo' // our Android app serves the Tarjeta MI balance here (30 min after reading it)
 
 Page(BasePage({
   build() {

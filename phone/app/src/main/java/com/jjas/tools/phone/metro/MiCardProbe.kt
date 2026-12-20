@@ -45,6 +45,7 @@ object MiCardProbe {
         }
         val ts = System.currentTimeMillis()
         _balance.value = cents to ts
+        BalanceServer.offer(cents, ts) // the Amazfit (Zepp) asks for it here for the next 30 min
         ctx.getSharedPreferences("micard", android.content.Context.MODE_PRIVATE).edit()
             .putInt("cents", cents).putLong("ts", ts).apply() // still there after closing the app
         // Same balance again within a minute (a double tap): no need to wake the watch (H4).
