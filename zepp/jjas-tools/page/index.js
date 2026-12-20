@@ -1,0 +1,33 @@
+import { BasePage } from '@zeppos/zml/base-page'
+import { getDeviceInfo } from '@zos/device'
+import ui from '@zos/ui'
+
+// Connection test: can the phone-side service reach the PC on the home network, and an app
+// on the same phone? (that's how the Metro balance and Koala y agentes would reach the watch).
+const PC = 'http://192.168.11.135:4747/api/state'
+const PHONE = 'http://127.0.0.1:4790/ping'
+
+Page(BasePage({
+  build() {
+    const { width, height } = getDeviceInfo()
+    const text = (y, h, size, color, t) => ui.createWidget(ui.widget.TEXT, {
+      x: Math.round(width * 0.08), y: Math.round(height * y), w: Math.round(width * 0.84), h: Math.round(height * h),
+      text: t, color, text_size: size, align_h: ui.align.CENTER_H, align_v: ui.align.CENTER_V, text_style: ui.text_style.WRAP,
+    })
+    text(0.04, 0.1, 30, 0xffffff, 'Prueba de conexión')
+    this.status = text(0.6, 0.36, 24, 0xb9cbd4, 'Toca un botón')
+    const button = (y, label, url) => ui.createWidget(ui.widget.BUTTON, {
+      x: Math.round(width * 0.1), y: Math.round(height * y), w: Math.round(width * 0.8), h: Math.round(height * 0.14),
+      radius: Math.round(height * 0.07), text: label, text_size: 26, color: 0x112820,
+      normal_color: 0x7ae4bb, press_color: 0x52c299, click_func: () => this.probe(label, url),
+    })
+    button(0.18, 'PC (red de casa)', PC)
+    button(0.38, 'Este teléfono', PHONE)
+  },
+  probe(label, url) {
+    this.status.setProperty(ui.prop.TEXT, label + ': probando…')
+    this.httpRequest({ method: 'get', url, timeout: 8000 })
+      .then((r) => this.status.setProperty(ui.prop.TEXT, `${label}: respondió ${r.status}\n${String(typeof r.body === 'string' ? r.body : JSON.stringify(r.body)).slice(0, 60)}`))
+      .catch((e) => this.status.setProperty(ui.prop.TEXT, `${label}: falló\n${(e && e.message) || e}`))
+  },
+}))
