@@ -10,10 +10,12 @@
     },
     "icon": "icon.png",
     "vender": "JJAS",
-    "description": "Herramientas personales (Metro, Koala y agentes)"
+    "description": "Metro CDMX y Tarjeta MI; pronto Koala y agentes y Gym"
   },
   "permissions": [
-    "data:os.device.info"
+    "data:os.device.info",
+    "device:os.alarm",
+    "device:os.local_storage"
   ],
   "runtime": {
     "apiVersion": {
@@ -27,7 +29,12 @@
       "module": {
         "page": {
           "pages": [
-            "page/index"
+            "page/index",
+            "page/metro",
+            "page/pick",
+            "page/route",
+            "page/trip",
+            "page/card"
           ]
         },
         "app-side": {
