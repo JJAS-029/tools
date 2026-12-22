@@ -14,3 +14,12 @@ teléfono (`app-side/`, hace las peticiones de red) y su comunicación por Bluet
 - **Pantalla completa del Bip Max:** en `app.json`, `app._pikeCompatibled: 1` y `platforms: [{st: "s", sr: "w432", dw: 432}]`, nivel de API 4.4, e íconos en `assets/common.s` y `assets/common.w432-s`. Sin eso el reloj da a la app una ventana de 390×450 centrada, con marcos negros (docs de Zepp: «Screen adaptation», sección Bip Max).
 - `zeus preview` genera un QR (válido 7 días) que se escanea con la app Zepp en modo
   desarrollador.
+
+## Herramientas (2026-12-21)
+- **Metro CDMX:** rutas sin red, viaje con «Llegué a la siguiente», «una atrás», aviso al bajar
+  (alarma única), cobro automático. Saldo de la Tarjeta MI: la app Android lo lee por NFC y lo
+  sirve en `http://127.0.0.1:4790/saldo` 30 min; el servicio de Zepp lo pide.
+- **Koala y agentes:** el servicio de Zepp pide `GET /api/reloj` a monitor_cel (lectura compacta)
+  cada 15 s mientras la pantalla está abierta, y responde permisos con `POST /api/permiso/responder`.
+  La dirección de la PC y el token se guardan en la página de Ajustes de la app Zepp (teléfono);
+  el token nunca llega al reloj.
