@@ -55,7 +55,7 @@ object MiCardProbe {
             return
         }
         lastSent = cents to ts
-        _result.value = "Saldo leído: ${"$%.2f".format(cents / 100.0)} · enviando al reloj…"
+        _result.value = "Saldo leído: ${"$%.2f".format(cents / 100.0)} · listo para tu reloj (30 min)"
         sendToWatch(ctx, cents, ts)
     }
 
@@ -88,7 +88,8 @@ object MiCardProbe {
             .addOnFailureListener {
                 Log.w(TAG, "data layer: ${it.message}")
                 lastSent = null
-                _result.value = "Saldo leído: $pesos · no se pudo mandar al reloj (¿está conectado al teléfono?)"
+                // No Wear OS watch (the Amazfit asks over 127.0.0.1 instead): not an error.
+                _result.value = "Saldo leído: $pesos · listo para tu Amazfit (30 min)"
             }
     }
 
