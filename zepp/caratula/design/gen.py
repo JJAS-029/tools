@@ -452,7 +452,7 @@ def main():
     for n in range(len(THEMES)):
         bg = compose(L, n, os.path.join(HERE, '_tmp.png'), empty_slots=True)
         save(bg.convert('RGBA'), f'bg/theme{n}.png')
-        save(bg.convert('RGBA').resize((147, 175), Image.LANCZOS), f'edit/theme{n}.png')
+        save(bg.convert('RGBA'), f'edit/theme{n}.png')  # el reloj la dibuja a tamaño real: pantalla completa
     os.remove(os.path.join(HERE, '_tmp.png'))
     shots = [compose(L, n, os.path.join(HERE, f'maqueta_{n}.png')) for n in range(len(THEMES))]
     shots.append(compose(L, 0, os.path.join(HERE, 'maqueta_aod.png'), aod=True))
