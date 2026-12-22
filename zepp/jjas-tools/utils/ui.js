@@ -7,8 +7,9 @@ import { showToast } from '@zos/interaction'
 import { Vibrator, VIBRATOR_SCENE_SHORT_MIDDLE, VIBRATOR_SCENE_STRONG_REMINDER } from '@zos/sensor'
 
 const { width: W } = getDeviceInfo()
-const PAD = 22
-const GAP = 12
+// Thin margins: the Bip Max screen is almost square, the corners barely round (user, 2026-12-21: use more screen).
+const PAD = 8
+const GAP = 8
 
 /** Colors: the same roles everywhere (primary = the main action, tonal = normal, dim = secondary). */
 export const C = {
@@ -49,21 +50,21 @@ export function makeScreen() {
     },
     space(n = GAP) { y += n },
     /** The tool's name at the top (under the system time). */
-    title(t) { y += 36; text(t, 30, C.text); y += GAP },
+    title(t) { y += 28; text(t, 32, C.text); y += GAP },
     /** A key value: big line + small line. */
     info(big, small, color = C.text) {
-      text(big, 34, color)
-      if (small) text(small, 22, C.dim)
+      text(big, 38, color)
+      if (small) text(small, 24, C.dim)
       y += GAP
     },
     /** A quiet tip or explanation. */
-    note(t) { text(t, 20, C.dim); y += GAP },
+    note(t) { text(t, 22, C.dim); y += GAP },
     /** A colored stripe + text (route legs: information, not a button). */
     stripe(color, big, small) {
       const top = y
       const w = W - 2 * PAD - 22
-      text(big, 26, color, PAD + 22, w, ui.align.LEFT)
-      if (small) text(small, 21, C.dim, PAD + 22, w, ui.align.LEFT)
+      text(big, 29, color, PAD + 22, w, ui.align.LEFT)
+      if (small) text(small, 23, C.dim, PAD + 22, w, ui.align.LEFT)
       add(ui.createWidget(ui.widget.FILL_RECT, { x: PAD, y: top + 4, w: 8, h: y - top - 8, radius: 4, color }))
       y += GAP
     },
@@ -74,18 +75,18 @@ export function makeScreen() {
     card(label, sub, { bg = C.tonal, fg = C.text, subFg = C.dim, onClick, onLong } = {}) {
       const top = y
       const w = W - 2 * PAD
-      const inner = w - 40
-      const lh = textHeight(label, 28, inner)
-      const sh = sub ? textHeight(sub, 21, inner) : 0
-      const h = Math.max(84, lh + sh + 28)
+      const inner = w - 32
+      const lh = textHeight(label, 31, inner)
+      const sh = sub ? textHeight(sub, 23, inner) : 0
+      const h = Math.max(88, lh + sh + 24)
       const rect = add(ui.createWidget(ui.widget.FILL_RECT, { x: PAD, y: top, w, h, radius: 28, color: bg }))
       const t1 = add(ui.createWidget(ui.widget.TEXT, {
-        x: PAD + 20, y: top + (h - lh - sh) / 2, w: inner, h: lh, text: label, text_size: 28, color: fg,
+        x: PAD + 16, y: top + (h - lh - sh) / 2, w: inner, h: lh, text: label, text_size: 31, color: fg,
         align_h: ui.align.LEFT, align_v: ui.align.CENTER_V, text_style: ui.text_style.WRAP,
       }))
       const parts = [rect, t1]
       if (sub) parts.push(add(ui.createWidget(ui.widget.TEXT, {
-        x: PAD + 20, y: top + (h - lh - sh) / 2 + lh, w: inner, h: sh, text: sub, text_size: 21, color: subFg,
+        x: PAD + 16, y: top + (h - lh - sh) / 2 + lh, w: inner, h: sh, text: sub, text_size: 23, color: subFg,
         align_h: ui.align.LEFT, align_v: ui.align.CENTER_V, text_style: ui.text_style.WRAP,
       })))
       let down = 0
@@ -104,7 +105,7 @@ export function makeScreen() {
       y = top + h + GAP
     },
     /** Room at the bottom so the last card isn't under the round-ish corner. */
-    end() { y += 60; add(ui.createWidget(ui.widget.FILL_RECT, { x: 0, y, w: 1, h: 1, color: 0x000000 })) },
+    end() { y += 40; add(ui.createWidget(ui.widget.FILL_RECT, { x: 0, y, w: 1, h: 1, color: 0x000000 })) },
   }
 }
 
