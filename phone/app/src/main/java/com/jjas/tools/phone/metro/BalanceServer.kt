@@ -33,25 +33,37 @@ object BalanceServer {
                     server.soTimeout = 15_000
                     while (System.currentTimeMillis() < until) {
                         val s = try { server.accept() } catch (e: SocketTimeoutException) { continue }
-                        s.use { sock ->
-                            sock.soTimeout = 3_000
-                            val req = sock.getInputStream().bufferedReader().readLine().orEmpty() // GET /saldo HTTP/1.1
-                            val (code, body) = when {
-                                req.startsWith("GET /saldo") -> 200 to """{"ok":true,"cents":$cents,"ts":$ts}"""
-                                req.startsWith("GET /ping") -> 200 to """{"ok":true}"""
-                                else -> 404 to """{"ok":false}"""
-                            }
-                            val bytes = body.toByteArray()
-                            sock.getOutputStream().apply {
-                                write(("HTTP/1.1 $code OK\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
-                                    "Connection: close\r\n\r\n").toByteArray())
-                                write(bytes); flush()
-                            }
-                        }
+                        thread(isDaemon = true) { serve(s) } // one at a time would block a slow client
                     }
                 }
             }.onFailure { Log.w(TAG, "balance server: ${it.message}") }
             running = false
         }
     }
+
+    /** Reads the WHOLE request (headers and body) before answering: closing with unread data resets it. */
+    private fun serve(sock: java.net.Socket) = runCatching {
+        sock.use {
+            sock.soTimeout = 5_000
+            val input = sock.getInputStream().bufferedReader()
+            val first = input.readLine().orEmpty()
+            val headers = generateSequence { input.readLine()?.takeIf { it.isNotEmpty() } }.toList()
+            val length = headers.firstOrNull { it.startsWith("Content-Length:", true) }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
+            if (length > 0) CharArray(length).let { input.read(it, 0, length) }
+            Log.i(TAG, "balance server ← $first · ${headers.joinToString(" | ").take(300)}")
+            val path = first.split(' ').getOrNull(1).orEmpty()
+            val (code, body) = when {
+                path.startsWith("/saldo") -> 200 to """{"ok":true,"cents":$cents,"ts":$ts}"""
+                path.startsWith("/ping") -> 200 to """{"ok":true}"""
+                else -> 404 to """{"ok":false}"""
+            }
+            val bytes = body.toByteArray()
+            sock.getOutputStream().apply {
+                write(("HTTP/1.1 $code ${if (code == 200) "OK" else "Not Found"}\r\nContent-Type: application/json; charset=utf-8\r\n" +
+                    "Content-Length: ${bytes.size}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").toByteArray())
+                write(bytes); flush()
+            }
+            sock.shutdownOutput()
+        }
+    }.onFailure { Log.w(TAG, "balance server: ${it.message}") }
 }
