@@ -32,6 +32,11 @@ def sync():
             shutil.rmtree(d)
         (shutil.copytree if os.path.isdir(s) else shutil.copy2)(s, d)
     shutil.rmtree(os.path.join(WORK, 'dist'), ignore_errors=True)  # an empty dist breaks the build
+    # A visible build stamp (menu) so you can tell on the watch that the new version is installed.
+    import datetime
+    stamp = datetime.datetime.now().strftime('%d/%m %H:%M')
+    with open(os.path.join(WORK, 'utils', 'build.js'), 'w', encoding='utf-8') as f:
+        f.write("export const BUILD = '" + stamp + "'\n")
     if not os.path.isdir(os.path.join(WORK, 'node_modules')):
         subprocess.run('npm install', cwd=WORK, shell=True, check=True)
 
