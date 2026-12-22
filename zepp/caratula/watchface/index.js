@@ -3,12 +3,12 @@
 // color: mantener presionada la carátula → Editar. Imágenes y posiciones: design/gen.py → layout.js.
 import ui from '@zos/ui'
 import { L } from './layout'
+import { solar } from './sun'
 
 // Los widgets de carátula viven en el hmUI global (la API nueva no los documenta); @zos/ui de respaldo.
 const U = typeof hmUI !== 'undefined' ? hmUI : ui
 const NORMAL = U.show_level.ONLY_NORMAL
 const AOD = U.show_level.ONLY_AOD
-const WITH_EDIT = U.show_level.ONLY_NORMAL | U.show_level.ONLY_EDIT // también al editar, para ubicarse
 const range = (n) => Array.from({ length: n }, (_, i) => i)
 
 /** Datos que se pueden poner en cada espacio. */
@@ -35,7 +35,8 @@ const kindOf = (type) => Object.keys(KINDS).find((k) => U.edit_type[KINDS[k].edi
 function themeIndex() {
   const bg = U.createWidget(U.widget.WATCHFACE_EDIT_BG, {
     edit_id: 1, x: 0, y: 0, w: L.W, h: L.H,
-    bg_config: L.themes.map((name, i) => ({ id: i + 1, preview: `edit/theme${i}.png`, path: 'bg/black.png' })),
+    // Al editar el color se ve la carátula completa con cada tema; fuera de edición la tapa el fondo negro
+    bg_config: L.themes.map((name, i) => ({ id: i + 1, preview: `edit/theme${i}.png`, path: `bg/theme${i}.png` })),
     count: L.themes.length, default_id: 1,
     fg: 'edit/fg.png', tips_x: 131, tips_y: 230, tips_bg: 'edit/tips.png',
   })
@@ -122,13 +123,15 @@ function makeDate(t, level) {
 }
 
 /** Salida y puesta del sol (del clima del teléfono); el punto recorre el arco durante el día. */
-function sunTimes() {
+function sunTimes(now) {
   try {
     const w = hmSensor.createSensor(hmSensor.id.WEATHER).getForecastWeather()
     const d = w && w.tideData && w.tideData.data && w.tideData.data[0]
-    if (d && d.sunrise && d.sunset) return { rise: d.sunrise.hour * 60 + d.sunrise.minute, set: d.sunset.hour * 60 + d.sunset.minute }
-  } catch (e) { /* sin clima */ }
-  return null
+    if (d && d.sunrise && d.sunset && (d.sunrise.hour || d.sunset.hour)) {
+      return { rise: d.sunrise.hour * 60 + d.sunrise.minute, set: d.sunset.hour * 60 + d.sunset.minute }
+    }
+  } catch (e) { /* sin clima: se calcula */ }
+  return solar(now, -now.getTimezoneOffset()) // CDMX
 }
 
 const two = (n) => String(n).padStart(2, '0')
@@ -136,7 +139,7 @@ const two = (n) => String(n).padStart(2, '0')
 WatchFace({
   build() {
     const t = themeIndex()
-    U.createWidget(U.widget.FILL_RECT, { x: 0, y: 0, w: L.W, h: L.H, color: 0x000000 })
+    U.createWidget(U.widget.FILL_RECT, { x: 0, y: 0, w: L.W, h: L.H, color: 0x000000, show_level: NORMAL | AOD })
 
     // Hora en dos renglones (normal y siempre encendida)
     const time = (dir, level) => U.createWidget(U.widget.IMG_TIME, {
@@ -146,18 +149,18 @@ WatchFace({
       minute_space: 0, minute_follow: 0, minute_align: U.align.LEFT,
       show_level: level,
     })
-    time(`t${t}/time`, WITH_EDIT)
+    time(`t${t}/time`, NORMAL)
     time('aod', AOD)
-    const dates = [makeDate(t, WITH_EDIT), makeDate(t, AOD)]
+    const dates = [makeDate(t, NORMAL), makeDate(t, AOD)]
 
     // Adornos
-    U.createWidget(U.widget.IMG, { x: L.wave.x, y: L.wave.y, src: `t${t}/wave.png`, show_level: WITH_EDIT })
-    U.createWidget(U.widget.IMG, { x: L.spark_big.x, y: L.spark_big.y, src: `t${t}/spark_big.png`, show_level: WITH_EDIT })
-    U.createWidget(U.widget.IMG, { x: L.spark_small.x, y: L.spark_small.y, src: `t${t}/spark_small.png`, show_level: WITH_EDIT })
+    U.createWidget(U.widget.IMG, { x: L.wave.x, y: L.wave.y, src: `t${t}/wave.png`, show_level: NORMAL })
+    U.createWidget(U.widget.IMG, { x: L.spark_big.x, y: L.spark_big.y, src: `t${t}/spark_big.png`, show_level: NORMAL })
+    U.createWidget(U.widget.IMG, { x: L.spark_small.x, y: L.spark_small.y, src: `t${t}/spark_small.png`, show_level: NORMAL })
 
     // Arco del sol
     const a = L.arc
-    U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: 'deco/arc.png', show_level: WITH_EDIT })
+    U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: 'deco/arc.png', show_level: NORMAL })
     const dot = U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: 'deco/sun.png', show_level: NORMAL })
     const sunText = (box) => U.createWidget(U.widget.TEXT_IMG, {
       x: box.x, y: box.y, w: box.w, h: L.sun_h, font_array: range(10).map((i) => `sun/${i}.png`),
@@ -172,21 +175,33 @@ WatchFace({
     const update = () => {
       const now = new Date()
       dates.forEach((f) => f(now))
-      const sun = sunTimes()
-      if (sun) {
-        rise.setProperty(U.prop.TEXT, `${two(Math.floor(sun.rise / 60))}.${two(sun.rise % 60)}`)
-        set.setProperty(U.prop.TEXT, `${two(Math.floor(sun.set / 60))}.${two(sun.set % 60)}`)
-      }
+      const sun = sunTimes(now)
+      rise.setProperty(U.prop.TEXT, `${two(Math.floor(sun.rise / 60))}.${two(sun.rise % 60)}`)
+      set.setProperty(U.prop.TEXT, `${two(Math.floor(sun.set / 60))}.${two(sun.set % 60)}`)
       const m = now.getHours() * 60 + now.getMinutes()
-      const u = sun ? (m - sun.rise) / (sun.set - sun.rise) : -1
-      if (u >= 0 && u <= 1) {
-        const yy = a.y + a.h - (a.h - 4) * Math.exp(-((u - 0.5) ** 2) / 0.045)
-        dot.setProperty(U.prop.MORE, { x: Math.round(a.x + a.w * u - 12), y: Math.round(yy - 12), src: 'deco/sun.png' })
-        dot.setProperty(U.prop.VISIBLE, true)
-      } else dot.setProperty(U.prop.VISIBLE, false) // de noche no hay sol en el arco
+      let x, y, src
+      if (m >= sun.rise && m <= sun.set) {
+        // De día: el sol sube y baja por la campana
+        const u = (m - sun.rise) / (sun.set - sun.rise)
+        x = a.x + a.w * u
+        y = a.y + a.h - (a.h - 4) * Math.exp(-((u - 0.5) ** 2) / 0.045)
+        src = 'deco/sun.png'
+      } else {
+        // De noche: la luna regresa por el horizonte, de la puesta al amanecer
+        const night = 1440 - sun.set + sun.rise
+        const u = ((m - sun.set + 1440) % 1440) / night
+        x = a.x + a.w * (1 - u)
+        y = a.y + a.h - 6
+        src = 'deco/moon.png'
+      }
+      dot.setProperty(U.prop.MORE, { x: Math.round(x - 12), y: Math.round(y - 12), w: 24, h: 24, src })
     }
     update()
     this.timer = setInterval(update, 60000)
+    try {
+      const T = hmSensor.createSensor(hmSensor.id.TIME)
+      T.addEventListener(T.event.MINUTEEND, update) // por si el intervalo se duerme con la pantalla
+    } catch (e) { /* solo intervalo */ }
     U.createWidget(U.widget.WIDGET_DELEGATE, { resume_call: update })
   },
   onDestroy() {

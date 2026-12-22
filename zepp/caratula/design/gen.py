@@ -296,6 +296,11 @@ def build_assets():
     im = canvas(24, 24)
     ImageDraw.Draw(im).ellipse([SS, SS, 23 * SS, 23 * SS], fill=SUN)
     save(down(im), 'deco/sun.png')
+    im = canvas(24, 24)
+    dm = ImageDraw.Draw(im)
+    dm.ellipse([3 * SS, 3 * SS, 21 * SS, 21 * SS], fill=LILAC[0])
+    dm.ellipse([9 * SS, 0, 27 * SS, 16 * SS], fill=(0, 0, 0, 0))
+    save(down(im), 'deco/moon.png')
     save(Image.new('RGBA', (W, H), (0, 0, 0, 255)), 'bg/black.png')
     save(Image.new('RGBA', (W, H), (0, 0, 0, 0)), 'edit/fg.png')
     im = canvas(170, 44)
@@ -384,7 +389,7 @@ def layout():
     return L
 
 
-def compose(L, n, out, aod=False):
+def compose(L, n, out, aod=False, empty_slots=False):
     """Maqueta con las imágenes reales (08:15, LUN 21, 19°, soleado, pasos, ritmo, UV, batería)."""
     img = Image.new('RGBA', (W, H), (0, 0, 0, 255))
     t = f't{n}'
@@ -422,6 +427,8 @@ def compose(L, n, out, aod=False):
             x, y, w, h = SLOTS[slot]['box']
             p = f'{t}/{slot}'
             put(f'{p}/bg.png', x, y)
+            if empty_slots:
+                continue
             nh = saved[f'{p}/0.png'].size[1]
             rels = [f'{p}/{d}.png' for d in digits]
             ih = SLOTS[slot]['icon']
@@ -442,6 +449,11 @@ def compose(L, n, out, aod=False):
 def main():
     build_assets()
     L = layout()
+    for n in range(len(THEMES)):
+        bg = compose(L, n, os.path.join(HERE, '_tmp.png'), empty_slots=True)
+        save(bg.convert('RGBA'), f'bg/theme{n}.png')
+        save(bg.convert('RGBA').resize((147, 175), Image.LANCZOS), f'edit/theme{n}.png')
+    os.remove(os.path.join(HERE, '_tmp.png'))
     shots = [compose(L, n, os.path.join(HERE, f'maqueta_{n}.png')) for n in range(len(THEMES))]
     shots.append(compose(L, 0, os.path.join(HERE, 'maqueta_aod.png'), aod=True))
     sheet = Image.new('RGB', (len(shots) * (W + 20) + 20, H + 40), (40, 40, 40))
