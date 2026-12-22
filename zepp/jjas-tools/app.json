@@ -16,7 +16,9 @@
   "permissions": [
     "data:os.device.info",
     "device:os.alarm",
-    "device:os.local_storage"
+    "device:os.local_storage",
+    "device:os.geolocation",
+    "device:os.compass"
   ],
   "runtime": {
     "apiVersion": {
@@ -40,7 +42,9 @@
             "page/gym",
             "page/gymset",
             "page/gymsum",
-            "page/bike"
+            "page/bike",
+            "page/places",
+            "page/place"
           ]
         },
         "app-side": {

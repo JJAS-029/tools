@@ -31,6 +31,9 @@ export const store = {
   setTrip: (t) => put('trip', t),
   /** Gym: the week from the PC { at, plan, ciclo, semana }, the session in progress, the rest timer
    *  { until, alarm } and finished sessions still to copy into KeepStrong (max 5). */
+  /** Lugares: [{id, name, lat?, lon?, ts?}]. */
+  places: () => get('places', null),
+  setPlaces: (l) => put('places', l),
   gymWeek: () => get('gymWeek', null),
   setGymWeek: (w) => put('gymWeek', w),
   gymSes: () => get('gymSes', null),

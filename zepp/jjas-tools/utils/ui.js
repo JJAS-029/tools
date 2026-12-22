@@ -132,6 +132,32 @@ export function makeScreen() {
       })
       y = top + h + GAP
     },
+    /**
+     * A centered image that turns (the Lugares arrow): returns { turn(deg), src(name) }.
+     * It only touches the widget when the angle moved 4° or more (the compass reports many times a second).
+     */
+    dial(src, size) {
+      const x = Math.round((W - size) / 2)
+      const img = add(ui.createWidget(ui.widget.IMG, {
+        x, y, w: size, h: size, src, pos_x: 0, pos_y: 0, center_x: size / 2, center_y: size / 2, angle: 0,
+      }))
+      y += size + GAP
+      let last = 0
+      let cur = src
+      return {
+        turn(deg) {
+          const a = Math.round(deg)
+          if (Math.abs(a - last) < 4) return
+          last = a
+          img.setProperty(ui.prop.MORE, { x, y: img.getProperty(ui.prop.Y), w: size, h: size, src: cur, pos_x: 0, pos_y: 0, center_x: size / 2, center_y: size / 2, angle: a })
+        },
+        src(name) {
+          if (name === cur) return
+          cur = name
+          img.setProperty(ui.prop.MORE, { x, y: img.getProperty(ui.prop.Y), w: size, h: size, src: cur, pos_x: 0, pos_y: 0, center_x: size / 2, center_y: size / 2, angle: last })
+        },
+      }
+    },
     /** A line whose text/color the page changes later (rest countdown): returns set(text, color). */
     live(t, size = 38, color = C.text) {
       const h = Math.ceil(size * 1.4)
@@ -140,7 +166,14 @@ export function makeScreen() {
         align_h: ui.align.CENTER_H, align_v: ui.align.CENTER_V,
       }))
       y += h + GAP
-      return (text, c) => w.setProperty(ui.prop.MORE, c === undefined ? { text: String(text) } : { text: String(text), color: c })
+      let shown = `${t}|${color}`
+      return (text, c) => {
+        const key = `${text}|${c === undefined ? color : c}`
+        if (key === shown) return // the same thing: don't touch the screen
+        shown = key
+        if (c !== undefined) color = c
+        w.setProperty(ui.prop.MORE, { text: String(text), color })
+      }
     },
     /**
      * [ − ]  value  [ + ]: returns set(text) to update the value without redrawing the screen.

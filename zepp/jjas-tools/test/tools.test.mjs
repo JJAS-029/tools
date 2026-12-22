@@ -4,11 +4,11 @@ import { ordered, move, TOOLS } from '../utils/tools.js'
 
 test('orden guardado, ids viejos fuera y nuevas al final', () => {
   assert.deepEqual(ordered(null).map((t) => t.id), TOOLS.map((t) => t.id))
-  assert.deepEqual(ordered(['bike', 'viejo', 'gym', 'bike']).map((t) => t.id), ['bike', 'gym', 'metro', 'koala'])
+  assert.deepEqual(ordered(['bike', 'viejo', 'gym', 'bike']).map((t) => t.id), ['bike', 'gym', 'metro', 'koala', 'places'])
 })
 
 test('subir y bajar un lugar', () => {
-  assert.deepEqual(move(null, 'bike', -1), ['metro', 'koala', 'bike', 'gym'])
+  assert.deepEqual(move(null, 'bike', -1), ['metro', 'koala', 'bike', 'gym', 'places'])
   assert.deepEqual(move(null, 'metro', -1), ['metro', 'koala', 'gym', 'bike']) // ya es la primera
   assert.deepEqual(move(null, 'metro', 1), ['koala', 'metro', 'gym', 'bike'])
   assert.deepEqual(move(null, 'bike', 1), ['metro', 'koala', 'gym', 'bike']) // ya es la última
