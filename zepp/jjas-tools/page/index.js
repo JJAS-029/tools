@@ -10,7 +10,8 @@ Page({
     s.title('JJAS Tools')
     s.card('Metro CDMX', 'Rutas, viaje con aviso al bajar y Tarjeta MI', { bg: C.primary, fg: C.onPrimary, subFg: C.onPrimary,
       onClick: () => push({ url: 'page/metro' }) })
-    s.note('Pronto: Koala y agentes, Gym')
+    s.card('Koala y agentes', 'Tu Koala, Claude y Gemini; aprueba permisos', { onClick: () => push({ url: 'page/koala' }) })
+    s.note('Pronto: Gym')
     const d = getDeviceInfo()
     s.note(`Versión ${BUILD} · pantalla ${d.width}×${d.height}`)
     s.end()

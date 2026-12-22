@@ -10,7 +10,7 @@
     },
     "icon": "icon.png",
     "vender": "JJAS",
-    "description": "Metro CDMX y Tarjeta MI; pronto Koala y agentes y Gym",
+    "description": "Metro CDMX, Tarjeta MI y Koala y agentes",
     "_pikeCompatibled": 1
   },
   "permissions": [
@@ -35,11 +35,15 @@
             "page/pick",
             "page/route",
             "page/trip",
-            "page/card"
+            "page/card",
+            "page/koala"
           ]
         },
         "app-side": {
           "path": "app-side/index"
+        },
+        "setting": {
+          "path": "setting/index"
         }
       },
       "platforms": [
