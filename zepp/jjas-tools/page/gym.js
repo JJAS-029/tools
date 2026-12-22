@@ -5,7 +5,7 @@ import { push } from '@zos/router'
 import { makeScreen, C, toast, buzz } from '../utils/ui'
 import { store } from '../utils/store'
 import { routineFor, dayStr, planText, newSession, progress, fmtDay } from '../utils/gym'
-import { sendPending, toCopy } from '../utils/gymwatch'
+import { sendPending, toCopy, unsent } from '../utils/gymwatch'
 
 const ERR = {
   sin_pc: 'Configura la PC en la app Zepp (JJAS Tools → Ajustes)',
@@ -24,8 +24,11 @@ Page(BasePage({
     this.s = makeScreen()
     this.loading = true
     this.error = null
+    // The week is read once a day (or with «Actualizar»); today's routine is already saved otherwise
+    const week = store.gymWeek()
+    if (week && dayStr(new Date(week.at)) === dayStr(new Date())) this.loading = false
     this.draw()
-    this.load(false)
+    if (this.loading) this.load(false)
     sendPending(this)
   },
   onResume() { this.draw() },
@@ -77,6 +80,8 @@ Page(BasePage({
       r.ejercicios.forEach((e) => s.stripe(C.primary, e.nombre, planText(e)))
     }
 
+    const n = unsent()
+    if (n) s.note(`${n === 1 ? '1 sesión pendiente' : n + ' sesiones pendientes'} de subir a la PC`)
     if (week) s.note(`${this.error ? ERR[this.error] || ERR.offline : 'Rutina de KeepStrong'} · ${ago(week.at)}`)
     s.card(this.loading ? 'Actualizando…' : 'Actualizar desde la PC', null, { bg: C.variant, onClick: () => { if (!this.loading) { buzz(); this.load(true) } } })
     s.end()

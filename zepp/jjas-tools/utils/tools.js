@@ -1,10 +1,10 @@
 // Las herramientas del menú y su orden (lo elige el usuario en «Ordenar»). Lógica pura, probada con node.
 
 export const TOOLS = [
-  { id: 'metro', name: 'Metro CDMX', sub: 'Rutas, viaje con aviso al bajar y Tarjeta MI', url: 'page/metro' },
-  { id: 'koala', name: 'Koala y agentes', sub: 'Tu Koala, Claude y Gemini; aprueba permisos', url: 'page/koala' },
-  { id: 'gym', name: 'Gym', sub: 'Rutina de KeepStrong, series y descansos', url: 'page/gym' },
-  { id: 'bike', name: 'Bici', sub: 'Pila de la bici eléctrica y viajes que te quedan', url: 'page/bike' },
+  { id: 'metro', name: 'Metro CDMX', sub: 'Rutas, viaje y Tarjeta MI', url: 'page/metro' },
+  { id: 'koala', name: 'Koala y agentes', sub: 'Estado y permisos', url: 'page/koala' },
+  { id: 'gym', name: 'Gym', sub: 'Rutina y descansos', url: 'page/gym' },
+  { id: 'bike', name: 'Bici', sub: 'Pila y rodadas', url: 'page/bike' },
 ]
 
 /** El orden guardado, sin ids viejos y con las herramientas nuevas al final. */

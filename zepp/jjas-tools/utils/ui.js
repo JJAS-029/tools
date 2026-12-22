@@ -4,7 +4,7 @@ import ui from '@zos/ui'
 import { getDeviceInfo } from '@zos/device'
 import { scrollTo } from '@zos/page'
 import { showToast } from '@zos/interaction'
-import { Vibrator, VIBRATOR_SCENE_SHORT_MIDDLE, VIBRATOR_SCENE_STRONG_REMINDER } from '@zos/sensor'
+import { Vibrator, VIBRATOR_SCENE_SHORT_MIDDLE, VIBRATOR_SCENE_SHORT_LIGHT, VIBRATOR_SCENE_STRONG_REMINDER } from '@zos/sensor'
 
 const { width: W } = getDeviceInfo()
 // Thin margins: the Bip Max screen is almost square, the corners barely round (user, 2026-12-21: use more screen).
@@ -23,10 +23,19 @@ export const C = {
   error: 0xf26868,
 }
 
-/** Rough text height for wrapping (the font is ~0.55 em wide per char). */
+/** Rough text height: wraps word by word like the watch does (the font is ~0.55 em wide per char). */
 function textHeight(text, size, w) {
   const perLine = Math.max(1, Math.floor(w / (size * 0.55)))
-  const lines = String(text).split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length / perLine)), 0)
+  let lines = 0
+  String(text).split('\n').forEach((para) => {
+    lines++
+    let len = 0
+    para.split(' ').forEach((word) => {
+      if (len && len + 1 + word.length > perLine) { lines++; len = 0 }
+      while (!len && word.length > perLine) { lines++; word = word.slice(perLine) } // a word longer than a line
+      len += (len ? 1 : 0) + word.length
+    })
+  })
   return Math.ceil(lines * size * 1.3)
 }
 
@@ -69,8 +78,9 @@ export function makeScreen() {
       y += GAP
     },
     /**
-     * A tappable card. onLong (hold ≥ 0.6 s) is for what deletes or ends something; a plain tap
-     * on such a card only says «Mantén presionado».
+     * A tappable card. onLong (hold ≥ 0.6 s) is for what deletes or ends something: it fires (and
+     * vibrates) when the 0.6 s are up, not on release; a plain tap on such a card only says
+     * «Mantén presionado». Moving the finger (scrolling) or a release without a press does nothing.
      */
     card(label, sub, { bg = C.tonal, fg = C.text, subFg = C.dim, onClick, onLong } = {}) {
       const top = y
@@ -89,18 +99,36 @@ export function makeScreen() {
         x: PAD + 16, y: top + (h - lh - sh) / 2 + lh, w: inner, h: sh, text: sub, text_size: 23, color: subFg,
         align_h: ui.align.LEFT, align_v: ui.align.CENTER_V, text_style: ui.text_style.WRAP,
       })))
-      let down = 0
-      const press = () => { down = Date.now(); rect.setProperty(ui.prop.MORE, { color: lighten(bg) }) }
-      const release = () => {
+      let down = false
+      let sx = 0
+      let sy = 0
+      let timer = null
+      const cancel = () => {
+        down = false
+        if (timer) { clearTimeout(timer); timer = null }
         rect.setProperty(ui.prop.MORE, { color: bg })
-        const held = Date.now() - down >= 600
-        if (onLong && held) { buzz(); onLong() }
-        else if (onLong && !onClick) toast('Mantén presionado')
-        else if (onClick) onClick()
+      }
+      const press = (info) => {
+        down = true
+        sx = (info && info.x) || 0
+        sy = (info && info.y) || 0
+        rect.setProperty(ui.prop.MORE, { color: lighten(bg) })
+        if (onLong) timer = setTimeout(() => { timer = null; if (!down) return; cancel(); buzz(); onLong() }, 600)
+      }
+      const move = (info) => {
+        if (down && info && (Math.abs((info.x || 0) - sx) > 16 || Math.abs((info.y || 0) - sy) > 16)) cancel()
+      }
+      const release = () => {
+        if (!down) return // no press here, the hold already fired, or it was a scroll
+        cancel()
+        if (onClick) onClick()
+        else if (onLong) toast('Mantén presionado')
       }
       parts.forEach((p) => {
         p.addEventListener(ui.event.CLICK_DOWN, press)
         p.addEventListener(ui.event.CLICK_UP, release)
+        if (ui.event.MOVE !== undefined) p.addEventListener(ui.event.MOVE, move)
+        if (ui.event.MOVE_OUT !== undefined) p.addEventListener(ui.event.MOVE_OUT, cancel)
       })
       y = top + h + GAP
     },
@@ -114,10 +142,13 @@ export function makeScreen() {
       y += h + GAP
       return (text, c) => w.setProperty(ui.prop.MORE, c === undefined ? { text: String(text) } : { text: String(text), color: c })
     },
-    /** [ − ]  value  [ + ]: returns set(text) to update the value without redrawing the screen. */
+    /**
+     * [ − ]  value  [ + ]: returns set(text) to update the value without redrawing the screen.
+     * Each step vibrates softly; holding a button repeats it (the Bip Max has no crown).
+     */
     stepper(value, onMinus, onPlus) {
       const top = y
-      const h = 96
+      const h = 84
       const bw = 112
       const btn = (x, label, fn) => {
         const r = add(ui.createWidget(ui.widget.FILL_RECT, { x, y: top, w: bw, h, radius: 28, color: C.tonal }))
@@ -125,9 +156,31 @@ export function makeScreen() {
           x, y: top, w: bw, h, text: label, text_size: 48, color: C.text,
           align_h: ui.align.CENTER_H, align_v: ui.align.CENTER_V,
         }))
+        let wait = null
+        let rep = null
+        let pressed = false
+        let repeated = false
+        const stop = () => {
+          if (wait) { clearTimeout(wait); wait = null }
+          if (rep) { clearInterval(rep); rep = null }
+          r.setProperty(ui.prop.MORE, { color: C.tonal })
+        }
+        const step = () => { tick(); fn() }
         ;[r, t].forEach((p) => {
-          p.addEventListener(ui.event.CLICK_DOWN, () => r.setProperty(ui.prop.MORE, { color: lighten(C.tonal) }))
-          p.addEventListener(ui.event.CLICK_UP, () => { r.setProperty(ui.prop.MORE, { color: C.tonal }); fn() })
+          p.addEventListener(ui.event.CLICK_DOWN, () => {
+            pressed = true
+            repeated = false
+            r.setProperty(ui.prop.MORE, { color: lighten(C.tonal) })
+            if (wait || rep) return
+            wait = setTimeout(() => { wait = null; repeated = true; step(); rep = setInterval(step, 180) }, 400)
+          })
+          p.addEventListener(ui.event.CLICK_UP, () => {
+            const once = pressed && !repeated
+            pressed = false
+            stop()
+            if (once) step()
+          })
+          if (ui.event.MOVE_OUT !== undefined) p.addEventListener(ui.event.MOVE_OUT, () => { pressed = false; stop() })
         })
       }
       btn(PAD, '−', onMinus)
@@ -152,7 +205,18 @@ function lighten(c) {
 export function toast(content) { showToast({ content }) }
 
 const vib = new Vibrator()
+let bigTimer = null
+const stopBig = () => { if (bigTimer) { clearTimeout(bigTimer); bigTimer = null } }
 /** Short: a tap that did something. */
-export function buzz() { vib.stop(); vib.setMode(VIBRATOR_SCENE_SHORT_MIDDLE); vib.start() }
+export function buzz() { stopBig(); vib.stop(); vib.setMode(VIBRATOR_SCENE_SHORT_MIDDLE); vib.start() }
+/** Softest: each − / + step. */
+export function tick() {
+  stopBig(); vib.stop()
+  vib.setMode(VIBRATOR_SCENE_SHORT_LIGHT !== undefined ? VIBRATOR_SCENE_SHORT_LIGHT : VIBRATOR_SCENE_SHORT_MIDDLE)
+  vib.start()
+}
 /** Strong: transfers, «bajas en la siguiente», arrival. */
-export function bigBuzz() { vib.stop(); vib.setMode(VIBRATOR_SCENE_STRONG_REMINDER); vib.start(); setTimeout(() => vib.stop(), 1500) }
+export function bigBuzz() {
+  stopBig(); vib.stop(); vib.setMode(VIBRATOR_SCENE_STRONG_REMINDER); vib.start()
+  bigTimer = setTimeout(() => { bigTimer = null; vib.stop() }, 1500)
+}

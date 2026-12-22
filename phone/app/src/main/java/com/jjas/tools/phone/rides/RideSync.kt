@@ -15,9 +15,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import com.google.android.gms.tasks.Tasks
-import com.google.android.gms.wearable.PutDataMapRequest
-import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,9 +25,9 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
- * Bike rides from Health Connect → the watch. Samsung Health measures the ride with
- * GPS and shares it with Health Connect; we read the sessions of type biking and
- * their distance and send them over the Data Layer. Only reads, never writes.
+ * Bike rides from Health Connect → the watch. Zepp (Amazfit) or Samsung Health share the ride
+ * with Health Connect; we read the sessions of type biking and their distance and keep them for
+ * the Amazfit, which asks at 127.0.0.1:4790/rodadas (BalanceServer). Only reads, never writes.
  */
 object RideSync {
     private const val TAG = "RideSync"
@@ -98,7 +95,10 @@ object RideSync {
         val from = Instant.ofEpochMilli(maxOf(since(ctx), System.currentTimeMillis() - 2 * 86_400_000L))
         val sessions = hc.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.after(from))).records
             .filter { it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_BIKING }
+        val old = ridesFromJson(prefs(ctx).getString("known", "") ?: "").associateBy { it.id }
         val fresh = sessions.map { s ->
+            // Already known and unchanged: no second Health Connect read (battery audit, phone #4)
+            old[s.metadata.id]?.let { k -> if (k.end == s.endTime.toEpochMilli() && k.km > 0) return@map k }
             // Only the distance of the app that recorded the ride (no double counting with other sources).
             val agg = hc.aggregate(AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL),
                 TimeRangeFilter.between(s.startTime, s.endTime), setOf(s.metadata.dataOrigin)))
@@ -110,24 +110,14 @@ object RideSync {
         val changed = changedRides(before, fresh)
         if (changed > 0) {
             prefs(ctx).edit().putString("known", ridesToJson(known)).apply()
-            sendToWatch(ctx, known, urgent)
             // Found it: the other retries the watch asked for aren't needed.
             WorkManager.getInstance(ctx).let { wm -> RETRIES.forEach { wm.cancelUniqueWork("rides-$it") } }
         }
         schedule(ctx) // there is access: keep the periodic check (KEEP: doesn't restart it)
         _ui.value = _ui.value.copy(hasAccess = true, rides = known.reversed(),
-            status = if (changed == 0) "Sin rodadas nuevas" else "$changed rodada(s) enviadas al reloj")
+            status = if (changed == 0) "Sin rodadas nuevas" else "$changed rodada(s) nuevas para el reloj")
         Log.i(TAG, "${fresh.size} bike sessions, $changed new/changed, ${known.size} known")
         changed
-    }
-
-    /** A data item: the watch gets it even if it's connected later. Urgent only when the watch asked. */
-    private fun sendToWatch(ctx: Context, rides: List<PhoneRide>, urgent: Boolean) {
-        val req = PutDataMapRequest.create(RIDES_PATH).apply {
-            dataMap.putString("json", ridesToJson(rides))
-        }.asPutDataRequest().let { if (urgent) it.setUrgent() else it }
-        runCatching { Tasks.await(Wearable.getDataClient(ctx).putDataItem(req), 20, TimeUnit.SECONDS) }
-            .onFailure { Log.w(TAG, "data layer: ${it.message}") }
     }
 
     /**
@@ -135,7 +125,7 @@ object RideSync {
      * ride ends ([soon]). Scheduled only once there's Health Connect access.
      */
     fun schedule(ctx: Context) {
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("rides", ExistingPeriodicWorkPolicy.UPDATE,
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("rides", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<RideWorker>(1, TimeUnit.HOURS)
                 .setConstraints(androidx.work.Constraints.Builder().setRequiresBatteryNotLow(true).build())
                 .build())

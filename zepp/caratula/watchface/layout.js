@@ -57,6 +57,7 @@ export const L = {
    ],
    "layout": "v",
    "icon": 44,
+   "pad": 18,
    "num_h": 34
   },
   "left": {
@@ -67,8 +68,9 @@ export const L = {
     60
    ],
    "layout": "h",
-   "icon": 28,
-   "num_h": 26
+   "icon": 26,
+   "pad": 12,
+   "num_h": 23
   },
   "burst": {
    "box": [
@@ -79,7 +81,8 @@ export const L = {
    ],
    "layout": "v",
    "icon": 20,
-   "num_h": 23
+   "pad": 18,
+   "num_h": 20
   },
   "wide": {
    "box": [
@@ -90,6 +93,7 @@ export const L = {
    ],
    "layout": "h",
    "icon": 28,
+   "pad": 18,
    "num_h": 25
   },
   "right": {
@@ -101,6 +105,7 @@ export const L = {
    ],
    "layout": "h",
    "icon": 28,
+   "pad": 18,
    "num_h": 26
   }
  },

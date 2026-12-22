@@ -44,8 +44,8 @@ RX, RW = 226, 184  # columna derecha (termina en 410: margen de 22)
 LX, LW = 22, 190   # columna izquierda
 SLOTS = {
     'cookie': dict(box=(LX + 6, TOP + 14, 178, 178), shape='cookie', size=40, icon=44, layout='v'),
-    'left': dict(box=(LX, 414, 114, 60), shape='pill', size=30, icon=28, layout='h'),
-    'burst': dict(box=(140, 406, 74, 74), shape='burst', size=26, icon=20, layout='v'),
+    'left': dict(box=(LX, 414, 114, 60), shape='pill', size=26, icon=26, layout='h', pad=12),  # angosto: 3 cifras caben
+    'burst': dict(box=(140, 406, 74, 74), shape='burst', size=22, icon=20, layout='v'),  # solo datos cortos (uv, temp, bat, hum, heart)
     'wide': dict(box=(RX, 344, RW, 58), shape='pill', size=28, icon=28, layout='h'),
     'right': dict(box=(RX, 414, RW, 60), shape='pill', size=30, icon=28, layout='h'),
 }
@@ -354,6 +354,11 @@ def build_assets():
         sw = canvas(120, 120)
         ImageDraw.Draw(sw).ellipse([0, 0, 120 * SS - 1, 120 * SS - 1], fill=th['time'][0])
         save(down(sw), f'edit/theme{n}.png')
+    # Fecha de siempre encendida: delgada y tenue (menos píxeles prendidos), mismos anchos que la normal
+    thin = glyph_set(dict(DIGITS, **{f'w{i + 1}': w + ' ' for i, w in enumerate(WEEK)}), 32, (0x8A, 0xA8, 0x88), wght=320)
+    for k, im in thin.items():
+        ref = saved[f't0/date/{k}.png']
+        save(pad_to({k: im}, ref.size[0], 'right' if k.startswith('w') else 'center')[k], f'aod/date/{k}.png')
     print('assets:', len(saved))
 
 
@@ -374,7 +379,7 @@ def layout():
         'sunrise': dict(x=LX, y=ARC['y'] + ARC['h'] + 4, w=LW // 2),
         'sunset': dict(x=LX + LW // 2, y=ARC['y'] + ARC['h'] + 4, w=LW // 2),
         'sun_h': saved['sun/0.png'].size[1],
-        'slots': {k: dict(box=v['box'], layout=v['layout'], icon=v['icon'],
+        'slots': {k: dict(box=v['box'], layout=v['layout'], icon=v['icon'], pad=v.get('pad', 18),
                           num_h=saved[f't0/{k}/0.png'].size[1]) for k, v in SLOTS.items()},
         'themes': [th['name'] for th in THEMES],
         'cookie_label_h': saved['t0/cookie/l_step.png'].size[1],
@@ -410,7 +415,8 @@ def compose(L, n, out, aod=False, empty_slots=False):
     row([f'{tp}/1.png', f'{tp}/5.png'], L['minute']['x'], L['minute']['y'])
     dt = L['date']
     wk = saved[f'{t}/date/w1.png'].size[0]
-    row([f'{t}/date/w1.png', f'{t}/date/2.png', f'{t}/date/1.png'], dt['x'] + dt['w'] - wk - L['date_digit_w'][2] - L['date_digit_w'][1], dt['y'])
+    dp = 'aod/date' if aod else f'{t}/date'
+    row([f'{dp}/w1.png', f'{dp}/2.png', f'{dp}/1.png'], dt['x'] + dt['w'] - wk - L['date_digit_w'][2] - L['date_digit_w'][1], dt['y'])
     if not aod:
         put(f'{t}/wave.png', L['wave']['x'], L['wave']['y'])
         put(f'{t}/spark_big.png', L['spark_big']['x'], L['spark_big']['y'])
@@ -440,8 +446,9 @@ def compose(L, n, out, aod=False, empty_slots=False):
                 put(f'{p}/i_{kind}.png', x + (w - ih) / 2, y + (h - ih - nh) / 2 + 2)
                 row(rels, x, y + (h - ih - nh) / 2 + ih, w)
             else:
-                put(f'{p}/i_{kind}.png', x + 18, y + (h - ih) / 2)
-                row(rels, x + 18 + ih, y + (h - nh) / 2, w - 18 - ih - 12)
+                pad = SLOTS[slot].get('pad', 18)
+                put(f'{p}/i_{kind}.png', x + pad, y + (h - ih) / 2)
+                row(rels, x + pad + ih, y + (h - nh) / 2, w - pad - ih - 12)
     img.convert('RGB').save(out)
     return img
 

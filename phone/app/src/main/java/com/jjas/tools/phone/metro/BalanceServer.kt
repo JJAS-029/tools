@@ -56,11 +56,18 @@ object BalanceServer {
     }
 
     /** Health Connect read now (8 s at most) and the rides known so far. */
+    @Volatile private var lastSync = 0L
+
     private fun rides(): String {
         val ctx = app ?: return """{"ok":false,"error":"sin_app"}"""
-        val fresh = runCatching { runBlocking { withTimeoutOrNull(8_000) { RideSync.sync(ctx) } } }.isSuccess
+        // One Health Connect read per 45 s at most (the watch may ask twice in a row); fresh = it finished in time
+        val fresh = synchronized(this) {
+            if (System.currentTimeMillis() - lastSync < 45_000) true
+            else runCatching { runBlocking { withTimeoutOrNull(8_000) { RideSync.sync(ctx) } } }.getOrNull()
+                .also { if (it != null) lastSync = System.currentTimeMillis() } != null
+        }
         val known = ridesFromJson(ctx.getSharedPreferences("rides", Context.MODE_PRIVATE).getString("known", "") ?: "")
-        val access = RideSync.ui.value.hasAccess
+        val access = runCatching { runBlocking { RideSync.refreshAccess(ctx) }; RideSync.ui.value.hasAccess }.getOrDefault(false)
         return """{"ok":true,"access":$access,"fresh":$fresh,${ridesToJson(known).trim().removePrefix("{")}"""
     }
 

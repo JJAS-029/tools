@@ -60,3 +60,16 @@ test('cuándo se acaba', () => {
   assert.equal(fmtWhen(T0 + 3 * DAY, T0), 'jue 08:00')
   assert.equal(fmtWhen(T0 + 10 * DAY, T0), 'en 10 días')
 })
+
+test('una rodada real reemplaza el viaje tocado a mano (±30 min) y no cuenta lo de antes de cargar', () => {
+  const t0 = Date.UTC(2026, 11, 21, 15, 0)
+  let b = Object.assign(newBike(), { importFrom: t0 - DAY })
+  b = bikeAddTrip(b, 0, t0) // 6.0 a mano
+  const r = importRides(b, [{ id: 'a', start: t0 - 20 * 60000, end: t0 + 5 * 60000, km: 5.97 }], t0 + 6 * 60000)
+  assert.equal(r.bike.trips.length, 1)
+  assert.equal(r.bike.trips[0].km, 6)
+  assert.equal(r.bike.totalTrips, 1)
+  const charged = bikeCharge(r.bike, t0 + 3600000)
+  const r2 = importRides(charged, [{ id: 'b', start: t0 + 1000, end: t0 + 1800000, km: 3 }], t0 + 7200000)
+  assert.equal(r2.added.length, 0)
+})

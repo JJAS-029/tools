@@ -2,7 +2,7 @@
 // What changed from the plan is in amber; the rest says «igual al plan».
 import { BasePage } from '@zeppos/zml/base-page'
 import { back } from '@zos/router'
-import { makeScreen, C, buzz } from '../utils/ui'
+import { makeScreen, C } from '../utils/ui'
 import { store } from '../utils/store'
 import { fmtSpan, fmtDay } from '../utils/gym'
 import { markCopied, sendPending } from '../utils/gymwatch'
@@ -19,8 +19,8 @@ Page(BasePage({
       const detail = (l.cambio ? (l.hecho === 'no hecho' ? '' : `plan: ${l.plan}`) : 'igual al plan') + (l.original ? `\nen KeepStrong: ${l.original}` : '')
       s.stripe(l.cambio ? C.warn : C.primary, `${l.nombre}: ${l.hecho}`, detail)
     })
-    s.card('Copiado ✓', 'Ya lo pasé a KeepStrong', { bg: C.primary, fg: C.onPrimary, subFg: C.onPrimary,
-      onClick: () => { buzz(); markCopied(x.id); back() } })
+    s.card('Copiado ✓', 'Mantén presionado: ya lo pasé a KeepStrong', { bg: C.primary, fg: C.onPrimary, subFg: C.onPrimary,
+      onLong: () => { markCopied(x.id); back() } })
     s.note(x.sent ? 'Guardada en la PC ✓' : 'Se guardará en la PC cuando haya conexión')
     s.end()
     if (!x.sent) sendPending(this)

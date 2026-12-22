@@ -94,5 +94,5 @@ export const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many)
 /** Text color readable on a line color: black on light lines, white on dark ones. */
 export function onColor(rgb) {
   const r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? 0x000000 : 0xffffff
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 125 ? 0x000000 : 0xffffff
 }

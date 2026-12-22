@@ -1,4 +1,4 @@
-// Menú de JJAS Tools, en el orden que elijas («Ordenar»: tocar sube, mantener baja).
+// Menú de JJAS Tools, en el orden que elijas («Ordenar»: tocar sube un lugar).
 import { push } from '@zos/router'
 import { getDeviceInfo } from '@zos/device'
 import { BUILD } from '../utils/build'
@@ -19,12 +19,11 @@ Page({
     const tools = ordered(store.menu())
     if (this.sorting) {
       s.title('Ordenar')
-      s.note('Toca para subir · mantén para bajar')
+      s.note('Toca una para subirla un lugar')
       tools.forEach((t, i) => {
         s.card(`${i + 1}. ${t.name}`, null, {
           bg: i === 0 ? C.primary : C.tonal, fg: i === 0 ? C.onPrimary : C.text,
           onClick: () => { buzz(); store.setMenu(move(store.menu(), t.id, -1)); this.draw() },
-          onLong: () => { store.setMenu(move(store.menu(), t.id, 1)); this.draw() },
         })
       })
       s.card('Listo', null, { bg: C.primary, fg: C.onPrimary, onClick: () => { buzz(); this.sorting = false; this.draw() } })

@@ -45,12 +45,15 @@ export function bikeCharge(b, now) {
     const cycle = s.used / days
     avg = avg > 0 ? round1(avg * 0.5 + cycle * 0.5) : round1(cycle)
   }
-  return Object.assign({}, b, { chargeTs: now, trips: [], avgDaily: avg })
+  // Las rodadas que terminaron antes de esta carga ya no cuentan para esta pila
+  return Object.assign({}, b, { chargeTs: now, trips: [], avgDaily: avg, importFrom: Math.max(b.importFrom || 0, now) })
 }
 
-export function bikeAddKm(b, km, now) {
+export function bikeAddKm(b, km, now, manual) {
   if (km < MIN_RIDE_KM) return b
-  const trips = b.trips.concat([{ km: round1(km), ts: now }])
+  const trip = { km: round1(km), ts: now }
+  if (manual) trip.m = 1 // tocado a mano: si luego llega la rodada real, la reemplaza
+  const trips = b.trips.concat([trip])
   if (trips.length > MAX_TRIPS) {
     const a = trips.shift()
     trips[0] = { km: round1(a.km + trips[0].km), ts: trips[0].ts }
@@ -63,7 +66,10 @@ export function bikeAddKm(b, km, now) {
   })
 }
 
-export const bikeAddTrip = (b, idx, now) => (b.uses[idx] ? bikeAddKm(b, b.uses[idx].km, now) : b)
+export const bikeAddTrip = (b, idx, now) => (b.uses[idx] ? bikeAddKm(b, b.uses[idx].km, now, true) : b)
+
+/** Una rodada real y un viaje tocado a mano son el mismo si están a menos de 30 min. */
+export const SAME_RIDE_MS = 30 * 60000
 
 /** Este viaje la dejó en el aviso de carga (solo una vez: antes estaba arriba). */
 export function bikeNeedsCharge(before, after, now) {
@@ -84,7 +90,8 @@ export function bikeUndo(b) {
 /**
  * Rodadas que Zepp guardó en Health Connect (las trae la app del teléfono): suma las nuevas con sus km
  * reales. Cada una cuenta una vez (ids vistos) y solo las que terminan después de activar esto
- * (importFrom), para no repetir los viajes que ya se registraron a mano.
+ * (importFrom) y de la última carga. Si ese viaje ya se tocó a mano (±30 min), la rodada real
+ * reemplaza sus km en vez de contarlo dos veces.
  * Devuelve { bike, added: [km…], warn } (warn: alguna la dejó en el aviso de carga).
  */
 export function importRides(b, rides, now) {
@@ -96,9 +103,16 @@ export function importRides(b, rides, now) {
   rides.slice().sort((x, y) => x.end - y.end).forEach((r) => {
     if (!r || !r.id || seen.indexOf(r.id) >= 0) return
     seen.push(r.id)
-    if (r.end < bike.importFrom || !(r.km >= MIN_RIDE_KM)) return
+    if (r.end < bike.importFrom || r.end < (bike.chargeTs || 0) || !(r.km >= MIN_RIDE_KM)) return
     const before = bike
-    bike = bikeAddKm(bike, r.km, r.end)
+    const start = r.start || r.end
+    const idx = bike.trips.findIndex((t) => t.m && t.ts >= start - SAME_RIDE_MS && t.ts <= r.end + SAME_RIDE_MS)
+    if (idx >= 0) {
+      const trips = bike.trips.slice()
+      const old = trips[idx]
+      trips[idx] = { km: round1(r.km), ts: old.ts }
+      bike = Object.assign({}, bike, { trips, odoKm: round1(Math.max(0, bikeOdo(bike) - old.km + r.km)) })
+    } else bike = bikeAddKm(bike, r.km, r.end)
     if (bikeNeedsCharge(before, bike, now)) warn = true
     added.push(round1(r.km))
   })

@@ -31,8 +31,8 @@ export function restLeft() {
   return r ? Math.max(0, Math.ceil((r.until - Date.now()) / 1000)) : 0
 }
 
-/** Finishes the session: it moves to «Por copiar» and goes to the PC. Returns its id. */
-export function finishSession(page) {
+/** Finishes the session: it moves to «Por copiar» (the summary screen sends it to the PC). Returns its id. */
+export function finishSession() {
   stopRest()
   const ses = store.gymSes()
   if (!ses) return 0
@@ -41,13 +41,14 @@ export function finishSession(page) {
   list.push({ id: ses.s, dia: ses.r.dia, nombre: ses.r.nombre, s: ses.s, e: ses.e, lines: summary(ses), p: payload(ses), sent: false })
   store.setGymCopy(list)
   store.setGymSes(null)
-  sendPending(page)
   return ses.s
 }
 
 /** Sends the finished sessions the PC doesn't have yet (quietly; retried when Gym opens). */
+const sending = {}
 export function sendPending(page) {
-  store.gymCopy().filter((x) => !x.sent && x.p).forEach((x) => {
+  store.gymCopy().filter((x) => !x.sent && x.p && !sending[x.id]).forEach((x) => {
+    sending[x.id] = true
     page.request({ method: 'gym_sesion', params: x.p }, { timeout: 15000 })
       .then((r) => {
         if (!r || !r.ok) return
@@ -56,6 +57,7 @@ export function sendPending(page) {
         if (it) { it.sent = true; delete it.p; store.setGymCopy(tidy(list)) }
       })
       .catch(() => {})
+      .then(() => { delete sending[x.id] })
   })
 }
 
@@ -66,6 +68,9 @@ export function markCopied(id) {
   if (it) it.copied = true
   store.setGymCopy(tidy(list))
 }
+
+/** Finished sessions the PC doesn't have yet. */
+export const unsent = () => store.gymCopy().filter((y) => !y.sent).length
 
 const tidy = (list) => list.filter((y) => !(y.copied && y.sent))
 

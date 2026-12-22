@@ -26,7 +26,7 @@ const SLOTS = [
   { id: 'cookie', edit: 101, def: 'temp' },
   { id: 'wide', edit: 102, def: 'step' },
   { id: 'left', edit: 103, def: 'heart' },
-  { id: 'burst', edit: 104, def: 'uv' },
+  { id: 'burst', edit: 104, def: 'uv', only: ['uv', 'temp', 'bat', 'hum', 'heart'] }, // cifras cortas: caben en la estrella
   { id: 'right', edit: 105, def: 'bat' },
 ]
 
@@ -48,7 +48,7 @@ function slot(t, s) {
   const [x, y, w, h] = L.slots[s.id].box
   const cfg = L.slots[s.id]
   const p = `t${t}/${s.id}`
-  const options = Object.keys(KINDS).map((k) => ({
+  const options = (s.only || Object.keys(KINDS)).map((k) => ({
     type: U.edit_type[KINDS[k].edit],
     preview: `${p}/p_${k}.png`,
   }))
@@ -56,9 +56,11 @@ function slot(t, s) {
     edit_id: s.edit, x: x - 4, y: y - 4, w: w + 8, h: h + 8,
     select_image: `edit/${s.id}_sel.png`, un_select_image: `edit/${s.id}_unsel.png`,
     default_type: U.edit_type[KINDS[s.def].edit], optional_types: options, count: options.length,
-    tips_BG: 'edit/tips.png', tips_x: Math.round((w + 8 - 170) / 2), tips_y: y > 300 ? -50 : h + 14, tips_width: 170,
+    // El letrero del editor siempre dentro de la pantalla
+    tips_BG: 'edit/tips.png', tips_x: Math.min(L.W - 4 - (x - 4) - 170, Math.max(8 - x, Math.round((w + 8 - 170) / 2))), tips_y: y > 300 ? -50 : h + 14, tips_width: 170,
   })
-  const kind = kindOf(group.getProperty(U.prop.CURRENT_TYPE)) || s.def
+  let kind = kindOf(group.getProperty(U.prop.CURRENT_TYPE)) || s.def
+  if (s.only && s.only.indexOf(kind) < 0) kind = s.def
   const k = KINDS[kind]
 
   U.createWidget(U.widget.IMG, { x, y, src: `${p}/bg.png`, show_level: NORMAL })
@@ -90,8 +92,8 @@ function slot(t, s) {
     U.createWidget(U.widget.IMG, { x: x + (w - cfg.icon) / 2, y: top, src: `${p}/i_${kind}.png`, show_level: NORMAL })
     num(x, top + cfg.icon - 2, w)
   } else {
-    U.createWidget(U.widget.IMG, { x: x + 18, y: y + (h - cfg.icon) / 2, src: `${p}/i_${kind}.png`, show_level: NORMAL })
-    num(x + 18 + cfg.icon, y + (h - cfg.num_h) / 2, w - 18 - cfg.icon - 12)
+    U.createWidget(U.widget.IMG, { x: x + cfg.pad, y: y + (h - cfg.icon) / 2, src: `${p}/i_${kind}.png`, show_level: NORMAL })
+    num(x + cfg.pad + cfg.icon, y + (h - cfg.num_h) / 2, w - cfg.pad - cfg.icon - 12)
   }
   // Un toque abre la app del reloj de ese dato (ritmo, clima, batería…)
   try {
@@ -99,22 +101,22 @@ function slot(t, s) {
   } catch (e) { /* sin app para ese dato */ }
 }
 
-/** Fecha «LUN 21» alineada a la derecha; se acomoda cada minuto (cambia el ancho del día). */
-function makeDate(t, level) {
-  const week = U.createWidget(U.widget.IMG, { x: L.date.x, y: L.date.y, src: `t${t}/date/w1.png`, show_level: level })
-  const d1 = U.createWidget(U.widget.IMG, { x: L.date.x, y: L.date.y, src: `t${t}/date/0.png`, show_level: level })
-  const d2 = U.createWidget(U.widget.IMG, { x: L.date.x, y: L.date.y, src: `t${t}/date/0.png`, show_level: level })
+/** Fecha «LUN 21» alineada a la derecha; se acomoda al cambiar el día (cambia el ancho). */
+function makeDate(dir, level) {
+  const week = U.createWidget(U.widget.IMG, { x: L.date.x, y: L.date.y, src: `${dir}/w1.png`, show_level: level })
+  const d1 = U.createWidget(U.widget.IMG, { x: L.date.x, y: L.date.y, src: `${dir}/0.png`, show_level: level })
+  const d2 = U.createWidget(U.widget.IMG, { x: L.date.x, y: L.date.y, src: `${dir}/0.png`, show_level: level })
   return (now) => {
     const day = now.getDate()
     const digits = String(day).split('').map(Number)
     const dw = digits.reduce((a, n) => a + L.date_digit_w[n], 0)
     let x = L.date.x + L.date.w - dw
     const wk = (now.getDay() + 6) % 7 + 1 // lunes = 1
-    week.setProperty(U.prop.MORE, { x: x - L.week_w, y: L.date.y, src: `t${t}/date/w${wk}.png` })
+    week.setProperty(U.prop.MORE, { x: x - L.week_w, y: L.date.y, src: `${dir}/w${wk}.png` })
     const parts = [d1, d2]
     parts.forEach((img, i) => {
       if (i < digits.length) {
-        img.setProperty(U.prop.MORE, { x, y: L.date.y, src: `t${t}/date/${digits[i]}.png` })
+        img.setProperty(U.prop.MORE, { x, y: L.date.y, src: `${dir}/${digits[i]}.png` })
         img.setProperty(U.prop.VISIBLE, true)
         x += L.date_digit_w[digits[i]]
       } else img.setProperty(U.prop.VISIBLE, false)
@@ -151,7 +153,7 @@ WatchFace({
     })
     time(`t${t}/time`, NORMAL)
     time('aod', AOD)
-    const dates = [makeDate(t, NORMAL), makeDate(t, AOD)]
+    const dates = [makeDate(`t${t}/date`, NORMAL), makeDate('aod/date', AOD)]
 
     // Adornos
     U.createWidget(U.widget.IMG, { x: L.wave.x, y: L.wave.y, src: `t${t}/wave.png`, show_level: NORMAL })
@@ -172,12 +174,20 @@ WatchFace({
 
     SLOTS.forEach((s) => slot(t, s))
 
-    const update = () => {
-      const now = new Date()
+    // Sin temporizador: la fecha al cambiar de día (también en siempre encendida); el sol cada minuto
+    // solo con la pantalla prendida, y solo mueve el punto si de verdad cambió de lugar.
+    let day = -1
+    let sun = null
+    let shown = ''
+    const updateDay = (now) => {
+      if (now.getDate() === day) return
+      day = now.getDate()
       dates.forEach((f) => f(now))
-      const sun = sunTimes(now)
+      sun = sunTimes(now) // el clima del teléfono se lee una vez al día
       rise.setProperty(U.prop.TEXT, `${two(Math.floor(sun.rise / 60))}.${two(sun.rise % 60)}`)
       set.setProperty(U.prop.TEXT, `${two(Math.floor(sun.set / 60))}.${two(sun.set % 60)}`)
+    }
+    const updateSun = (now) => {
       const m = now.getHours() * 60 + now.getMinutes()
       let x, y, src
       if (m >= sun.rise && m <= sun.set) {
@@ -194,17 +204,30 @@ WatchFace({
         y = a.y + a.h - 6
         src = 'deco/moon.png'
       }
-      dot.setProperty(U.prop.MORE, { x: Math.round(x - 12), y: Math.round(y - 12), w: 24, h: 24, src })
+      const more = { x: Math.round(x - 12), y: Math.round(y - 12), w: 24, h: 24, src }
+      const key = `${more.x},${more.y},${src}`
+      if (key !== shown) { shown = key; dot.setProperty(U.prop.MORE, more) }
     }
+    const update = () => { const now = new Date(); updateDay(now); updateSun(now) }
+    this.awake = true
     update()
-    this.timer = setInterval(update, 60000)
+    this.onMinute = () => { if (this.awake) update(); else updateDay(new Date()) } // apagada: solo revisa el día
+    this.onDay = () => updateDay(new Date())
     try {
-      const T = hmSensor.createSensor(hmSensor.id.TIME)
-      T.addEventListener(T.event.MINUTEEND, update) // por si el intervalo se duerme con la pantalla
-    } catch (e) { /* solo intervalo */ }
-    U.createWidget(U.widget.WIDGET_DELEGATE, { resume_call: update })
+      this.T = hmSensor.createSensor(hmSensor.id.TIME)
+      this.T.addEventListener(this.T.event.MINUTEEND, this.onMinute)
+      if (this.T.event.DAYCHANGE != null) this.T.addEventListener(this.T.event.DAYCHANGE, this.onDay)
+    } catch (e) { this.T = null }
+    U.createWidget(U.widget.WIDGET_DELEGATE, {
+      resume_call: () => { this.awake = true; update() },
+      pause_call: () => { this.awake = false },
+    })
   },
   onDestroy() {
-    if (this.timer) clearInterval(this.timer)
+    if (!this.T) return
+    try {
+      this.T.removeEventListener(this.T.event.MINUTEEND, this.onMinute)
+      if (this.T.event.DAYCHANGE != null) this.T.removeEventListener(this.T.event.DAYCHANGE, this.onDay)
+    } catch (e) { /* nada */ }
   },
 })

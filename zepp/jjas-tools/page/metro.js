@@ -11,7 +11,7 @@ Page(BasePage({
     this.s = makeScreen()
     this.draw()
     // The balance the phone read from the card (if it's newer than ours).
-    refreshBalance(this).then((changed) => { if (changed) { this.draw(); toast('Saldo de tu tarjeta actualizado') } })
+    refreshBalance(this).then((res) => { if (res === 'changed') { this.draw(); toast('Saldo de tu tarjeta actualizado') } })
   },
   onResume() { if (this.s) this.draw() },
   draw() {

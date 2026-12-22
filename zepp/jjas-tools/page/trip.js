@@ -36,7 +36,9 @@ Page({
     }
     const leg = legAt(r, t.pos)
     const l = line(leg.line)
-    s.info(`Faltan ${left}`, `${t.pos} de ${stops.length} estaciones`)
+    // The last stretch stays on screen (a toast goes away while you look at the doors)
+    if (left === 1) s.info('¡Bajas en la siguiente!', next.station, C.warn)
+    else s.info(`Faltan ${left}`, `${t.pos} de ${stops.length} estaciones`)
     s.stripe(l.color, `Siguiente: ${next.station}`, `${l.name} · dir. ${leg.toward}` + (next.transferHere ? ' · transbordo aquí' : ''))
     s.card('Llegué a la siguiente', left === 1 ? 'Es tu estación' : `Toca al llegar a ${next.station}`,
       { bg: C.primary, fg: C.onPrimary, subFg: C.onPrimary, onClick: () => this.arrived(r, stops) })

@@ -8,6 +8,13 @@ import { makeScreen, C, toast, buzz, bigBuzz } from '../utils/ui'
 import { store } from '../utils/store'
 import { bikeState, bikeAddTrip, bikeUndo, bikeCharge, bikeNeedsCharge, importRides, fmtWhen, fmtAgo, km, CHARGE_WARN_PCT } from '../utils/bike'
 
+const SYNC = {
+  buscando: 'Buscando rodadas en el teléfono…',
+  ok: 'Rodadas del reloj al día (se suman solas)',
+  sin_app: 'Abre JJAS Tools en el teléfono para traer tus rodadas',
+  sin_permiso: 'Falta el permiso de Health Connect en JJAS Tools del teléfono',
+}
+
 const PHONE_RIDES = 'http://127.0.0.1:4790/rodadas'
 
 const GREEN = 0x6dd58c
@@ -20,7 +27,8 @@ Page(BasePage({
     this.draw()
     this.fetchRides()
   },
-  onResume() { this.draw() },
+  onResume() { if (this.s) this.draw() },
+  onDestroy() { if (this.rangeTimer) clearTimeout(this.rangeTimer) },
 
   /** Pide al teléfono las rodadas (lee Health Connect en ese momento) y suma las nuevas. */
   fetchRides() {
@@ -30,8 +38,9 @@ Page(BasePage({
         const body = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
         if (r.status !== 200 || !body || !body.ok) { this.sync = 'sin_app'; return }
         if (!body.access) { this.sync = 'sin_permiso'; return }
-        const res = importRides(store.bike(), body.rides || [], Date.now())
-        store.setBike(res.bike)
+        const cur = store.bike()
+        const res = importRides(cur, body.rides || [], Date.now())
+        if (JSON.stringify(res.bike) !== JSON.stringify(cur)) store.setBike(res.bike) // no write when nothing changed
         this.sync = 'ok'
         this.syncAt = Date.now()
         if (res.added.length) {
@@ -60,6 +69,7 @@ Page(BasePage({
     const st = bikeState(b, now)
     s.clear()
     s.title('Bici')
+    if (this.sync === 'sin_app' || this.sync === 'sin_permiso') s.note(SYNC[this.sync]) // first thing: the rides aren't arriving
     if (!st.charged) {
       s.info(`${b.rangeKm} km`, 'Pila llena: registra tu primer viaje')
     } else {
@@ -83,18 +93,16 @@ Page(BasePage({
     s.card('Cargué al 100 %', 'Mantén presionado', { bg: C.variant, subFg: C.warn, onLong: () => { this.save(bikeCharge(store.bike(), Date.now())); toast('Pila llena') } })
 
     s.note(`Autonomía con la pila llena: ${b.rangeKm} km`)
-    const setR = s.stepper(`${b.rangeKm} km`,
-      () => { const x = store.bike(); x.rangeKm = Math.max(5, x.rangeKm - 5); store.setBike(x); setR(`${x.rangeKm} km`) },
-      () => { const x = store.bike(); x.rangeKm = Math.min(200, x.rangeKm + 5); store.setBike(x); setR(`${x.rangeKm} km`) })
+    // − / + change the number at once; the km and trips above are redrawn a moment after the last tap
+    const range = (d) => {
+      const x = store.bike(); x.rangeKm = Math.min(200, Math.max(5, x.rangeKm + d)); store.setBike(x); setR(`${x.rangeKm} km`)
+      if (this.rangeTimer) clearTimeout(this.rangeTimer)
+      this.rangeTimer = setTimeout(() => { this.rangeTimer = null; this.draw() }, 1200)
+    }
+    const setR = s.stepper(`${b.rangeKm} km`, () => range(-5), () => range(5))
     if (st.charged) s.note(`Cargada ${fmtAgo(st.sinceMs)} · ${km(st.used)} km desde entonces`)
     if (b.odoKm > 0) s.note(`Total recorrido: ${km(b.odoKm)} km`)
-    const SYNC = {
-      buscando: 'Buscando rodadas en el teléfono…',
-      ok: 'Rodadas del reloj al día (se suman solas)',
-      sin_app: 'Abre JJAS Tools en el teléfono para traer tus rodadas',
-      sin_permiso: 'Falta el permiso de Health Connect en JJAS Tools del teléfono',
-    }
-    s.note(SYNC[this.sync] || '')
+    if (this.sync === 'buscando' || this.sync === 'ok') s.note(SYNC[this.sync])
     if (this.sync !== 'buscando') s.card('Buscar rodadas', null, { bg: C.variant, onClick: () => { buzz(); this.fetchRides(); this.draw() } })
     s.end()
   },

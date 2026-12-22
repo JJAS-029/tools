@@ -38,7 +38,7 @@ export const store = {
   gymRest: () => get('gymRest', null),
   setGymRest: (r) => put('gymRest', r),
   gymCopy: () => get('gymCopy', []),
-  setGymCopy: (l) => put('gymCopy', l.slice(-5)),
+  setGymCopy: (l) => put('gymCopy', l.slice(-20)), // only pending ones stay (copied and sent leave), 20 is a safety cap
   /** Pila de la bici eléctrica (utils/bike.js). */
   bike: () => Object.assign(newBike(), get('bike', {})),
   setBike: (b) => put('bike', b),

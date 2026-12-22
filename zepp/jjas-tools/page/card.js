@@ -17,8 +17,9 @@ Page(BasePage({
   build() {
     this.s = makeScreen()
     this.draw()
-    refreshBalance(this).then((changed) => { if (changed) { this.draw(); toast('Saldo de tu tarjeta actualizado') } })
+    refreshBalance(this).then((res) => { if (res === 'changed') { this.draw(); toast('Saldo de tu tarjeta actualizado') } })
   },
+  onResume() { if (this.s) this.draw() },
   draw() {
     const s = this.s
     s.clear()
@@ -26,8 +27,14 @@ Page(BasePage({
     const c = store.card()
     if (c.cents < 0) s.info('Sin saldo', 'En el teléfono abre JJAS Tools y acerca la tarjeta')
     else s.info(money(c.cents), `${plural(tripsLeft(c.cents), 'viaje', 'viajes')} de Metro · ` + (c.ts ? `leída ${ago(c.ts)}` : 'escrito a mano'))
-    s.card('Actualizar desde el teléfono', 'Tras acercar la tarjeta al teléfono', { onClick: () => {
-      refreshBalance(this).then((ok) => { toast(ok ? 'Saldo actualizado' : 'Sin lectura nueva: acerca la tarjeta al teléfono'); this.draw() })
+    s.card(this.asking ? 'Actualizando…' : 'Actualizar desde el teléfono', 'Tras acercar la tarjeta al teléfono', { onClick: () => {
+      if (this.asking) return
+      buzz(); this.asking = true; this.draw()
+      refreshBalance(this, true).then((res) => {
+        this.asking = false
+        toast(res === 'changed' ? 'Saldo actualizado' : res === 'offline' ? 'Abre JJAS Tools en el teléfono' : 'Sin lectura nueva: acerca la tarjeta al teléfono')
+        this.draw()
+      })
     } })
     if (c.cents >= 0) {
       const pay = (f) => {
@@ -37,7 +44,10 @@ Page(BasePage({
       }
       s.card(`Cobrar Metro −${money(FARES.metro.cents)}`, null, { onClick: () => pay(FARES.metro) })
       s.card(`Cobrar Metrobús −${money(FARES.metrobus.cents)}`, null, { onClick: () => pay(FARES.metrobus) })
-      if (c.lastCharge > 0) s.card('Deshacer último cobro', `+${money(c.lastCharge)}`, { bg: C.variant, onClick: () => { undoCharge(); this.draw() } })
+      if (c.lastCharge) {
+        s.card(c.lastCharge > 0 ? 'Deshacer último cobro' : 'Deshacer última recarga', `${c.lastCharge > 0 ? '+' : '−'}${money(Math.abs(c.lastCharge))}`,
+          { bg: C.variant, onClick: () => { undoCharge(); buzz(); this.draw() } })
+      }
     }
     s.note('Recargué')
     ;[2000, 5000, 10000].forEach((v) => s.card(`+${money(v)}`, null, { bg: C.variant, onClick: () => {

@@ -16,14 +16,16 @@ export function charge(fare) {
   return crossedLow(c.cents, after) ? 'low' : 'ok'
 }
 
+/** Undoes the last charge (lastCharge > 0) or the last recharge (lastCharge < 0). */
 export function undoCharge() {
   const c = store.card()
-  if (c.lastCharge > 0 && c.cents >= 0) store.setCard({ ...c, cents: c.cents + c.lastCharge, lastCharge: 0 })
+  if (c.lastCharge && c.cents >= 0) store.setCard({ ...c, cents: Math.max(0, c.cents + c.lastCharge), lastCharge: 0 })
 }
 
 export function recharge(cents) {
   const c = store.card()
-  store.setCard({ ...c, cents: Math.max(0, c.cents) + cents, lastCharge: 0 })
+  const before = Math.max(0, c.cents)
+  store.setCard({ ...c, cents: before + cents, lastCharge: -cents })
 }
 
 export function setManual(cents) { store.setCard({ cents, ts: 0, lastCharge: 0 }) }
@@ -36,14 +38,23 @@ export function fromPhone(cents, ts) {
   return true
 }
 
-/** Asks the phone app for the balance (page must be a ZML BasePage). Resolves true if it changed. */
-export function refreshBalance(page) {
+let lastAsk = 0
+
+/**
+ * Asks the phone app for the balance (page must be a ZML BasePage). Resolves 'changed' (a newer
+ * reading), 'same' (the app answered, nothing new) or 'offline' (the app isn't running).
+ * Automatic asks (force false) happen at most once every 30 s (Metro → Tarjeta MI right after).
+ */
+export function refreshBalance(page, force) {
+  if (!force && Date.now() - lastAsk < 30000) return Promise.resolve('same')
+  lastAsk = Date.now()
   return page.httpRequest({ method: 'get', url: PHONE_BALANCE, timeout: 5000 })
     .then((r) => {
       const b = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
-      return r.status === 200 && b && b.ok ? fromPhone(b.cents, b.ts) : false
+      if (r.status !== 200 || !b) return 'offline'
+      return b.ok && fromPhone(b.cents, b.ts) ? 'changed' : 'same'
     })
-    .catch(() => false)
+    .catch(() => 'offline')
 }
 
 // ---------- Trip ----------
@@ -64,8 +75,15 @@ function schedule(t) {
   return t
 }
 
-/** Starts the trip; charges the Metro (automatic, decided 2026-12-07). Returns the charge result. */
+/**
+ * Starts the trip; charges the Metro (automatic, decided 2026-12-07). Returns the charge result.
+ * The same trip already started and not moved yet (a second tap) isn't charged twice; another trip
+ * in progress is replaced (its alarm cancelled).
+ */
 export function startTrip(r) {
+  const t = store.trip()
+  if (t && t.from === r.from && t.to === r.to && t.pos === 0) return 'again'
+  if (t) finishTrip()
   const res = charge(FARES.metro)
   store.setLast([r.from, r.to])
   store.setTrip(schedule({ from: r.from, to: r.to, pos: 0, alarm: 0 }))
