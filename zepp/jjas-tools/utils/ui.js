@@ -104,6 +104,41 @@ export function makeScreen() {
       })
       y = top + h + GAP
     },
+    /** A line whose text/color the page changes later (rest countdown): returns set(text, color). */
+    live(t, size = 38, color = C.text) {
+      const h = Math.ceil(size * 1.4)
+      const w = add(ui.createWidget(ui.widget.TEXT, {
+        x: PAD, y, w: W - 2 * PAD, h, text: String(t), text_size: size, color,
+        align_h: ui.align.CENTER_H, align_v: ui.align.CENTER_V,
+      }))
+      y += h + GAP
+      return (text, c) => w.setProperty(ui.prop.MORE, c === undefined ? { text: String(text) } : { text: String(text), color: c })
+    },
+    /** [ − ]  value  [ + ]: returns set(text) to update the value without redrawing the screen. */
+    stepper(value, onMinus, onPlus) {
+      const top = y
+      const h = 96
+      const bw = 112
+      const btn = (x, label, fn) => {
+        const r = add(ui.createWidget(ui.widget.FILL_RECT, { x, y: top, w: bw, h, radius: 28, color: C.tonal }))
+        const t = add(ui.createWidget(ui.widget.TEXT, {
+          x, y: top, w: bw, h, text: label, text_size: 48, color: C.text,
+          align_h: ui.align.CENTER_H, align_v: ui.align.CENTER_V,
+        }))
+        ;[r, t].forEach((p) => {
+          p.addEventListener(ui.event.CLICK_DOWN, () => r.setProperty(ui.prop.MORE, { color: lighten(C.tonal) }))
+          p.addEventListener(ui.event.CLICK_UP, () => { r.setProperty(ui.prop.MORE, { color: C.tonal }); fn() })
+        })
+      }
+      btn(PAD, '−', onMinus)
+      btn(W - PAD - bw, '+', onPlus)
+      const v = add(ui.createWidget(ui.widget.TEXT, {
+        x: PAD + bw, y: top, w: W - 2 * PAD - 2 * bw, h, text: String(value), text_size: 36, color: C.text,
+        align_h: ui.align.CENTER_H, align_v: ui.align.CENTER_V,
+      }))
+      y = top + h + GAP
+      return (text) => v.setProperty(ui.prop.MORE, { text: String(text) })
+    },
     /** Room at the bottom so the last card isn't under the round-ish corner. */
     end() { y += 40; add(ui.createWidget(ui.widget.FILL_RECT, { x: 0, y, w: 1, h: 1, color: 0x000000 })) },
   }

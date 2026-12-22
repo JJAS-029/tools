@@ -28,4 +28,14 @@ export const store = {
   /** Trip in progress: { from, to, pos, alarm } or null. */
   trip: () => get('trip', null),
   setTrip: (t) => put('trip', t),
+  /** Gym: the week from the PC { at, plan, ciclo, semana }, the session in progress, the rest timer
+   *  { until, alarm } and finished sessions still to copy into KeepStrong (max 5). */
+  gymWeek: () => get('gymWeek', null),
+  setGymWeek: (w) => put('gymWeek', w),
+  gymSes: () => get('gymSes', null),
+  setGymSes: (s) => put('gymSes', s),
+  gymRest: () => get('gymRest', null),
+  setGymRest: (r) => put('gymRest', r),
+  gymCopy: () => get('gymCopy', []),
+  setGymCopy: (l) => put('gymCopy', l.slice(-5)),
 }

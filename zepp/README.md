@@ -23,3 +23,10 @@ teléfono (`app-side/`, hace las peticiones de red) y su comunicación por Bluet
   cada 15 s mientras la pantalla está abierta, y responde permisos con `POST /api/permiso/responder`.
   La dirección de la PC y el token se guardan en la página de Ajustes de la app Zepp (teléfono);
   el token nunca llega al reloj.
+- **Gym:** la rutina de hoy de KeepStrong llega de monitor_cel (`GET /api/gym/hoy`, que guarda en el
+  reloj un ciclo completo para entrenar sin conexión). Series con peso en kg o lb y reps con − / +,
+  «Hecha» arranca el descanso (una alarma vibra aunque la pantalla esté apagada), ejercicios en
+  cualquier orden, deshacer y terminar (mantener). Al terminar queda en «Por copiar» con el resumen
+  para pasarlo a mano a KeepStrong y se manda a la PC (`POST /api/gym/sesion` →
+  `gym/stats/reloj_sesiones.json`). La llave de KeepStrong solo vive en la PC (`gym/.env`).
+  Lógica en `utils/gym.js`, probada con `node --test test/`.

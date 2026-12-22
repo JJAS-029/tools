@@ -20,7 +20,7 @@ async function call(path, init = {}) {
     method: init.method || 'GET',
     headers: { 'X-Koala-Token': token(), ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
     body: init.body ? JSON.stringify(init.body) : undefined,
-    timeout: 8000,
+    timeout: init.timeout || 8000,
   })
   const body = typeof res.body === 'string' ? JSON.parse(res.body) : res.body
   return { status: res.status, body }
@@ -42,6 +42,18 @@ AppSideService(BaseSideService({
       return call('/api/permiso/responder', { method: 'POST', body: { id, decision: allow ? 'allow' : 'deny' } })
         .then((r) => res(null, { ok: r.status === 200 && r.body && r.body.ok === true, code: r.status }))
         .catch(() => res(null, { ok: false, code: 0 }))
+    }
+    // Gym: today's routine and the rest of the cycle (KeepStrong through the PC).
+    if (m === 'gym_hoy') {
+      return call('/api/gym/hoy' + (req.params && req.params.fresh ? '?fresca=1' : ''), { timeout: 20000 })
+        .then((r) => res(null, r.status === 200 ? r.body : { ok: false, error: r.status === 403 ? 'token' : 'pc' }))
+        .catch((e) => res(null, { ok: false, error: e.message === 'sin_pc' ? 'sin_pc' : 'offline' }))
+    }
+    // Gym: a finished session, saved on the PC (gym/stats/reloj_sesiones.json).
+    if (m === 'gym_sesion') {
+      return call('/api/gym/sesion', { method: 'POST', body: req.params })
+        .then((r) => res(null, { ok: r.status === 200 && r.body && r.body.ok === true }))
+        .catch(() => res(null, { ok: false }))
     }
     res({ code: 1, message: 'método desconocido' })
   },

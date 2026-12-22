@@ -36,7 +36,10 @@
             "page/route",
             "page/trip",
             "page/card",
-            "page/koala"
+            "page/koala",
+            "page/gym",
+            "page/gymset",
+            "page/gymsum"
           ]
         },
         "app-side": {
