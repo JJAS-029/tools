@@ -19,9 +19,9 @@
   ],
   "runtime": {
     "apiVersion": {
-      "compatible": "3.6",
-      "target": "4.0",
-      "minVersion": "3.6"
+      "compatible": "4.4",
+      "target": "4.4",
+      "minVersion": "4.4"
     }
   },
   "targets": {
@@ -45,8 +45,7 @@
         {
           "deviceSource": 11206915
         }
-      ],
-      "designWidth": 432
+      ]
     }
   },
   "i18n": {
