@@ -1,16 +1,22 @@
 package com.jjas.tools.phone.metro
 
+import android.content.Context
 import android.util.Log
+import com.jjas.tools.phone.rides.RideSync
+import com.jjas.tools.phone.rides.ridesFromJson
+import com.jjas.tools.phone.rides.ridesToJson
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.net.SocketTimeoutException
 import kotlin.concurrent.thread
 
 /**
- * The Tarjeta MI balance for the Amazfit (Zepp OS): its service runs inside the Zepp app on
- * this same phone and asks here (http://127.0.0.1:4790/saldo). Only on the phone's loopback
- * (nobody on the Wi-Fi can reach it) and only for 30 min after reading the card: nothing
- * stays running in the background.
+ * What the Amazfit (Zepp OS) asks this phone for: its service runs inside the Zepp app on this
+ * same phone and calls http://127.0.0.1:4790. Only on the phone's loopback (nobody on the Wi-Fi
+ * can reach it). It lives as long as this app's process does (Android ends it when it wants):
+ *  - /saldo: the Tarjeta MI balance, for 30 min after reading the card.
+ *  - /rodadas: bike rides from Health Connect (Zepp writes the Bip Max's), read right then.
  */
 object BalanceServer {
     private const val TAG = "MiCard"
@@ -21,24 +27,41 @@ object BalanceServer {
     @Volatile private var ts = 0L
     @Volatile private var until = 0L
     @Volatile private var running = false
+    @Volatile private var app: Context? = null
 
     /** A card was read: serve its balance for the next 30 min. */
-    fun offer(c: Int, t: Long) {
+    fun offer(c: Int, t: Long, ctx: Context? = null) {
         cents = c; ts = t; until = System.currentTimeMillis() + LIFE_MS
-        if (running) return
-        running = true
-        thread(name = "jjas-saldo", isDaemon = true) {
+        start(ctx)
+    }
+
+    /** Starts listening if it isn't already (app opened, ride check, card read). */
+    fun start(ctx: Context?) {
+        if (ctx != null) app = ctx.applicationContext
+        synchronized(this) {
+            if (running) return
+            running = true
+        }
+        thread(name = "jjas-local", isDaemon = true) {
             runCatching {
                 ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1")).use { server ->
-                    server.soTimeout = 15_000
-                    while (System.currentTimeMillis() < until) {
-                        val s = try { server.accept() } catch (e: SocketTimeoutException) { continue }
+                    while (true) {
+                        val s = server.accept()
                         thread(isDaemon = true) { serve(s) } // one at a time would block a slow client
                     }
                 }
-            }.onFailure { Log.w(TAG, "balance server: ${it.message}") }
+            }.onFailure { Log.w(TAG, "local server: ${it.message}") }
             running = false
         }
+    }
+
+    /** Health Connect read now (8 s at most) and the rides known so far. */
+    private fun rides(): String {
+        val ctx = app ?: return """{"ok":false,"error":"sin_app"}"""
+        val fresh = runCatching { runBlocking { withTimeoutOrNull(8_000) { RideSync.sync(ctx) } } }.isSuccess
+        val known = ridesFromJson(ctx.getSharedPreferences("rides", Context.MODE_PRIVATE).getString("known", "") ?: "")
+        val access = RideSync.ui.value.hasAccess
+        return """{"ok":true,"access":$access,"fresh":$fresh,${ridesToJson(known).trim().removePrefix("{")}"""
     }
 
     /** Reads the WHOLE request (headers and body) before answering: closing with unread data resets it. */
@@ -50,10 +73,13 @@ object BalanceServer {
             val headers = generateSequence { input.readLine()?.takeIf { it.isNotEmpty() } }.toList()
             val length = headers.firstOrNull { it.startsWith("Content-Length:", true) }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
             if (length > 0) CharArray(length).let { input.read(it, 0, length) }
-            Log.i(TAG, "balance server ← $first · ${headers.joinToString(" | ").take(300)}")
+            Log.i(TAG, "local server ← $first")
             val path = first.split(' ').getOrNull(1).orEmpty()
             val (code, body) = when {
-                path.startsWith("/saldo") -> 200 to """{"ok":true,"cents":$cents,"ts":$ts}"""
+                path.startsWith("/saldo") ->
+                    if (System.currentTimeMillis() < until) 200 to """{"ok":true,"cents":$cents,"ts":$ts}"""
+                    else 200 to """{"ok":false,"error":"sin_lectura"}"""
+                path.startsWith("/rodadas") -> 200 to rides()
                 path.startsWith("/ping") -> 200 to """{"ok":true}"""
                 else -> 404 to """{"ok":false}"""
             }
@@ -65,5 +91,5 @@ object BalanceServer {
             }
             sock.shutdownOutput()
         }
-    }.onFailure { Log.w(TAG, "balance server: ${it.message}") }
+    }.onFailure { Log.w(TAG, "local server: ${it.message}") }
 }

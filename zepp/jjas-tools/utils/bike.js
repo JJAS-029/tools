@@ -81,6 +81,31 @@ export function bikeUndo(b) {
   })
 }
 
+/**
+ * Rodadas que Zepp guardó en Health Connect (las trae la app del teléfono): suma las nuevas con sus km
+ * reales. Cada una cuenta una vez (ids vistos) y solo las que terminan después de activar esto
+ * (importFrom), para no repetir los viajes que ya se registraron a mano.
+ * Devuelve { bike, added: [km…], warn } (warn: alguna la dejó en el aviso de carga).
+ */
+export function importRides(b, rides, now) {
+  let bike = Object.assign({}, b)
+  if (!bike.importFrom) bike.importFrom = now
+  const seen = (bike.seen || []).slice()
+  const added = []
+  let warn = false
+  rides.slice().sort((x, y) => x.end - y.end).forEach((r) => {
+    if (!r || !r.id || seen.indexOf(r.id) >= 0) return
+    seen.push(r.id)
+    if (r.end < bike.importFrom || !(r.km >= MIN_RIDE_KM)) return
+    const before = bike
+    bike = bikeAddKm(bike, r.km, r.end)
+    if (bikeNeedsCharge(before, bike, now)) warn = true
+    added.push(round1(r.km))
+  })
+  bike.seen = seen.slice(-40)
+  return { bike, added, warn }
+}
+
 const DAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const two = (n) => String(n).padStart(2, '0')
 

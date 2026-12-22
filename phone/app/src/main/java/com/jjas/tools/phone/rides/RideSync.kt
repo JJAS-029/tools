@@ -131,12 +131,12 @@ object RideSync {
     }
 
     /**
-     * A safety net every 6 h with battery not low: the normal path is the watch asking when a
+     * Every hour with battery not low (it also wakes the local server for the Amazfit): the normal path is the watch asking when a
      * ride ends ([soon]). Scheduled only once there's Health Connect access.
      */
     fun schedule(ctx: Context) {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("rides", ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<RideWorker>(6, TimeUnit.HOURS)
+            PeriodicWorkRequestBuilder<RideWorker>(1, TimeUnit.HOURS)
                 .setConstraints(androidx.work.Constraints.Builder().setRequiresBatteryNotLow(true).build())
                 .build())
     }
@@ -156,6 +156,7 @@ object RideSync {
 
 class RideWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
+        com.jjas.tools.phone.metro.BalanceServer.start(applicationContext) // also there for the Amazfit while we're alive
         runCatching { RideSync.sync(applicationContext, urgent = inputData.getBoolean("urgent", false)) }
             .onFailure { Log.w("RideSync", "sync", it) }
         return Result.success()

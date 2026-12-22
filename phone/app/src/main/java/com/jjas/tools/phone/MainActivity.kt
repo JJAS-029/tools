@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         RideSync.load(this)
+        com.jjas.tools.phone.metro.BalanceServer.start(this) // the Amazfit asks here for rides and the card balance
         com.jjas.tools.phone.ui.theme.ThemeSync.send(this) // wallpaper colors → watch (only if they changed)
         // The periodic check is scheduled by the first sync that has access (RideSync.sync).
         enableEdgeToEdge()

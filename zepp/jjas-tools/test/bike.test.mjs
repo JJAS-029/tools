@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { newBike, bikeState, bikeAddTrip, bikeAddKm, bikeUndo, bikeCharge, bikeNeedsCharge, fmtWhen, DAY, MAX_TRIPS } from '../utils/bike.js'
+import { newBike, bikeState, bikeAddTrip, bikeAddKm, bikeUndo, bikeCharge, bikeNeedsCharge, importRides, fmtWhen, DAY, MAX_TRIPS } from '../utils/bike.js'
 
 const T0 = new Date(2026, 11, 21, 8, 0).getTime()
 
@@ -39,6 +39,19 @@ test('carga: aprende el promedio y avisa al 25 %', () => {
   let after = bikeAddKm(before, 3, T0 + 2 * DAY)
   assert.equal(bikeNeedsCharge(before, after, T0 + 2 * DAY), true)
   assert.equal(bikeNeedsCharge(after, bikeAddKm(after, 1, T0), T0 + 2 * DAY), false)
+})
+
+test('rodadas de Zepp: una vez cada una y solo las nuevas', () => {
+  const old = { id: 'a', end: T0 - 1000, km: 6.0 }
+  let r = importRides(newBike(), [old], T0)
+  assert.deepEqual(r.added, []) // antes de activar: ya se contó a mano
+  assert.equal(r.bike.importFrom, T0)
+  const rides = [old, { id: 'b', end: T0 + 1000, km: 6.26 }, { id: 'c', end: T0 + 2000, km: 0.1 }]
+  r = importRides(r.bike, rides, T0 + 3000)
+  assert.deepEqual(r.added, [6.3])
+  assert.equal(bikeState(r.bike, T0 + 3000).used, 6.3)
+  r = importRides(r.bike, rides, T0 + 4000)
+  assert.deepEqual(r.added, []) // ya vistas
 })
 
 test('cuándo se acaba', () => {

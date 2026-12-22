@@ -44,3 +44,6 @@ temas de color (Menta, Lavanda, Cielo, Durazno): mantener presionada la carátul
   el viaje (ida 6.0, regreso 6.4, Casa Koala 6.0, mandados 3.0 km); muestra km y % restantes,
   viajes que quedan por ruta y cuándo se acaba; vibra fuerte al bajar a 25 %. Lógica en `utils/bike.js`
   (la misma de `BattCalc.kt` del Galaxy), probada con `node --test test/`.
+  Las rodadas que graba el Bip Max llegan solas: Zepp las escribe en Health Connect y la app del
+  teléfono las sirve en `http://127.0.0.1:4790/rodadas` (lee Health Connect al momento); el reloj
+  suma cada una una sola vez y solo las que terminan después de activarlo.
