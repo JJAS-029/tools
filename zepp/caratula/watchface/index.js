@@ -8,6 +8,7 @@ import { L } from './layout'
 const U = typeof hmUI !== 'undefined' ? hmUI : ui
 const NORMAL = U.show_level.ONLY_NORMAL
 const AOD = U.show_level.ONLY_AOD
+const WITH_EDIT = U.show_level.ONLY_NORMAL | U.show_level.ONLY_EDIT // también al editar, para ubicarse
 const range = (n) => Array.from({ length: n }, (_, i) => i)
 
 /** Datos que se pueden poner en cada espacio. */
@@ -36,7 +37,7 @@ function themeIndex() {
     edit_id: 1, x: 0, y: 0, w: L.W, h: L.H,
     bg_config: L.themes.map((name, i) => ({ id: i + 1, preview: `edit/theme${i}.png`, path: 'bg/black.png' })),
     count: L.themes.length, default_id: 1,
-    fg: 'bg/black.png', tips_x: 131, tips_y: 230, tips_bg: 'edit/tips.png',
+    fg: 'edit/fg.png', tips_x: 131, tips_y: 230, tips_bg: 'edit/tips.png',
   })
   const id = Number(bg.getProperty(U.prop.CURRENT_TYPE)) || 1
   return Math.min(L.themes.length, Math.max(1, id)) - 1
@@ -48,7 +49,7 @@ function slot(t, s) {
   const p = `t${t}/${s.id}`
   const options = Object.keys(KINDS).map((k) => ({
     type: U.edit_type[KINDS[k].edit],
-    preview: s.id === 'cookie' && k === 'temp' ? `t${t}/cookie/w3.png` : `${p}/i_${k}.png`,
+    preview: `${p}/p_${k}.png`,
   }))
   const group = U.createWidget(U.widget.WATCHFACE_EDIT_GROUP, {
     edit_id: s.edit, x: x - 4, y: y - 4, w: w + 8, h: h + 8,
@@ -145,18 +146,18 @@ WatchFace({
       minute_space: 0, minute_follow: 0, minute_align: U.align.LEFT,
       show_level: level,
     })
-    time(`t${t}/time`, NORMAL)
+    time(`t${t}/time`, WITH_EDIT)
     time('aod', AOD)
-    const dates = [makeDate(t, NORMAL), makeDate(t, AOD)]
+    const dates = [makeDate(t, WITH_EDIT), makeDate(t, AOD)]
 
     // Adornos
-    U.createWidget(U.widget.IMG, { x: L.wave.x, y: L.wave.y, src: `t${t}/wave.png`, show_level: NORMAL })
-    U.createWidget(U.widget.IMG, { x: L.spark_big.x, y: L.spark_big.y, src: `t${t}/spark_big.png`, show_level: NORMAL })
-    U.createWidget(U.widget.IMG, { x: L.spark_small.x, y: L.spark_small.y, src: `t${t}/spark_small.png`, show_level: NORMAL })
+    U.createWidget(U.widget.IMG, { x: L.wave.x, y: L.wave.y, src: `t${t}/wave.png`, show_level: WITH_EDIT })
+    U.createWidget(U.widget.IMG, { x: L.spark_big.x, y: L.spark_big.y, src: `t${t}/spark_big.png`, show_level: WITH_EDIT })
+    U.createWidget(U.widget.IMG, { x: L.spark_small.x, y: L.spark_small.y, src: `t${t}/spark_small.png`, show_level: WITH_EDIT })
 
     // Arco del sol
     const a = L.arc
-    U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: 'deco/arc.png', show_level: NORMAL })
+    U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: 'deco/arc.png', show_level: WITH_EDIT })
     const dot = U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: 'deco/sun.png', show_level: NORMAL })
     const sunText = (box) => U.createWidget(U.widget.TEXT_IMG, {
       x: box.x, y: box.y, w: box.w, h: L.sun_h, font_array: range(10).map((i) => `sun/${i}.png`),

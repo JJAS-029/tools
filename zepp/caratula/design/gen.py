@@ -39,17 +39,18 @@ THEMES = [
 ]
 
 # Distribución (la misma usa watchface/index.js vía layout.js)
-RX, RW = 224, 196  # columna derecha
-LX, LW = 12, 196   # columna izquierda
+TOP = 18  # margen de arriba (esquinas redondeadas del Bip Max)
+RX, RW = 226, 184  # columna derecha (termina en 410: margen de 22)
+LX, LW = 22, 190   # columna izquierda
 SLOTS = {
-    'cookie': dict(box=(LX + 4, 22, 188, 188), shape='cookie', size=40, icon=44, layout='v'),
-    'left': dict(box=(LX, 426, 120, 64), shape='pill', size=30, icon=28, layout='h'),
-    'burst': dict(box=(138, 420, 76, 76), shape='burst', size=26, icon=20, layout='v'),
-    'wide': dict(box=(RX, 352, RW, 60), shape='pill', size=28, icon=28, layout='h'),
-    'right': dict(box=(RX, 426, RW, 64), shape='pill', size=30, icon=28, layout='h'),
+    'cookie': dict(box=(LX + 6, TOP + 14, 178, 178), shape='cookie', size=40, icon=44, layout='v'),
+    'left': dict(box=(LX, 414, 114, 60), shape='pill', size=30, icon=28, layout='h'),
+    'burst': dict(box=(140, 406, 74, 74), shape='burst', size=26, icon=20, layout='v'),
+    'wide': dict(box=(RX, 344, RW, 58), shape='pill', size=28, icon=28, layout='h'),
+    'right': dict(box=(RX, 414, RW, 60), shape='pill', size=30, icon=28, layout='h'),
 }
-TIME_SIZE = 164
-ARC = dict(x=LX, y=236, w=LW, h=96)
+TIME_SIZE = 154
+ARC = dict(x=LX, y=228, w=LW, h=90)
 
 
 def font(size, wght=650, rond=100, wdth=100):
@@ -296,6 +297,7 @@ def build_assets():
     ImageDraw.Draw(im).ellipse([SS, SS, 23 * SS, 23 * SS], fill=SUN)
     save(down(im), 'deco/sun.png')
     save(Image.new('RGBA', (W, H), (0, 0, 0, 255)), 'bg/black.png')
+    save(Image.new('RGBA', (W, H), (0, 0, 0, 0)), 'edit/fg.png')
     im = canvas(170, 44)
     ImageDraw.Draw(im).rounded_rectangle([0, 0, 170 * SS - 1, 44 * SS - 1], radius=22 * SS, fill=(0x2B, 0x30, 0x38))
     save(down(im), 'edit/tips.png')
@@ -328,6 +330,13 @@ def build_assets():
             save_set(p, glyph_set(dict(DIGITS, dot='.', minus='-', none='--', **UNITS), cfg['size'], fg, wght=720))
             for k in ICONS:
                 save(icon(k, cfg['icon'], fg), f'{p}/i_{k}.png')
+            # Vista previa al editar: la forma de color con el ícono (sobre negro se ve)
+            for k in ICONS:
+                pv = Image.new('RGBA', (w + 8, h + 8), (0, 0, 0, 0))
+                pv.alpha_composite(saved[f'{p}/bg.png'], (4, 4))
+                ic = weather_icon('sun', 46, fg) if (slot == 'cookie' and k == 'temp') else saved[f'{p}/i_{k}.png']
+                pv.alpha_composite(ic, ((w + 8 - ic.size[0]) // 2, (h + 8 - ic.size[1]) // 2))
+                save(pv, f'{p}/p_{k}.png')
             if slot == 'cookie':
                 labels = pad_to(glyph_set(LABELS, 22, fg, wght=650), w)
                 for k, im in labels.items():
@@ -347,15 +356,15 @@ def layout():
     """Posiciones calculadas a partir de los tamaños reales de las imágenes."""
     dw, dh = saved['t0/time/0.png'].size
     gap = -6  # los renglones de la hora se acercan (las cifras traen aire arriba y abajo)
-    hour_x = RX + RW - 2 * dw + 6
-    date_y = 2 * dh + gap + 2
+    hour_x = RX + RW - 2 * dw + 4
+    date_y = TOP + 2 * dh + gap + 2
     L = {
         'W': W, 'H': H,
-        'hour': dict(x=hour_x, y=0, dw=dw, dh=dh),
-        'minute': dict(x=hour_x, y=dh + gap),
+        'hour': dict(x=hour_x, y=TOP, dw=dw, dh=dh),
+        'minute': dict(x=hour_x, y=TOP + dh + gap),
         'date': dict(x=RX, y=date_y, w=RW, h=saved['t0/date/0.png'].size[1]),
         'wave': dict(x=RX + RW - 150, y=date_y + 40),
-        'spark_big': dict(x=LX + 160, y=6), 'spark_small': dict(x=LX + 2, y=200),
+        'spark_big': dict(x=LX + 150, y=TOP + 2), 'spark_small': dict(x=LX, y=TOP + 186),
         'arc': ARC,
         'sunrise': dict(x=LX, y=ARC['y'] + ARC['h'] + 4, w=LW // 2),
         'sunset': dict(x=LX + LW // 2, y=ARC['y'] + ARC['h'] + 4, w=LW // 2),
