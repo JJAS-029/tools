@@ -10,7 +10,8 @@
     },
     "icon": "icon.png",
     "vender": "JJAS",
-    "description": "Metro CDMX y Tarjeta MI; pronto Koala y agentes y Gym"
+    "description": "Metro CDMX y Tarjeta MI; pronto Koala y agentes y Gym",
+    "_pikeCompatibled": 1
   },
   "permissions": [
     "data:os.device.info",
@@ -43,7 +44,9 @@
       },
       "platforms": [
         {
-          "deviceSource": 11206915
+          "st": "s",
+          "sr": "w432",
+          "dw": 432
         }
       ]
     }

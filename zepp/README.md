@@ -11,6 +11,6 @@ teléfono (`app-side/`, hace las peticiones de red) y su comunicación por Bluet
   temporal y se compila ahí.
 - **ZML 0.0.27:** la 0.0.50 no compila en el reloj al instalar («SyntaxError: invalid
   property name» en la parte del reloj).
-- `app.json` apunta solo al Bip Max (`deviceSource` 11206915), con **nivel de API 4.4**: con uno menor el reloj corre la app en una ventana de compatibilidad de 390×450 con marcos negros. El ícono va en `assets/common/`.
+- **Pantalla completa del Bip Max:** en `app.json`, `app._pikeCompatibled: 1` y `platforms: [{st: "s", sr: "w432", dw: 432}]`, nivel de API 4.4, e íconos en `assets/common.s` y `assets/common.w432-s`. Sin eso el reloj da a la app una ventana de 390×450 centrada, con marcos negros (docs de Zepp: «Screen adaptation», sección Bip Max).
 - `zeus preview` genera un QR (válido 7 días) que se escanea con la app Zepp en modo
   desarrollador.
