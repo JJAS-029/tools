@@ -42,4 +42,7 @@ export const store = {
   /** Pila de la bici eléctrica (utils/bike.js). */
   bike: () => Object.assign(newBike(), get('bike', {})),
   setBike: (b) => put('bike', b),
+  /** Orden del menú: ids de utils/tools.js. */
+  menu: () => get('menu', null),
+  setMenu: (ids) => put('menu', ids),
 }

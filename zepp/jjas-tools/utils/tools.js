@@ -1,0 +1,26 @@
+// Las herramientas del menú y su orden (lo elige el usuario en «Ordenar»). Lógica pura, probada con node.
+
+export const TOOLS = [
+  { id: 'metro', name: 'Metro CDMX', sub: 'Rutas, viaje con aviso al bajar y Tarjeta MI', url: 'page/metro' },
+  { id: 'koala', name: 'Koala y agentes', sub: 'Tu Koala, Claude y Gemini; aprueba permisos', url: 'page/koala' },
+  { id: 'gym', name: 'Gym', sub: 'Rutina de KeepStrong, series y descansos', url: 'page/gym' },
+  { id: 'bike', name: 'Bici', sub: 'Pila de la bici eléctrica y viajes que te quedan', url: 'page/bike' },
+]
+
+/** El orden guardado, sin ids viejos y con las herramientas nuevas al final. */
+export function ordered(saved) {
+  const ids = (Array.isArray(saved) ? saved : []).filter((id, i, a) => TOOLS.some((t) => t.id === id) && a.indexOf(id) === i)
+  TOOLS.forEach((t) => { if (ids.indexOf(t.id) < 0) ids.push(t.id) })
+  return ids.map((id) => TOOLS.find((t) => t.id === id))
+}
+
+/** Mueve una herramienta un lugar (dir −1 sube, +1 baja). Devuelve la lista de ids. */
+export function move(saved, id, dir) {
+  const ids = ordered(saved).map((t) => t.id)
+  const i = ids.indexOf(id)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= ids.length) return ids
+  ids[i] = ids[j]
+  ids[j] = id
+  return ids
+}
