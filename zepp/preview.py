@@ -1,7 +1,8 @@
 """
 Builds the Zepp app for the Bip Max and opens the install QR as an image.
 
-    python zepp/preview.py
+    python zepp/preview.py             (la app JJAS Tools)
+    python zepp/preview.py caratula    (la carátula)
 
 Why so roundabout: `zeus` fails inside Documents («Source and destination must not be the
 same»), so the project is copied to a work folder outside it; and `zeus preview` prints the
@@ -16,8 +17,9 @@ import sys
 import cv2
 import numpy as np
 
-SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jjas-tools')
-WORK = os.path.join(os.environ['LOCALAPPDATA'], 'jjas-zepp-build', 'jjas-tools')
+PROJECT = sys.argv[1] if len(sys.argv) > 1 else 'jjas-tools'
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROJECT)
+WORK = os.path.join(os.environ['LOCALAPPDATA'], 'jjas-zepp-build', PROJECT)
 QR_PNG = os.path.join(os.environ['LOCALAPPDATA'], 'jjas-zepp-build', 'instalar.png')
 
 
@@ -25,7 +27,7 @@ def sync():
     """Copies the sources over the work folder (node_modules is installed there once)."""
     os.makedirs(WORK, exist_ok=True)
     for name in os.listdir(SRC):
-        if name in ('node_modules', 'dist', '.preview'):
+        if name in ('node_modules', 'dist', '.preview', 'design'):
             continue
         s, d = os.path.join(SRC, name), os.path.join(WORK, name)
         if os.path.isdir(d):
@@ -35,8 +37,9 @@ def sync():
     # A visible build stamp (menu) so you can tell on the watch that the new version is installed.
     import datetime
     stamp = datetime.datetime.now().strftime('%d/%m %H:%M')
-    with open(os.path.join(WORK, 'utils', 'build.js'), 'w', encoding='utf-8') as f:
-        f.write("export const BUILD = '" + stamp + "'\n")
+    if os.path.isdir(os.path.join(WORK, 'utils')):
+        with open(os.path.join(WORK, 'utils', 'build.js'), 'w', encoding='utf-8') as f:
+            f.write("export const BUILD = '" + stamp + "'\n")
     if not os.path.isdir(os.path.join(WORK, 'node_modules')):
         subprocess.run('npm install', cwd=WORK, shell=True, check=True)
 

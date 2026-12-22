@@ -1,0 +1,9 @@
+{
+  "name": "jjas-caratula",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Carátula M3 Expressive para el Amazfit Bip Max",
+  "devDependencies": {
+    "@zeppos/device-types": "^3.0.0"
+  }
+}

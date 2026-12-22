@@ -30,3 +30,13 @@ teléfono (`app-side/`, hace las peticiones de red) y su comunicación por Bluet
   para pasarlo a mano a KeepStrong y se manda a la PC (`POST /api/gym/sesion` →
   `gym/stats/reloj_sesiones.json`). La llave de KeepStrong solo vive en la PC (`gym/.env`).
   Lógica en `utils/gym.js`, probada con `node --test test/`.
+
+## Carátula «JJAS Expressive» (`caratula/`)
+
+Material 3 Expressive con la hora y la fecha **a la derecha** (con manga o chamarra se ve esa mitad).
+Cinco espacios editables (pasos, ritmo, calorías, batería, UV, humedad, distancia, clima) y cuatro
+temas de color (Menta, Lavanda, Cielo, Durazno): mantener presionada la carátula → editar.
+
+- `design/gen.py` genera todas las imágenes (`assets/`), las posiciones (`watchface/layout.js`) y las
+  maquetas (`design/maqueta*.png`). Tipografía Google Sans Flex (OFL), descargada fuera del repo.
+- Instalar: `python zepp/preview.py caratula`.

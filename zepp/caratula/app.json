@@ -1,0 +1,35 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 27254,
+    "appName": "JJAS Expressive",
+    "appType": "watchface",
+    "version": { "code": 1, "name": "1.0.0" },
+    "icon": "icon.png",
+    "vender": "JJAS",
+    "description": "Carátula Material 3 Expressive: hora a la derecha, 5 datos editables y 4 temas de color",
+    "_pikeCompatibled": 1
+  },
+  "permissions": [
+    "data:user.hd.step",
+    "data:user.hd.heart_rate",
+    "data:user.hd.calorie",
+    "data:user.hd.distance"
+  ],
+  "runtime": {
+    "apiVersion": { "compatible": "4.4", "target": "4.4", "minVersion": "4.4" }
+  },
+  "targets": {
+    "common": {
+      "module": {
+        "watchface": { "path": "watchface/index", "main": 1, "editable": 1, "lockscreen": 1 }
+      },
+      "platforms": [{ "st": "s", "sr": "w432", "dw": 432 }]
+    }
+  },
+  "i18n": {
+    "es-ES": { "appName": "JJAS Expressive" },
+    "en-US": { "appName": "JJAS Expressive" }
+  },
+  "defaultLanguage": "es-ES"
+}
