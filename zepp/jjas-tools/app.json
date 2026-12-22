@@ -39,7 +39,8 @@
             "page/koala",
             "page/gym",
             "page/gymset",
-            "page/gymsum"
+            "page/gymsum",
+            "page/bike"
           ]
         },
         "app-side": {

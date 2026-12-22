@@ -1,0 +1,110 @@
+// La pila de la bici eléctrica: lógica pura (probada con node), igual a BattCalc.kt del Galaxy.
+// Bike: { rangeKm, chargeTs, trips: [{km, ts}] desde la última carga, uses: [{n, km}], avgDaily, totalTrips, odoKm }
+
+export const DAY = 86400000
+export const MAX_TRIPS = 10
+export const MIN_RIDE_KM = 0.2
+export const CHARGE_WARN_PCT = 25
+
+/** Ida y regreso difieren (calles de un sentido): medidas con Samsung Health el 2026-12-03. */
+export const DEFAULT_USES = [
+  { n: 'Ida al trabajo', km: 6.0 }, { n: 'Regreso del trabajo', km: 6.4 }, { n: 'Casa Koala', km: 6.0 }, { n: 'Mandados', km: 3.0 },
+]
+
+export const newBike = () => ({ rangeKm: 50, chargeTs: 0, trips: [], uses: DEFAULT_USES.slice(), avgDaily: 0, totalTrips: 0, odoKm: -1 })
+
+export const round1 = (x) => Math.round(x * 10) / 10
+const sum = (trips) => trips.reduce((a, t) => a + t.km, 0)
+
+export const bikeOdo = (b) => (b.odoKm >= 0 ? b.odoKm : round1(sum(b.trips)))
+
+export function bikeState(b, now) {
+  const used = sum(b.trips)
+  const remaining = Math.max(0, b.rangeKm - used)
+  const pct = b.rangeKm > 0 ? Math.round((remaining / b.rangeKm) * 100) : 0
+  const days = b.chargeTs > 0 ? (now - b.chargeTs) / DAY : 0
+  const daily = days >= 1 && used > 0 ? used / days : b.avgDaily > 0 ? b.avgDaily : 0
+  return {
+    charged: b.chargeTs > 0,
+    used: round1(used),
+    remaining: round1(remaining),
+    pct,
+    daily: round1(daily),
+    etaTs: daily > 0 ? now + Math.round((remaining / daily) * DAY) : 0,
+    sinceMs: b.chargeTs > 0 ? now - b.chargeTs : 0,
+    left: b.uses.map((u) => (u.km > 0 ? Math.floor(remaining / u.km + 1e-9) : 0)),
+  }
+}
+
+/** Carga al 100 %: aprende el promedio diario de la carga que termina. */
+export function bikeCharge(b, now) {
+  const s = bikeState(b, now)
+  const days = b.chargeTs > 0 ? (now - b.chargeTs) / DAY : 0
+  let avg = b.avgDaily
+  if (days >= 1 && s.used > 0) {
+    const cycle = s.used / days
+    avg = avg > 0 ? round1(avg * 0.5 + cycle * 0.5) : round1(cycle)
+  }
+  return Object.assign({}, b, { chargeTs: now, trips: [], avgDaily: avg })
+}
+
+export function bikeAddKm(b, km, now) {
+  if (km < MIN_RIDE_KM) return b
+  const trips = b.trips.concat([{ km: round1(km), ts: now }])
+  if (trips.length > MAX_TRIPS) {
+    const a = trips.shift()
+    trips[0] = { km: round1(a.km + trips[0].km), ts: trips[0].ts }
+  }
+  return Object.assign({}, b, {
+    chargeTs: b.chargeTs > 0 ? b.chargeTs : now, // el primer viaje supone que salió llena
+    trips,
+    totalTrips: b.totalTrips + 1,
+    odoKm: round1(bikeOdo(b) + km),
+  })
+}
+
+export const bikeAddTrip = (b, idx, now) => (b.uses[idx] ? bikeAddKm(b, b.uses[idx].km, now) : b)
+
+/** Este viaje la dejó en el aviso de carga (solo una vez: antes estaba arriba). */
+export function bikeNeedsCharge(before, after, now) {
+  if (!after.chargeTs) return false
+  return bikeState(before, now).pct > CHARGE_WARN_PCT && bikeState(after, now).pct <= CHARGE_WARN_PCT
+}
+
+export function bikeUndo(b) {
+  if (!b.trips.length) return b
+  const last = b.trips[b.trips.length - 1]
+  return Object.assign({}, b, {
+    trips: b.trips.slice(0, -1),
+    totalTrips: Math.max(0, b.totalTrips - 1),
+    odoKm: round1(Math.max(0, bikeOdo(b) - last.km)),
+  })
+}
+
+const DAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+const two = (n) => String(n).padStart(2, '0')
+
+/** "hoy 18:00", "mañana 09:30", "jue 18:00" o "en 9 días". */
+export function fmtWhen(ts, now) {
+  if (!ts) return '--'
+  const s = new Date(now); s.setHours(0, 0, 0, 0)
+  const d = new Date(ts)
+  const diff = Math.floor((ts - s.getTime()) / DAY)
+  const hm = `${two(d.getHours())}:${two(d.getMinutes())}`
+  if (diff <= 0) return `hoy ${hm}`
+  if (diff === 1) return `mañana ${hm}`
+  if (diff < 7) return `${DAYS[d.getDay()]} ${hm}`
+  return `en ${diff} días`
+}
+
+/** "hace 3 h", "hace 2 días". */
+export function fmtAgo(ms) {
+  const h = Math.floor(ms / 3600000)
+  if (h < 1) return 'hace un momento'
+  if (h < 24) return `hace ${h} h`
+  const d = Math.floor(h / 24)
+  return `hace ${d} ${d === 1 ? 'día' : 'días'}`
+}
+
+/** "6.4" o "6". */
+export const km = (x) => String(round1(x))

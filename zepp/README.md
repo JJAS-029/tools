@@ -40,3 +40,7 @@ temas de color (Menta, Lavanda, Cielo, Durazno): mantener presionada la carátul
 - `design/gen.py` genera todas las imágenes (`assets/`), las posiciones (`watchface/layout.js`) y las
   maquetas (`design/maqueta*.png`). Tipografía Google Sans Flex (OFL), descargada fuera del repo.
 - Instalar: `python zepp/preview.py caratula`.
+- **Bici:** la pila de la bici eléctrica (autonomía 50 km editable). Un toque en la ruta al terminar
+  el viaje (ida 6.0, regreso 6.4, Casa Koala 6.0, mandados 3.0 km); muestra km y % restantes,
+  viajes que quedan por ruta y cuándo se acaba; vibra fuerte al bajar a 25 %. Lógica en `utils/bike.js`
+  (la misma de `BattCalc.kt` del Galaxy), probada con `node --test test/`.

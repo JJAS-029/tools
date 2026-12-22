@@ -1,5 +1,6 @@
 // Saved state on the watch (LocalStorage, JSON): Metro selection, favorites, trip and Tarjeta MI.
 import { LocalStorage } from '@zos/storage'
+import { newBike } from './bike'
 
 const ls = new LocalStorage()
 
@@ -38,4 +39,7 @@ export const store = {
   setGymRest: (r) => put('gymRest', r),
   gymCopy: () => get('gymCopy', []),
   setGymCopy: (l) => put('gymCopy', l.slice(-5)),
+  /** Pila de la bici eléctrica (utils/bike.js). */
+  bike: () => Object.assign(newBike(), get('bike', {})),
+  setBike: (b) => put('bike', b),
 }
