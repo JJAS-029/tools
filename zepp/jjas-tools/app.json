@@ -19,7 +19,8 @@
     "device:os.local_storage",
     "device:os.geolocation",
     "device:os.compass",
-    "device:os.bg_service"
+    "device:os.bg_service",
+    "device:os.notification"
   ],
   "runtime": {
     "apiVersion": {
@@ -57,7 +58,8 @@
         },
         "app-service": {
           "services": [
-            "app-service/battery"
+            "app-service/battery",
+            "app-service/night"
           ]
         }
       },

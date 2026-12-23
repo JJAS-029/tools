@@ -2,14 +2,28 @@
 import { Battery } from '@zos/sensor'
 import { start as startService, getAllAppServices } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
+import { set as alarmSet, REPEAT_DAY } from '@zos/alarm'
 import { store } from './store'
 import { chargeStep, chargeInfo, fmtSpan } from './charge'
 
 const FILE = 'app-service/battery'
 const PERM = ['device:os.bg_service']
 
-/** Arranca el servicio si no corre (pide el permiso la primera vez). */
+/** La alarma diaria de las 21:30 (una sola vez: queda guardada y sobrevive reinicios). */
+function ensureNightAlarm() {
+  if (store.nightAlarm()) return
+  const t = new Date()
+  t.setHours(21, 30, 0, 0)
+  if (t.getTime() < Date.now()) t.setDate(t.getDate() + 1)
+  try {
+    const id = alarmSet({ url: 'app-service/night', time: Math.floor(t.getTime() / 1000), repeat_type: REPEAT_DAY, store: true })
+    if (id) store.setNightAlarm(id)
+  } catch (e) { /* sin alarmas */ }
+}
+
+/** Arranca el servicio si no corre (pide el permiso la primera vez) y deja la alarma de la noche. */
 export function ensureService() {
+  ensureNightAlarm()
   try {
     const running = (getAllAppServices() || []).some((s) => String(s).indexOf(FILE) >= 0)
     if (running) return

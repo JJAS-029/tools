@@ -16,6 +16,11 @@
 
     <!-- Notas de voz de WhatsApp en los audífonos: leer la carpeta donde WhatsApp guarda las recibidas -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- que una nota larga no se corte con la pantalla apagada -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- «Carga la bici» tras una rodada (llega también al reloj por Zepp) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -66,6 +71,9 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/bike" />
             </intent-filter>
         </service>
+        <!-- Tus lugares del reloj en un mapa -->
+        <activity android:name=".watch.MapActivity" android:exported="false" android:label="Lugares" />
+
         <!-- Solo para saber «llegó una nota de voz de X» en WhatsApp -->
         <service
             android:name=".voice.VoiceNoteListener"

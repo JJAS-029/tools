@@ -10,7 +10,9 @@ export function chargeStep(prev, lv, now) {
   if (typeof lv !== 'number' || lv < 0 || lv > 100) return st
   const last = st.last
   if (!last) { st.last = { lv, ts: now }; return st }
-  if (lv > last.lv) {
+  if (!st.charging) st.low = Math.min(typeof st.low === 'number' ? st.low : last.lv, lv)
+  // Cargando = subió 2 % o más sobre lo más bajo (un rebote de +1 % del medidor no cuenta)
+  if (lv > last.lv && (st.charging || lv - st.low >= 2)) {
     if (!st.charging) {
       st.charging = true
       // Se cierra la vuelta anterior: de la última carga hasta ahora
@@ -22,6 +24,7 @@ export function chargeStep(prev, lv, now) {
     st.charging = false
     st.unplug = st.top || { lv: last.lv, ts: last.ts }
     st.top = null
+    st.low = lv
   }
   if (lv !== last.lv) st.last = { lv, ts: now }
   return st
@@ -49,4 +52,21 @@ export function fmtSpan(ms) {
   const d = Math.floor(ms / D)
   const r = Math.floor((ms - d * D) / H)
   return d >= 4 || !r ? `${d} d` : `${d} d ${r} h`
+}
+
+/**
+ * Aviso de la noche: entre 21:00 y 23:00, una vez al día, si la pila no llega a mañana en la noche
+ * (o va en 30 % o menos). Devuelve la clave del día a guardar en st.warned, o null si no toca avisar.
+ */
+export function nightWarn(st, lv, now) {
+  const d = new Date(now)
+  const h = d.getHours()
+  if (h < 21 || h >= 23 || (st && st.charging)) return null
+  const day = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+  if (st && st.warned === day) return null
+  const info = chargeInfo(st, lv, now)
+  const untilTomorrowNight = (24 - h + 22) * H
+  const short = info.leftMs ? info.leftMs < untilTomorrowNight : false
+  // Con estimado: avisa si no alcanza (o si ya va en 15 %); sin estimado todavía, con 30 %
+  return (info.leftMs ? short || lv <= 15 : lv <= 30) ? day : null
 }

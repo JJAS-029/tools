@@ -110,6 +110,7 @@ object RideSync {
         val changed = changedRides(before, fresh)
         if (changed > 0) {
             prefs(ctx).edit().putString("known", ridesToJson(known)).apply()
+            com.jjas.tools.phone.watch.WatchState.checkBike(ctx, known) // ¿la dejó abajo del 25 %?
             // Found it: the other retries the watch asked for aren't needed.
             WorkManager.getInstance(ctx).let { wm -> RETRIES.forEach { wm.cancelUniqueWork("rides-$it") } }
         }

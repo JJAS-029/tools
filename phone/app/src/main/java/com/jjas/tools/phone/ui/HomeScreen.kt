@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -62,6 +63,7 @@ fun HomeScreen() {
             item { Header() }
             item { RidesCard() }
             item { MiCardCard() }
+            item { PlacesCard() }
             item { VoiceCard() }
         }
     }
@@ -203,9 +205,41 @@ private fun VoiceCard() {
             }) { Text("Permitir leer los audios") }
             if (st.status.isNotEmpty()) Text(st.status, style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { if (!v.replay()) android.widget.Toast.makeText(ctx, "Aún no hay nota guardada", android.widget.Toast.LENGTH_SHORT).show() }) { Text("Repetir última") }
+                FilledTonalButton(onClick = {
+                    val r = v.replay()
+                    if (r != "ok") android.widget.Toast.makeText(ctx, if (r == "sin_audifonos") "Conecta tus audífonos: sin ellos no suena" else "Aún no hay nota guardada", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("Repetir última") }
                 FilledTonalButton(onClick = { v.stop() }) { Text("Detener") }
             }
+        }
+    }
+}
+
+/** Places saved on the watch (bike, keys…): when and a map with all of them. */
+@Composable
+private fun PlacesCard() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val w = com.jjas.tools.phone.watch.WatchState
+    val list by w.places.collectAsState()
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerHigh) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShapeTile(M3Shapes.Clover, cs.primary, Icons.Rounded.Place, cs.onPrimary)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("Lugares", style = MaterialTheme.typography.titleLarge)
+                    Text("Lo que guardas en el reloj (la bici, las llaves…), en un mapa.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (list.isEmpty()) Text("Aún nada: guarda uno en el reloj (Lugares o Bici → «Dejé la bici aquí»).", style = MaterialTheme.typography.bodyMedium)
+            list.forEach {
+                Text("${it.name} · " + android.text.format.DateUtils.getRelativeTimeSpanString(it.ts).toString().lowercase(),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            if (list.isNotEmpty()) Button(onClick = {
+                ctx.startActivity(android.content.Intent(ctx, com.jjas.tools.phone.watch.MapActivity::class.java))
+            }) { Text("Ver en el mapa") }
         }
     }
 }

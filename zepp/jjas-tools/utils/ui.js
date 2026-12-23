@@ -41,6 +41,7 @@ function textHeight(text, size, w) {
 
 export function makeScreen() {
   const widgets = []
+  const cleanups = [] // timers of the cards and − / + on screen: stopped when it's cleared (no ghost holds)
   let y = 0
   const add = (w) => { widgets.push(w); return w }
   const text = (t, size, color, x = PAD, w = W - 2 * PAD, align = ui.align.CENTER_H) => {
@@ -53,6 +54,7 @@ export function makeScreen() {
   }
   return {
     clear() {
+      cleanups.splice(0).forEach((f) => { try { f() } catch (e) { /* ya borrado */ } })
       widgets.splice(0).forEach((w) => ui.deleteWidget(w))
       y = 0
       scrollTo({ y: 0 })
@@ -113,6 +115,7 @@ export function makeScreen() {
         sx = (info && info.x) || 0
         sy = (info && info.y) || 0
         rect.setProperty(ui.prop.MORE, { color: lighten(bg) })
+        if (timer) clearTimeout(timer)
         if (onLong) timer = setTimeout(() => { timer = null; if (!down) return; cancel(); buzz(); onLong() }, 600)
       }
       const move = (info) => {
@@ -124,6 +127,7 @@ export function makeScreen() {
         if (onClick) onClick()
         else if (onLong) toast('Mantén presionado')
       }
+      cleanups.push(() => { down = false; if (timer) { clearTimeout(timer); timer = null } })
       parts.forEach((p) => {
         p.addEventListener(ui.event.CLICK_DOWN, press)
         p.addEventListener(ui.event.CLICK_UP, release)
@@ -146,14 +150,15 @@ export function makeScreen() {
       let cur = src
       return {
         turn(deg) {
-          const a = Math.round(deg)
-          if (Math.abs(a - last) < 4) return
+          const a = ((Math.round(deg) % 360) + 360) % 360
+          if (Math.abs(((a - last + 540) % 360) - 180) < 4) return
           last = a
           img.setProperty(ui.prop.MORE, { x, y: img.getProperty(ui.prop.Y), w: size, h: size, src: cur, pos_x: 0, pos_y: 0, center_x: size / 2, center_y: size / 2, angle: a })
         },
         src(name) {
           if (name === cur) return
           cur = name
+          if (name !== src) last = 0 // the «here» dot is never turned
           img.setProperty(ui.prop.MORE, { x, y: img.getProperty(ui.prop.Y), w: size, h: size, src: cur, pos_x: 0, pos_y: 0, center_x: size / 2, center_y: size / 2, angle: last })
         },
       }
@@ -199,6 +204,7 @@ export function makeScreen() {
           r.setProperty(ui.prop.MORE, { color: C.tonal })
         }
         const step = () => { tick(); fn() }
+        cleanups.push(() => { pressed = false; if (wait) clearTimeout(wait); if (rep) clearInterval(rep); wait = rep = null })
         ;[r, t].forEach((p) => {
           p.addEventListener(ui.event.CLICK_DOWN, () => {
             pressed = true

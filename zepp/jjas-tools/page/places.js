@@ -1,22 +1,25 @@
 // Lugares: dónde dejaste la bici, el carro… Toca uno sin guardar para guardarlo donde estás; toca uno
 // guardado para que la flecha te lleve. Mantener presionado uno guardado lo cambia a donde estás.
 // El GPS se prende solo mientras ves esta pantalla.
+import { BasePage } from '@zeppos/zml/base-page'
 import { push } from '@zos/router'
 import { makeScreen, C, toast, buzz } from '../utils/ui'
 import { store } from '../utils/store'
 import { placesList, savePlace, isSaved, distM, bearing, cardLong, fmtDist, fmtSince } from '../utils/places'
 import { startGps } from '../utils/gps'
+import { sendPlaces, retryPlaces } from '../utils/phone'
 
-Page({
+Page(BasePage({
   build() {
     this.s = makeScreen()
     this.fix = null
     this.draw()
     this.start()
+    retryPlaces(this)
   },
   onResume() { if (this.s) { this.draw(); this.start() } },
   onPause() { this.stop() },
-  onDestroy() { this.stop() },
+  onDestroy() { this.stop(); if (this.s) this.s.clear() },
 
   start() {
     if (this.stopGps) return
@@ -33,6 +36,7 @@ Page({
     store.setPlaces(savePlace(placesList(store.places()), p.id, this.fix.lat, this.fix.lon, Date.now()))
     buzz()
     toast(`${p.name}: guardado aquí`)
+    sendPlaces(this) // para verlo en el mapa del teléfono
     this.draw()
   },
 
@@ -53,10 +57,9 @@ Page({
       s.card(p.name, where, {
         bg: p.id === 'bike' ? C.primary : C.tonal, fg: p.id === 'bike' ? C.onPrimary : C.text, subFg: p.id === 'bike' ? C.onPrimary : C.dim,
         onClick: () => push({ url: 'page/place', params: p.id }),
-        onLong: () => this.saveHere(p),
       })
     })
-    s.note('Mantén uno guardado para cambiarlo a donde estás')
+    s.note('Para cambiar uno guardado: ábrelo y mantén «Actualizar aquí»')
     s.end()
   },
-})
+}))

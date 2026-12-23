@@ -5,7 +5,12 @@
 // del teléfono las sirve en 127.0.0.1:4790/rodadas; aquí se suman con sus km reales.
 import { BasePage } from '@zeppos/zml/base-page'
 import { makeScreen, C, toast, buzz, bigBuzz } from '../utils/ui'
+import { push } from '@zos/router'
+import { setPageBrightTime, resetPageBrightTime } from '@zos/display'
 import { store } from '../utils/store'
+import { placesList, savePlace, isSaved, fmtSince } from '../utils/places'
+import { startGps } from '../utils/gps'
+import { sendPlaces, sendBike, retryPlaces } from '../utils/phone'
 import { bikeState, bikeAddTrip, bikeUndo, bikeCharge, bikeNeedsCharge, importRides, fmtWhen, fmtAgo, km, CHARGE_WARN_PCT } from '../utils/bike'
 
 const SYNC = {
@@ -26,14 +31,41 @@ Page(BasePage({
     this.sync = 'buscando'
     this.draw()
     this.fetchRides()
+    retryPlaces(this)
   },
   onResume() { if (this.s) this.draw() },
-  onDestroy() { if (this.rangeTimer) clearTimeout(this.rangeTimer) },
+  onDestroy() { if (this.rangeTimer) clearTimeout(this.rangeTimer); if (this.sendTimer) clearTimeout(this.sendTimer); this.stopPark(); this.s.clear() },
+  onPause() { this.stopPark() },
+
+  /** «Dejé la bici aquí»: prende el GPS hasta tener posición (máx. 90 s) y la guarda en Lugares → Bici. */
+  park() {
+    if (this.parking) return
+    buzz()
+    this.parking = true
+    try { setPageBrightTime({ brightTime: 95000 }) } catch (e) { /* sin control de pantalla */ } // que no se apague buscando
+    this.draw()
+    this.parkTimer = setTimeout(() => { this.stopPark(); toast('Sin GPS: inténtalo a cielo abierto'); this.draw() }, 90000)
+    this.stopGps = startGps((fix) => {
+      if (!fix || !this.parking) return
+      store.setPlaces(savePlace(placesList(store.places()), 'bike', fix.lat, fix.lon, Date.now()))
+      this.stopPark()
+      buzz()
+      toast('Bici guardada aquí')
+      sendPlaces(this)
+      this.draw()
+    })
+  },
+  stopPark() {
+    if (this.parking) { try { resetPageBrightTime() } catch (e) { /* nada */ } }
+    this.parking = false
+    if (this.parkTimer) { clearTimeout(this.parkTimer); this.parkTimer = null }
+    if (this.stopGps) { this.stopGps(); this.stopGps = null }
+  },
 
   /** Pide al teléfono las rodadas (lee Health Connect en ese momento) y suma las nuevas. */
-  fetchRides() {
+  fetchRides(force) {
     this.sync = 'buscando'
-    this.httpRequest({ method: 'get', url: PHONE_RIDES, timeout: 15000 })
+    this.httpRequest({ method: 'get', url: PHONE_RIDES + (force ? '?forzar=1' : ''), timeout: 15000 })
       .then((r) => {
         const body = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
         if (r.status !== 200 || !body || !body.ok) { this.sync = 'sin_app'; return }
@@ -41,6 +73,7 @@ Page(BasePage({
         const cur = store.bike()
         const res = importRides(cur, body.rides || [], Date.now())
         if (JSON.stringify(res.bike) !== JSON.stringify(cur)) store.setBike(res.bike) // no write when nothing changed
+        sendBike(this) // el teléfono sabe cuánto le queda (para avisarte tras una rodada)
         this.sync = 'ok'
         this.syncAt = Date.now()
         if (res.added.length) {
@@ -52,7 +85,7 @@ Page(BasePage({
       .then(() => this.draw())
   },
 
-  save(b) { store.setBike(b); this.draw() },
+  save(b) { store.setBike(b); sendBike(this); this.draw() },
 
   trip(i) {
     const now = Date.now()
@@ -88,14 +121,23 @@ Page(BasePage({
 
     if (b.trips.length) {
       const last = b.trips[b.trips.length - 1]
-      s.card('Deshacer último viaje', `${km(last.km)} km · ${fmtAgo(now - last.ts)}`, { bg: C.variant, onClick: () => { buzz(); this.save(bikeUndo(b)); toast('Viaje quitado') } })
+      s.card('Deshacer último viaje', `${km(last.km)} km · ${fmtAgo(now - last.ts)}`, { bg: C.variant, onClick: () => { buzz(); this.save(bikeUndo(store.bike())); toast('Viaje quitado') } })
     }
+    // Dónde quedó estacionada (Lugares → Bici)
+    const spot = placesList(store.places()).find((p) => p.id === 'bike')
+    if (this.parking) s.card('Buscando GPS…', 'Guardando dónde la dejaste · toca para cancelar', { bg: C.variant, onClick: () => { this.stopPark(); toast('Cancelado'); this.draw() } })
+    else if (isSaved(spot)) {
+      s.card('¿Dónde dejé la bici?', `Guardada ${fmtSince(now - (spot.ts || now))} · toca para ir`, { onClick: () => push({ url: 'page/place', params: 'bike' }) })
+      s.card('Dejé la bici aquí', 'Mantén presionado: cambia el lugar', { bg: C.variant, onLong: () => this.park() })
+    } else s.card('Dejé la bici aquí', 'Guarda dónde la estacionaste', { bg: C.variant, onClick: () => this.park() })
     s.card('Cargué al 100 %', 'Mantén presionado', { bg: C.variant, subFg: C.warn, onLong: () => { this.save(bikeCharge(store.bike(), Date.now())); toast('Pila llena') } })
 
     s.note(`Autonomía con la pila llena: ${b.rangeKm} km`)
     // − / + change the number at once; the km and trips above are redrawn a moment after the last tap
     const range = (d) => {
       const x = store.bike(); x.rangeKm = Math.min(200, Math.max(5, x.rangeKm + d)); store.setBike(x); setR(`${x.rangeKm} km`)
+      if (this.sendTimer) clearTimeout(this.sendTimer)
+      this.sendTimer = setTimeout(() => sendBike(this), 2000)
       if (this.rangeTimer) clearTimeout(this.rangeTimer)
       this.rangeTimer = setTimeout(() => { this.rangeTimer = null; this.draw() }, 1200)
     }
@@ -103,7 +145,7 @@ Page(BasePage({
     if (st.charged) s.note(`Cargada ${fmtAgo(st.sinceMs)} · ${km(st.used)} km desde entonces`)
     if (b.odoKm > 0) s.note(`Total recorrido: ${km(b.odoKm)} km`)
     if (this.sync === 'buscando' || this.sync === 'ok') s.note(SYNC[this.sync])
-    if (this.sync !== 'buscando') s.card('Buscar rodadas', null, { bg: C.variant, onClick: () => { buzz(); this.fetchRides(); this.draw() } })
+    if (this.sync !== 'buscando') s.card('Buscar rodadas', null, { bg: C.variant, onClick: () => { buzz(); this.fetchRides(true); this.draw() } })
     s.end()
   },
 }))

@@ -44,7 +44,7 @@ object BalanceServer {
         }
         thread(name = "jjas-local", isDaemon = true) {
             runCatching {
-                ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1")).use { server ->
+                ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 4) }.use { server ->
                     while (true) {
                         val s = server.accept()
                         thread(isDaemon = true) { serve(s) } // one at a time would block a slow client
@@ -58,11 +58,14 @@ object BalanceServer {
     /** Health Connect read now (8 s at most) and the rides known so far. */
     @Volatile private var lastSync = 0L
 
-    private fun rides(): String {
+    private val syncLock = Any() // its own lock: a slow Health Connect read doesn't block start()
+
+    /** [force] = the watch's «Buscar rodadas» button: reads Health Connect even inside the 45 s. */
+    private fun rides(force: Boolean = false): String {
         val ctx = app ?: return """{"ok":false,"error":"sin_app"}"""
         // One Health Connect read per 45 s at most (the watch may ask twice in a row); fresh = it finished in time
-        val fresh = synchronized(this) {
-            if (System.currentTimeMillis() - lastSync < 45_000) true
+        val fresh = synchronized(syncLock) {
+            if (!force && System.currentTimeMillis() - lastSync < 45_000) true
             else runCatching { runBlocking { withTimeoutOrNull(8_000) { RideSync.sync(ctx) } } }.getOrNull()
                 .also { if (it != null) lastSync = System.currentTimeMillis() } != null
         }
@@ -76,7 +79,7 @@ object BalanceServer {
         val v = com.jjas.tools.phone.voice.VoiceNotes
         app?.let { if (v.ui.value.status.isEmpty()) v.load(it) }
         when {
-            path.startsWith("/nota/repetir") -> if (!v.replay()) return """{"ok":false,"error":"sin_nota"}"""
+            path.startsWith("/nota/repetir") -> v.replay().let { if (it != "ok") return """{"ok":false,"error":"$it"}""" }
             path.startsWith("/nota/detener") -> v.stop()
             path.startsWith("/nota/activar") -> app?.let { v.setEnabled(it, !path.contains("on=0")) }
         }
@@ -91,15 +94,22 @@ object BalanceServer {
             val first = input.readLine().orEmpty()
             val headers = generateSequence { input.readLine()?.takeIf { it.isNotEmpty() } }.toList()
             val length = headers.firstOrNull { it.startsWith("Content-Length:", true) }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
-            if (length > 0) CharArray(length).let { input.read(it, 0, length) }
+            // The watch sends ASCII-only JSON (\u escapes), so characters = bytes
+            val reqBody = if (length in 1..200_000) {
+                val buf = CharArray(length); var got = 0
+                while (got < length) { val n = input.read(buf, got, length - got); if (n < 0) break; got += n }
+                String(buf, 0, got)
+            } else ""
             Log.i(TAG, "local server ← $first")
             val path = first.split(' ').getOrNull(1).orEmpty()
             val (code, body) = when {
                 path.startsWith("/saldo") ->
                     if (System.currentTimeMillis() < until) 200 to """{"ok":true,"cents":$cents,"ts":$ts}"""
                     else 200 to """{"ok":false,"error":"sin_lectura"}"""
-                path.startsWith("/rodadas") -> 200 to rides()
+                path.startsWith("/rodadas") -> 200 to rides(path.contains("forzar=1"))
                 path.startsWith("/nota") -> 200 to nota(path)
+                path.startsWith("/lugares") && reqBody.isNotEmpty() -> 200 to (app?.let { com.jjas.tools.phone.watch.WatchState.savePlaces(it, reqBody) } ?: """{"ok":false}""")
+                path.startsWith("/bici") && reqBody.isNotEmpty() -> 200 to (app?.let { com.jjas.tools.phone.watch.WatchState.saveBike(it, reqBody) } ?: """{"ok":false}""")
                 path.startsWith("/ping") -> 200 to """{"ok":true}"""
                 else -> 404 to """{"ok":false}"""
             }

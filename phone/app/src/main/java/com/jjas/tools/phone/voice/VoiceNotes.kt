@@ -91,6 +91,10 @@ object VoiceNotes {
             .maxByOrNull { it.lastModified() }
     }
 
+    /** Each play/stop bumps it: callbacks of an older play (voice, audio) see it changed and do nothing. */
+    @Volatile private var seq = 0
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     /** WhatsApp posted «🎤 Mensaje de voz» from [from]: find the file (it may take a moment) and play it. */
     fun onVoiceNote(ctx: Context, from: String, postedAt: Long) {
         app = ctx.applicationContext
@@ -98,11 +102,16 @@ object VoiceNotes {
         if (!headphones(ctx)) { Log.i(TAG, "nota de voz sin audífonos: no suena"); return }
         if (!filesAccess()) { _ui.value = _ui.value.copy(status = "Falta el acceso a archivos"); return }
         fun attempt(n: Int) {
-            val f = newest(postedAt - 90_000)
-            if (f != null && f.absolutePath != lastFile) { remember(ctx, f, from); play(ctx, f, from); return }
-            if (n < 6) main.postDelayed({ attempt(n + 1) }, 1500) else Log.i(TAG, "no encontré el audio de $from")
+            io.execute { // the folder is read off the main thread
+                val f = newest(postedAt - 90_000)
+                main.post {
+                    if (f != null && f.absolutePath != lastFile) { remember(ctx, f, from); play(ctx, f, from) }
+                    else if (n < 6) main.postDelayed({ attempt(n + 1) }, 1500)
+                    else Log.i(TAG, "no encontré el audio de $from")
+                }
+            }
         }
-        main.post { attempt(0) }
+        attempt(0)
     }
 
     private fun remember(ctx: Context, f: File, from: String) {
@@ -110,62 +119,79 @@ object VoiceNotes {
         prefs(ctx).edit().putString("file", lastFile).putString("from", from).putLong("ts", lastTs).apply()
     }
 
-    /** The watch's «Repetir última». */
-    fun replay(): Boolean {
-        val ctx = app ?: return false
+    /** The watch's «Repetir última»: "ok", "sin_nota" or "sin_audifonos" (never out loud). */
+    fun replay(): String {
+        val ctx = app ?: return "sin_nota"
         val f = File(lastFile)
-        if (lastFile.isEmpty() || !f.exists()) return false
+        if (lastFile.isEmpty() || !f.exists()) return "sin_nota"
+        if (!headphones(ctx)) return "sin_audifonos"
+        _ui.value = _ui.value.copy(playing = true) // the answer to the watch already says it's playing
         main.post { play(ctx, f, lastFrom) }
-        return true
+        return "ok"
     }
 
-    fun stop() = main.post {
+    fun stop() {
+        seq++
+        _ui.value = _ui.value.copy(playing = false) // right away, for the watch's answer
+        main.post { halt() }
+    }
+
+    /** Stops the voice and the audio and gives the audio back (Spotify resumes). */
+    private fun halt() {
         tts?.stop()
         player?.runCatching { stop(); release() }
         player = null
         release()
-        _ui.value = _ui.value.copy(playing = false)
     }
 
     private fun play(ctx: Context, f: File, from: String) {
-        player?.runCatching { stop(); release() }
-        player = null
+        // Headphones may have gone while the file was being found: never out loud
+        if (!headphones(ctx)) { _ui.value = _ui.value.copy(playing = false); return }
+        val my = ++seq
+        halt()
         val am = ctx.getSystemService(AudioManager::class.java)
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs).build().also { am?.requestAudioFocus(it) }
         _ui.value = _ui.value.copy(playing = true, status = "Nota de ${from.ifEmpty { "WhatsApp" }}")
+        val done = { main.post { if (my == seq) { halt(); _ui.value = _ui.value.copy(playing = false) } } }
         val startAudio: () -> Unit = {
             main.post {
+                if (my != seq || !headphones(ctx)) { if (my == seq) done(); return@post }
                 runCatching {
                     player = MediaPlayer().apply {
                         setAudioAttributes(attrs)
+                        setWakeMode(ctx, android.os.PowerManager.PARTIAL_WAKE_LOCK) // a long note isn't cut with the screen off
                         setDataSource(f.absolutePath)
-                        setOnCompletionListener { stop() }
-                        setOnErrorListener { _, _, _ -> stop(); true }
+                        setOnCompletionListener { done() }
+                        setOnErrorListener { _, _, _ -> done(); true }
                         prepare(); start()
                     }
-                }.onFailure { Log.w(TAG, "play: ${it.message}"); stop() }
+                }.onFailure { Log.w(TAG, "play: ${it.message}"); done() }
             }
             Unit
         }
-        speak(ctx, "Nota de ${from.ifEmpty { "WhatsApp" }}", startAudio)
+        speak(ctx, "Nota de ${from.ifEmpty { "WhatsApp" }}", my, startAudio)
     }
 
     /** A short «Nota de Mamá» first; if the voice isn't ready, straight to the audio. */
-    private fun speak(ctx: Context, text: String, then: () -> Unit) {
+    private fun speak(ctx: Context, text: String, my: Int, then: () -> Unit) {
+        if (my != seq) return
         val t = tts
         if (t != null && ttsReady) {
             t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) {}
-                override fun onDone(id: String?) { then() }
-                @Deprecated("old API") override fun onError(id: String?) { then() }
+                override fun onDone(id: String?) { if (my == seq) then() }
+                @Deprecated("old API") override fun onError(id: String?) { if (my == seq) then() }
             })
             t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nota")
             return
         }
         tts = TextToSpeech(ctx.applicationContext) { st ->
             ttsReady = st == TextToSpeech.SUCCESS
-            if (ttsReady) { tts?.language = Locale("es", "MX"); speak(ctx, text, then) } else then()
+            main.post {
+                if (my != seq) return@post
+                if (ttsReady) { tts?.language = Locale("es", "MX"); speak(ctx, text, my, then) } else then()
+            }
         }
     }
 
@@ -193,8 +219,14 @@ object VoiceNotes {
 
 /** Reads only WhatsApp's notifications, only to know «a voice note from X just arrived». */
 class VoiceNoteListener : NotificationListenerService() {
+    /** Android keeps this alive (also after a reboot): it also wakes the local server the watch talks to. */
+    override fun onListenerConnected() {
+        com.jjas.tools.phone.metro.BalanceServer.start(this)
+        VoiceNotes.load(this)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
+        if (sbn.packageName != "com.whatsapp") return
         val n = sbn.notification ?: return
         if (n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0) return
         val ex = n.extras ?: return
