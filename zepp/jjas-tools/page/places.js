@@ -23,16 +23,27 @@ Page(BasePage({
 
   start() {
     if (this.stopGps) return
+    // Máximo 90 s (adentro el GPS gasta mucho buscando); tocar un lugar sin guardar lo vuelve a prender
+    if (this.gpsTimer) clearTimeout(this.gpsTimer)
+    this.gpsTimer = setTimeout(() => { this.gpsTimer = null; this.stop(); this.fix = null; this.off = true; this.draw() }, 90000)
+    this.off = false
     this.stopGps = startGps((fix) => {
       const had = !!this.fix
       this.fix = fix
       if (had !== !!fix) this.draw() // solo al encontrar o perder señal (la lista no salta a cada paso)
     })
   },
-  stop() { if (this.stopGps) { this.stopGps(); this.stopGps = null } },
+  stop() {
+    if (this.gpsTimer) { clearTimeout(this.gpsTimer); this.gpsTimer = null }
+    if (this.stopGps) { this.stopGps(); this.stopGps = null }
+  },
 
   saveHere(p) {
-    if (!this.fix) { toast('Aún sin GPS: sal a cielo abierto un momento'); return }
+    if (!this.fix) {
+      if (!this.stopGps) { this.start(); this.draw() }
+      toast('Aún sin GPS: sal a cielo abierto un momento')
+      return
+    }
     store.setPlaces(savePlace(placesList(store.places()), p.id, this.fix.lat, this.fix.lon, Date.now()))
     buzz()
     toast(`${p.name}: guardado aquí`)
@@ -44,7 +55,7 @@ Page(BasePage({
     const s = this.s
     s.clear()
     s.title('Lugares')
-    s.note(this.fix ? 'GPS listo' : 'Buscando GPS… (mejor a cielo abierto)')
+    s.note(this.fix ? 'GPS listo' : this.off ? 'GPS apagado para ahorrar pila · toca un lugar para buscar otra vez' : 'Buscando GPS… (mejor a cielo abierto)')
     const now = Date.now()
     placesList(store.places()).forEach((p) => {
       if (!isSaved(p)) {

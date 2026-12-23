@@ -95,7 +95,7 @@ object BalanceServer {
             val headers = generateSequence { input.readLine()?.takeIf { it.isNotEmpty() } }.toList()
             val length = headers.firstOrNull { it.startsWith("Content-Length:", true) }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
             // The watch sends ASCII-only JSON (\u escapes), so characters = bytes
-            val reqBody = if (length in 1..200_000) {
+            val reqBody = if (length in 1..32_000) {
                 val buf = CharArray(length); var got = 0
                 while (got < length) { val n = input.read(buf, got, length - got); if (n < 0) break; got += n }
                 String(buf, 0, got)
@@ -116,7 +116,7 @@ object BalanceServer {
             val bytes = body.toByteArray()
             sock.getOutputStream().apply {
                 write(("HTTP/1.1 $code ${if (code == 200) "OK" else "Not Found"}\r\nContent-Type: application/json; charset=utf-8\r\n" +
-                    "Content-Length: ${bytes.size}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").toByteArray())
+                    "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
                 write(bytes); flush()
             }
             sock.shutdownOutput()

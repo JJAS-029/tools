@@ -3,7 +3,7 @@
 // GPS y brújula solo mientras esta pantalla está abierta; la pantalla se queda prendida 2 min.
 import { BasePage } from '@zeppos/zml/base-page'
 import { back } from '@zos/router'
-import { setPageBrightTime } from '@zos/display'
+import { setPageBrightTime, resetPageBrightTime } from '@zos/display'
 import { makeScreen, C, toast, buzz, bigBuzz } from '../utils/ui'
 import { store } from '../utils/store'
 import { placesList, savePlace, clearPlace, isSaved, distM, bearing, cardLong, turn, fmtDist, fmtSince, ARRIVED_M } from '../utils/places'
@@ -23,11 +23,13 @@ Page(BasePage({
   },
   onResume() { if (this.s) this.start() },
   onPause() { this.stop() },
-  onDestroy() { this.stop(); if (this.s) this.s.clear() },
+  onDestroy() { this.stop(); try { resetPageBrightTime() } catch (e) { /* nada */ } if (this.s) this.s.clear() },
 
   place() { return placesList(store.places()).find((p) => p.id === this.id) },
 
   start() {
+    const p = this.place()
+    if (!p || !isSaved(p)) return // nada que buscar: sin sensores
     if (!this.stopGps) this.stopGps = startGps((fix) => { this.fix = fix; this.update() })
     if (!this.stopCompass) this.stopCompass = startCompass((h) => { this.heading = h; this.update() })
   },
@@ -66,12 +68,13 @@ Page(BasePage({
     const b = bearing(this.fix.lat, this.fix.lon, p.lat, p.lon)
     if (d <= ARRIVED_M) {
       if (!this.arrived) { this.arrived = true; bigBuzz() }
+      if (this.stopCompass) { this.stopCompass(); this.stopCompass = null } // ya no hace falta la brújula
       this.arrow.src('here.png')
       this.dist('¡Llegaste!', 0x6dd58c)
       this.dir(`A ${fmtDist(d)}: búscalo por aquí`)
       return
     }
-    if (this.arrived && d > ARRIVED_M * 2) this.arrived = false
+    if (this.arrived && d > ARRIVED_M * 2) { this.arrived = false; this.start() }
     this.arrow.src('arrow.png')
     this.dist(fmtDist(d), C.text)
     if (this.heading === null) {

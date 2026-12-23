@@ -24,8 +24,12 @@ export function sendPlaces(page) {
 
 export const retryPlaces = (page) => (store.placesDirty() ? sendPlaces(page) : null)
 
+/** Pila de la bici: solo si cambió desde el último envío que sí llegó. */
 export function sendBike(page) {
   const b = store.bike()
   const st = bikeState(b, Date.now())
-  post(page, '/bici', { rangeKm: b.rangeKm, chargeTs: b.chargeTs, importFrom: b.importFrom || 0, usedKm: st.used, ts: Date.now(), seen: b.seen || [] })
+  const data = { rangeKm: b.rangeKm, chargeTs: b.chargeTs, importFrom: b.importFrom || 0, usedKm: st.used, seen: b.seen || [] }
+  const key = JSON.stringify(data)
+  if (key === store.bikeSent()) return
+  post(page, '/bici', Object.assign({ ts: Date.now() }, data)).then((ok) => { if (ok) store.setBikeSent(key) })
 }

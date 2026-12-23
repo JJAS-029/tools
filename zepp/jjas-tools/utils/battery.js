@@ -39,8 +39,9 @@ export function batteryLines() {
   let lv = -1
   try { lv = new Battery().getCurrent() } catch (e) { return null }
   const now = Date.now()
-  const st = chargeStep(store.charge(), lv, now)
-  store.setCharge(st)
+  const before = store.charge()
+  const st = chargeStep(before, lv, now)
+  if (JSON.stringify(st) !== JSON.stringify(before)) store.setCharge(st)
   const i = chargeInfo(st, lv, now)
   const big = i.charging ? `Reloj ${lv} % · cargando` : i.since ? `Reloj ${lv} % · cargado hace ${fmtSpan(i.since)}` : `Reloj ${lv} %`
   const parts = []

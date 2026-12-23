@@ -40,7 +40,18 @@ object WatchState {
     }.getOrDefault(emptyList())
 
     fun savePlaces(ctx: Context, body: String): String {
-        if (runCatching { JSONObject(body) }.isFailure) return """{"ok":false}"""
+        val src = runCatching { JSONObject(body).optJSONArray("places") }.getOrNull() ?: return """{"ok":false}"""
+        // Keep only sane entries: short name, real coordinates (the map shows these)
+        val clean = org.json.JSONArray()
+        for (i in 0 until minOf(src.length(), 20)) {
+            val o = src.optJSONObject(i) ?: continue
+            val lat = o.optDouble("lat", Double.NaN); val lon = o.optDouble("lon", Double.NaN)
+            val c = JSONObject(o.toString())
+            c.put("name", o.optString("name").take(30))
+            if (o.has("lat") && !(lat in -90.0..90.0 && lon in -180.0..180.0)) { c.remove("lat"); c.remove("lon") }
+            clean.put(c)
+        }
+        val body = JSONObject().put("places", clean).toString()
         prefs(ctx).edit().putString("places", body).apply()
         _places.value = parsePlaces(body)
         return """{"ok":true}"""

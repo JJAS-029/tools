@@ -107,7 +107,7 @@ object VoiceNotes {
                 main.post {
                     if (f != null && f.absolutePath != lastFile) { remember(ctx, f, from); play(ctx, f, from) }
                     else if (n < 6) main.postDelayed({ attempt(n + 1) }, 1500)
-                    else Log.i(TAG, "no encontré el audio de $from")
+                    else Log.i(TAG, "no encontré el audio de la nota")
                 }
             }
         }
@@ -146,7 +146,9 @@ object VoiceNotes {
 
     private fun play(ctx: Context, f: File, from: String) {
         // Headphones may have gone while the file was being found: never out loud
-        if (!headphones(ctx)) { _ui.value = _ui.value.copy(playing = false); return }
+        // …and not during a call
+        val inCall = ctx.getSystemService(AudioManager::class.java)?.mode.let { it != null && it != AudioManager.MODE_NORMAL }
+        if (!headphones(ctx) || inCall) { _ui.value = _ui.value.copy(playing = false); return }
         val my = ++seq
         halt()
         val am = ctx.getSystemService(AudioManager::class.java)
@@ -225,13 +227,16 @@ class VoiceNoteListener : NotificationListenerService() {
         VoiceNotes.load(this)
     }
 
+    private val VOICE_LINE = Regex("""(^|: )(🎤\s*)?(Mensaje de voz|Voice message)(\s*\(\d+:\d+\))?$""", RegexOption.IGNORE_CASE)
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != "com.whatsapp") return
         val n = sbn.notification ?: return
         if (n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0) return
         val ex = n.extras ?: return
         val text = ex.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ?: return
-        if (!(text.contains("Mensaje de voz", true) || text.contains("Voice message", true) || text.startsWith("🎤"))) return
+        // Only the «🎤 Mensaje de voz (0:12)» line (also «Ana: …» in groups), not a text that mentions it
+        if (!VOICE_LINE.containsMatchIn(text.trim())) return
         val from = ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.substringBefore(" (")?.trim().orEmpty()
         VoiceNotes.load(this)
         VoiceNotes.onVoiceNote(this, from, sbn.postTime)
