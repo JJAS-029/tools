@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +62,7 @@ fun HomeScreen() {
             item { Header() }
             item { RidesCard() }
             item { MiCardCard() }
+            item { VoiceCard() }
         }
     }
 }
@@ -72,7 +75,7 @@ private fun Header() {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text("JJAS Tools", style = MaterialTheme.typography.displaySmall)
-            Text("Compañera del Galaxy Watch", style = MaterialTheme.typography.bodyMedium,
+            Text("Compañera del Bip Max", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -158,6 +161,51 @@ private fun MiCardCard() {
             }
             Text(r.ifEmpty { "Acerca la tarjeta a la parte de atrás del teléfono con esta pantalla abierta: el saldo se manda al reloj." },
                 style = MaterialTheme.typography.bodySmall, color = cs.onTertiaryContainer)
+        }
+    }
+}
+
+/** WhatsApp voice notes in the headphones (gym): switch, the two permissions, and a test. */
+@Composable
+private fun VoiceCard() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val v = com.jjas.tools.phone.voice.VoiceNotes
+    val st by v.ui.collectAsState()
+    // Re-checked each time the app comes back (after granting a permission in Settings)
+    var tick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick++ }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    val files = androidx.compose.runtime.remember(tick) { v.filesAccess() }
+    val listener = androidx.compose.runtime.remember(tick) { v.listenerAccess(ctx) }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.primaryContainer) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShapeTile(M3Shapes.Sunny, cs.primary, Icons.Rounded.Headphones, cs.onPrimary)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Notas de voz", style = MaterialTheme.typography.titleLarge, color = cs.onPrimaryContainer)
+                    Text("Las de WhatsApp suenan solas si traes audífonos. Sin audífonos no suenan.",
+                        style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer)
+                }
+                androidx.compose.material3.Switch(checked = st.enabled, onCheckedChange = { v.setEnabled(ctx, it) })
+            }
+            if (!listener) FilledTonalButton(onClick = {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }) { Text("Permitir ver avisos de WhatsApp") }
+            if (!files) FilledTonalButton(onClick = {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    android.net.Uri.parse("package:" + ctx.packageName)))
+            }) { Text("Permitir leer los audios") }
+            if (st.status.isNotEmpty()) Text(st.status, style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { if (!v.replay()) android.widget.Toast.makeText(ctx, "Aún no hay nota guardada", android.widget.Toast.LENGTH_SHORT).show() }) { Text("Repetir última") }
+                FilledTonalButton(onClick = { v.stop() }) { Text("Detener") }
+            }
         }
     }
 }

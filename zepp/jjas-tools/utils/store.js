@@ -31,6 +31,9 @@ export const store = {
   setTrip: (t) => put('trip', t),
   /** Gym: the week from the PC { at, plan, ciclo, semana }, the session in progress, the rest timer
    *  { until, alarm } and finished sessions still to copy into KeepStrong (max 5). */
+  /** Cargas del reloj (utils/charge.js; también la escribe el servicio de fondo). */
+  charge: () => get('charge', null),
+  setCharge: (c) => put('charge', c),
   /** Lugares: [{id, name, lat?, lon?, ts?}]. */
   places: () => get('places', null),
   setPlaces: (l) => put('places', l),

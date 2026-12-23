@@ -5,13 +5,16 @@ import { BUILD } from '../utils/build'
 import { makeScreen, C, buzz } from '../utils/ui'
 import { store } from '../utils/store'
 import { ordered, move } from '../utils/tools'
+import { ensureService, batteryLines } from '../utils/battery'
 
 Page({
   build() {
     this.s = makeScreen()
     this.sorting = false
     this.draw()
+    ensureService() // anota las cargas del reloj en segundo plano
   },
+  onResume() { if (this.s && !this.sorting) this.draw() },
 
   draw() {
     const s = this.s
@@ -38,6 +41,9 @@ Page({
         onClick: () => push({ url: t.url }),
       })
     })
+    // La pila del reloj: cuándo lo cargaste y cuánto duró
+    const bat = batteryLines()
+    if (bat) s.stripe(bat.lv <= 15 ? C.error : bat.lv <= 30 ? C.warn : 0x6dd58c, bat.big, bat.small)
     s.card('Ordenar herramientas', null, { bg: C.variant, onClick: () => { buzz(); this.sorting = true; this.draw() } })
     const d = getDeviceInfo()
     s.note(`Versión ${BUILD} · pantalla ${d.width}×${d.height}`)

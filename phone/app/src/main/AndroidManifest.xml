@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.NFC" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
 
+    <!-- Notas de voz de WhatsApp en los audífonos: leer la carpeta donde WhatsApp guarda las recibidas -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
     </queries>
@@ -61,6 +64,16 @@
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/bike" />
+            </intent-filter>
+        </service>
+        <!-- Solo para saber «llegó una nota de voz de X» en WhatsApp -->
+        <service
+            android:name=".voice.VoiceNoteListener"
+            android:exported="true"
+            android:label="Notas de voz en audífonos"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
     </application>

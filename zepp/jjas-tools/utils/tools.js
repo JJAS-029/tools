@@ -5,6 +5,7 @@ export const TOOLS = [
   { id: 'koala', name: 'Koala y agentes', sub: 'Estado y permisos', url: 'page/koala' },
   { id: 'gym', name: 'Gym', sub: 'Rutina y descansos', url: 'page/gym' },
   { id: 'bike', name: 'Bici', sub: 'Pila y rodadas', url: 'page/bike' },
+  { id: 'voice', name: 'Notas de voz', sub: 'WhatsApp en tus audífonos', url: 'page/voice' },
   { id: 'places', name: 'Lugares', sub: 'Dónde dejé la bici', url: 'page/places' },
 ]
 

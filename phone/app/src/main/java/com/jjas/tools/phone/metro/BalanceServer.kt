@@ -71,6 +71,18 @@ object BalanceServer {
         return """{"ok":true,"access":$access,"fresh":$fresh,${ridesToJson(known).trim().removePrefix("{")}"""
     }
 
+    /** Voice notes from the watch: /nota (state), /nota/repetir, /nota/detener, /nota/activar?on=0|1. */
+    private fun nota(path: String): String {
+        val v = com.jjas.tools.phone.voice.VoiceNotes
+        app?.let { if (v.ui.value.status.isEmpty()) v.load(it) }
+        when {
+            path.startsWith("/nota/repetir") -> if (!v.replay()) return """{"ok":false,"error":"sin_nota"}"""
+            path.startsWith("/nota/detener") -> v.stop()
+            path.startsWith("/nota/activar") -> app?.let { v.setEnabled(it, !path.contains("on=0")) }
+        }
+        return v.json()
+    }
+
     /** Reads the WHOLE request (headers and body) before answering: closing with unread data resets it. */
     private fun serve(sock: java.net.Socket) = runCatching {
         sock.use {
@@ -87,6 +99,7 @@ object BalanceServer {
                     if (System.currentTimeMillis() < until) 200 to """{"ok":true,"cents":$cents,"ts":$ts}"""
                     else 200 to """{"ok":false,"error":"sin_lectura"}"""
                 path.startsWith("/rodadas") -> 200 to rides()
+                path.startsWith("/nota") -> 200 to nota(path)
                 path.startsWith("/ping") -> 200 to """{"ok":true}"""
                 else -> 404 to """{"ok":false}"""
             }

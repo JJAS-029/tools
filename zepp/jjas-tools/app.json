@@ -18,7 +18,8 @@
     "device:os.alarm",
     "device:os.local_storage",
     "device:os.geolocation",
-    "device:os.compass"
+    "device:os.compass",
+    "device:os.bg_service"
   ],
   "runtime": {
     "apiVersion": {
@@ -44,7 +45,8 @@
             "page/gymsum",
             "page/bike",
             "page/places",
-            "page/place"
+            "page/place",
+            "page/voice"
           ]
         },
         "app-side": {
@@ -52,6 +54,11 @@
         },
         "setting": {
           "path": "setting/index"
+        },
+        "app-service": {
+          "services": [
+            "app-service/battery"
+          ]
         }
       },
       "platforms": [
