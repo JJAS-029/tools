@@ -110,6 +110,7 @@ object BalanceServer {
                 path.startsWith("/nota") -> 200 to nota(path)
                 path.startsWith("/lugares") && reqBody.isNotEmpty() -> 200 to (app?.let { com.jjas.tools.phone.watch.WatchState.savePlaces(it, reqBody) } ?: """{"ok":false}""")
                 path.startsWith("/bici") && reqBody.isNotEmpty() -> 200 to (app?.let { com.jjas.tools.phone.watch.WatchState.saveBike(it, reqBody) } ?: """{"ok":false}""")
+                path.startsWith("/pila") -> 200 to phoneBattery()
                 path.startsWith("/ping") -> 200 to """{"ok":true}"""
                 else -> 404 to """{"ok":false}"""
             }
@@ -122,4 +123,15 @@ object BalanceServer {
             sock.shutdownOutput()
         }
     }.onFailure { Log.w(TAG, "local server: ${it.message}") }
+
+    /** The phone's battery for the watch menu: {"ok":true,"lv":64,"charging":false,"fullMin":35}. */
+    private fun phoneBattery(): String {
+        val ctx = app ?: return """{"ok":false}"""
+        val bm = ctx.getSystemService(android.os.BatteryManager::class.java) ?: return """{"ok":false}"""
+        val lv = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val charging = bm.isCharging
+        val full = if (charging) bm.computeChargeTimeRemaining() else -1L
+        return org.json.JSONObject().put("ok", true).put("lv", lv).put("charging", charging)
+            .put("fullMin", if (full > 0) full / 60_000 else -1).toString()
+    }
 }

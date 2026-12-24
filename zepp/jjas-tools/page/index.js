@@ -1,4 +1,5 @@
 // Menú de JJAS Tools, en el orden que elijas («Ordenar»: tocar sube un lugar).
+import { BasePage } from '@zeppos/zml/base-page'
 import { push } from '@zos/router'
 import { getDeviceInfo } from '@zos/device'
 import { BUILD } from '../utils/build'
@@ -7,14 +8,33 @@ import { store } from '../utils/store'
 import { ordered, move } from '../utils/tools'
 import { ensureService, batteryLines } from '../utils/battery'
 
-Page({
+Page(BasePage({
   build() {
     this.s = makeScreen()
     this.sorting = false
     this.draw()
     ensureService() // anota las cargas del reloj en segundo plano
+    this.fetchPhone()
   },
-  onResume() { if (this.s && !this.sorting) this.draw() },
+  onResume() { if (this.s && !this.sorting) { this.draw(); this.fetchPhone() } },
+  onDestroy() { this.dead = true },
+
+  /** La pila del teléfono (app JJAS Tools); se queda la última que llegó, con su hora. */
+  fetchPhone() {
+    if (this.asking) return
+    this.asking = true
+    this.httpRequest({ method: 'get', url: 'http://127.0.0.1:4790/pila', timeout: 6000 })
+      .then((r) => {
+        const b = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
+        if (!b || !b.ok) return
+        const v = { lv: b.lv, charging: !!b.charging, fullMin: b.fullMin, ts: Date.now() }
+        const old = store.phoneBat()
+        store.setPhoneBat(v)
+        if (!this.dead && !this.sorting && (!old || old.lv !== v.lv || old.charging !== v.charging || Date.now() - old.ts > 600000)) this.draw()
+      })
+      .catch(() => {})
+      .then(() => { this.asking = false })
+  },
 
   draw() {
     const s = this.s
@@ -44,9 +64,17 @@ Page({
     // La pila del reloj: cuándo lo cargaste y cuánto duró
     const bat = batteryLines()
     if (bat) s.stripe(bat.lv <= 15 ? C.error : bat.lv <= 30 ? C.warn : 0x6dd58c, bat.big, bat.small)
+    const ph = store.phoneBat()
+    if (ph) {
+      const mins = Math.floor((Date.now() - ph.ts) / 60000)
+      const big = `Cel ${ph.lv} %` + (ph.charging ? ' · cargando' : '')
+      const small = [ph.charging && ph.fullMin > 0 ? `Lleno en ~${ph.fullMin >= 60 ? Math.floor(ph.fullMin / 60) + ' h ' : ''}${ph.fullMin % 60} min` : '',
+        mins >= 2 ? `Visto hace ${mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h'}` : ''].filter(Boolean).join('\n')
+      s.stripe(ph.lv <= 15 ? C.error : ph.lv <= 30 ? C.warn : 0x6dd58c, big, small)
+    }
     s.card('Ordenar herramientas', null, { bg: C.variant, onClick: () => { buzz(); this.sorting = true; this.draw() } })
     const d = getDeviceInfo()
     s.note(`Versión ${BUILD} · pantalla ${d.width}×${d.height}`)
     s.end()
   },
-})
+}))
