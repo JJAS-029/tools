@@ -122,11 +122,15 @@ object VoiceNotes {
     /** The watch's «Repetir última»: "ok", "sin_nota" or "sin_audifonos" (never out loud). */
     fun replay(): String {
         val ctx = app ?: return "sin_nota"
-        val f = File(lastFile)
-        if (lastFile.isEmpty() || !f.exists()) return "sin_nota"
+        // The newest note in WhatsApp's folder, even one the listener missed (then without the name)
+        val known = File(lastFile).takeIf { lastFile.isNotEmpty() && it.exists() }
+        val newer = runCatching { newest(0) }.getOrNull()
+        val f = if (newer != null && (known == null || newer.lastModified() > known.lastModified())) newer else known
+        if (f == null) return "sin_nota"
         if (!headphones(ctx)) return "sin_audifonos"
+        val from = if (f.path == known?.path) lastFrom else ""
         _ui.value = _ui.value.copy(playing = true) // the answer to the watch already says it's playing
-        main.post { play(ctx, f, lastFrom) }
+        main.post { play(ctx, f, from) }
         return "ok"
     }
 
