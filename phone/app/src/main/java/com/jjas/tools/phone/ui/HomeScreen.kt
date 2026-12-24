@@ -65,6 +65,7 @@ fun HomeScreen() {
             item { MiCardCard() }
             item { PlacesCard() }
             item { VoiceCard() }
+            item { BankCard() }
         }
     }
 }
@@ -216,6 +217,24 @@ private fun VoiceCard() {
 }
 
 /** Places saved on the watch (bike, keys…): when and a map with all of them. */
+@Composable
+private fun BankCard() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val b = com.jjas.tools.phone.voice.BankNotes
+    var on by androidx.compose.runtime.remember { b.load(ctx); androidx.compose.runtime.mutableStateOf(b.enabled) }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.secondaryContainer) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Movimientos del banco", style = MaterialTheme.typography.titleLarge, color = cs.onSecondaryContainer)
+                Text("Compras, pagos y depósitos en tus audífonos. Promociones y códigos no se leen. No se guarda nada.",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+            }
+            androidx.compose.material3.Switch(checked = on, onCheckedChange = { b.setEnabled(ctx, it); on = it })
+        }
+    }
+}
+
 @Composable
 private fun PlacesCard() {
     val ctx = LocalContext.current

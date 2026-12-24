@@ -148,6 +148,20 @@ object VoiceNotes {
         release()
     }
 
+    /** Says a short text in the headphones (bank notices). Never out loud, never in a call, never over a note. */
+    fun say(ctx: Context, text: String) {
+        main.post {
+            val inCall = ctx.getSystemService(AudioManager::class.java)?.mode.let { it != null && it != AudioManager.MODE_NORMAL }
+            if (!headphones(ctx) || inCall || player != null || _ui.value.playing) return@post
+            val my = ++seq
+            halt()
+            val am = ctx.getSystemService(AudioManager::class.java)
+            val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+            focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build().also { am?.requestAudioFocus(it) }
+            speak(ctx, text, my) { main.post { if (my == seq) halt() } }
+        }
+    }
+
     private fun play(ctx: Context, f: File, from: String) {
         // Headphones may have gone while the file was being found: never out loud
         // …and not during a call
@@ -229,6 +243,7 @@ class VoiceNoteListener : NotificationListenerService() {
     override fun onListenerConnected() {
         com.jjas.tools.phone.metro.BalanceServer.start(this)
         VoiceNotes.load(this)
+        BankNotes.load(this)
     }
 
     // WhatsApp puts invisible direction marks (U+200E…) around the line: drop them before matching
@@ -236,6 +251,15 @@ class VoiceNoteListener : NotificationListenerService() {
     private val VOICE_LINE = Regex("""(^|:\s*)(🎤\s*)?(Mensaje de voz|Nota de voz|Voice message)(\s*\(\d+(:\d+)+\))?\s*$""", RegexOption.IGNORE_CASE)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName in BankNotes.BANKS) {
+            val n = sbn.notification ?: return
+            if (n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0) return
+            val ex = n.extras ?: return
+            val title = ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
+            val text = (ex.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(android.app.Notification.EXTRA_TEXT))?.toString().orEmpty()
+            BankNotes.onPosted(this, sbn.packageName, title, text, sbn.postTime)
+            return
+        }
         if (sbn.packageName != "com.whatsapp") return
         val n = sbn.notification ?: return
         if (n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0) return
