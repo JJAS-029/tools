@@ -227,7 +227,9 @@ class VoiceNoteListener : NotificationListenerService() {
         VoiceNotes.load(this)
     }
 
-    private val VOICE_LINE = Regex("""(^|: )(🎤\s*)?(Mensaje de voz|Voice message)(\s*\(\d+:\d+\))?$""", RegexOption.IGNORE_CASE)
+    // WhatsApp puts invisible direction marks (U+200E…) around the line: drop them before matching
+    private val INVISIBLE = Regex("""[\p{Cf}\uFE0F]""")
+    private val VOICE_LINE = Regex("""(^|:\s*)(🎤\s*)?(Mensaje de voz|Nota de voz|Voice message)(\s*\(\d+(:\d+)+\))?\s*$""", RegexOption.IGNORE_CASE)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != "com.whatsapp") return
@@ -236,7 +238,14 @@ class VoiceNoteListener : NotificationListenerService() {
         val ex = n.extras ?: return
         val text = ex.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ?: return
         // Only the «🎤 Mensaje de voz (0:12)» line (also «Ana: …» in groups), not a text that mentions it
-        if (!VOICE_LINE.containsMatchIn(text.trim())) return
+        val clean = INVISIBLE.replace(text, "").trim()
+        if (!VOICE_LINE.containsMatchIn(clean)) {
+            // Shape only (letters → «a», digits → «0»), never the words, to see why a voice note didn't match
+            if (clean.contains("voz", true) || clean.contains("voice", true))
+                Log.i("VoiceNotes", "no parece nota de voz: " + clean.replace(Regex("""\p{L}"""), "a").replace(Regex("""\d"""), "0").take(60) +
+                    " " + text.filter { !it.isLetterOrDigit() && it != ' ' }.map { "U+%04X".format(it.code) }.distinct().joinToString(","))
+            return
+        }
         val from = ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.substringBefore(" (")?.trim().orEmpty()
         VoiceNotes.load(this)
         VoiceNotes.onVoiceNote(this, from, sbn.postTime)
