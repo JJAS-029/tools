@@ -1,32 +1,39 @@
-// Tarjeta de acceso rápido «Pilas» (desliza a la derecha desde la carátula): reloj, cel y bici
-// de un vistazo. La tarjeta no puede hablar con el teléfono: el cel es el último que vio el menú.
-// Tocarla abre JJAS Tools.
-import { createWidget, widget, align, prop, event, getAppWidgetSize } from '@zos/ui'
+// Tarjeta de acceso rápido «Pilas» (desliza a la derecha desde la carátula): dos círculos, reloj y
+// cel, con el porcentaje en medio. La tarjeta no puede hablar con el teléfono: el cel es el último
+// que vio el menú. Tocar un porcentaje abre JJAS Tools. Máximo 5 elementos por tarjeta.
+import { createWidget, widget, align, prop, event, getAppWidgetSize, setAppWidgetSize } from '@zos/ui'
 import { Battery } from '@zos/sensor'
 import { push } from '@zos/router'
 import { store } from '../utils/store'
-import { bikeState } from '../utils/bike'
 
-const GREEN = 0x6dd58c
-const color = (lv) => (lv <= 15 ? 0xffb4ab : lv <= 30 ? 0xffd27a : GREEN)
-
-function ago(ms) {
-  const m = Math.floor(ms / 60000)
-  return m < 2 ? '' : m < 60 ? ` · hace ${m} min` : ` · hace ${Math.floor(m / 60)} h`
-}
+const H = 180 // chica: solo dos círculos
+const color = (lv) => (lv <= 15 ? 0xffb4ab : lv <= 30 ? 0xffd27a : 0x6dd58c)
 
 AppWidget({
   build() {
     try {
+      try { setAppWidgetSize({ h: H }) } catch (e) { /* tamaño de fábrica */ }
       const size = getAppWidgetSize() || {}
       const w = size.w || 400
-      const m = 16
-      this.watch = createWidget(widget.TEXT, { x: m, y: m, w: w - 2 * m, h: 54, text: '', text_size: 36, color: GREEN, align_h: align.LEFT })
-      this.phone = createWidget(widget.TEXT, { x: m, y: m + 54, w: w - 2 * m, h: 44, text: '', text_size: 30, color: GREEN, align_h: align.LEFT })
-      this.bike = createWidget(widget.TEXT, { x: m, y: m + 98, w: w - 2 * m, h: 50, text: '', text_size: 26, color: 0xc4c7c5, align_h: align.LEFT })
-      // Sin botón de fondo (taparía el desenfoque de la tarjeta): cada renglón abre la app
+      const h = size.h || H
+      const x0 = Math.round((w - 400) / 2)
+      const cy = Math.round(h / 2)
+      // Las dos pistas grises en una sola imagen (para no pasar de 5 elementos)
+      createWidget(widget.IMG, { x: x0, y: cy - 80, w: 400, h: 160, src: 'rings.png' })
       const open = () => { try { push({ url: 'page/index' }) } catch (e) { /* nada */ } }
-      ;[this.watch, this.phone, this.bike].forEach((t) => t.addEventListener(event.CLICK_UP, open))
+      const ring = (cx) => createWidget(widget.ARC_PROGRESS, {
+        center_x: x0 + cx, center_y: cy, radius: 63, start_angle: -90, end_angle: 270,
+        color: 0x6dd58c, line_width: 10, corner_flag: 0, level: 0,
+      })
+      const label = (cx) => {
+        const t = createWidget(widget.TEXT, { x: x0 + cx - 58, y: cy - 36, w: 116, h: 72, text: '', text_size: 26, color: 0xe3e3e3, align_h: align.CENTER_H, align_v: align.CENTER_V })
+        t.addEventListener(event.CLICK_UP, open)
+        return t
+      }
+      this.watchArc = ring(100)
+      this.phoneArc = ring(300)
+      this.watchTxt = label(100)
+      this.phoneTxt = label(300)
       this.update()
     } catch (e) { /* sin tarjeta */ }
   },
@@ -35,14 +42,15 @@ AppWidget({
   update() {
     let lv = -1
     try { lv = new Battery().getCurrent() } catch (e) { /* sin sensor */ }
-    if (lv >= 0) this.watch.setProperty(prop.MORE, { text: `Reloj ${lv} %`, color: color(lv) })
+    if (lv >= 0) {
+      this.watchArc.setProperty(prop.MORE, { level: lv, color: color(lv) })
+      this.watchTxt.setProperty(prop.TEXT, `${lv}%\nReloj`)
+    }
     const ph = store.phoneBat()
-    if (ph) this.phone.setProperty(prop.MORE, { text: `Cel ${ph.lv} %${ph.charging ? ' · cargando' : ''}${ago(Date.now() - ph.ts)}`, color: color(ph.lv) })
-    else this.phone.setProperty(prop.MORE, { text: 'Cel: abre JJAS Tools una vez', color: 0xc4c7c5 })
-    const b = store.bike()
-    if (b && b.chargeTs > 0) {
-      const st = bikeState(b, Date.now())
-      this.bike.setProperty(prop.MORE, { text: `Bici ${st.pct} % · ${st.remaining} km`, color: color(st.pct) })
-    } else this.bike.setProperty(prop.MORE, { text: '', color: 0xc4c7c5 })
+    if (ph) {
+      const old = Date.now() - ph.ts > 30 * 60000 // dato viejo: el círculo en gris
+      this.phoneArc.setProperty(prop.MORE, { level: ph.lv, color: old ? 0x8e918f : color(ph.lv) })
+      this.phoneTxt.setProperty(prop.TEXT, `${ph.lv}%\n${ph.charging ? 'Cel +' : 'Cel'}`)
+    } else this.phoneTxt.setProperty(prop.TEXT, '--\nCel')
   },
 })
