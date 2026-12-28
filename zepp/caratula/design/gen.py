@@ -29,6 +29,10 @@ PEACH = ((0xF8, 0xCB, 0xA6), (0x55, 0x2A, 0x0C))
 DIM = (0x9A, 0xA4, 0x9A)
 HORIZON = (0x5A, 0x5A, 0x50)
 SUN = (0xF4, 0xB1, 0x6B)
+CORAL = ((0xF2, 0x9C, 0x92), (0x55, 0x12, 0x10))  # pila baja si el espacio ya es rosa
+RING = 1.35  # el círculo de la pila es un poco más grande que los demás íconos
+PILLS = ('wide', 'right', 'left')  # donde los pasos se llenan hacia la meta
+UVB = 66  # la estrella del UV junto a la hora (durazno: el color del sol)
 
 # Temas: color de la hora y de cada espacio
 THEMES = [
@@ -45,7 +49,7 @@ LX, LW = 22, 190   # columna izquierda
 SLOTS = {
     'cookie': dict(box=(LX + 6, TOP + 14, 178, 178), shape='cookie', size=40, icon=44, layout='v'),
     'left': dict(box=(LX, 414, 114, 60), shape='pill', size=26, icon=26, layout='h', pad=12),  # angosto: 3 cifras caben
-    'burst': dict(box=(140, 406, 74, 74), shape='burst', size=22, icon=20, layout='v'),  # solo datos cortos (uv, temp, bat, hum, heart)
+    'burst': dict(box=(140, 406, 74, 74), shape='burst', size=22, icon=20, layout='v'),  # solo datos cortos (estrés, uv, temp, bat, hum, heart)
     'wide': dict(box=(RX, 344, RW, 58), shape='pill', size=28, icon=28, layout='h'),
     'right': dict(box=(RX, 414, RW, 60), shape='pill', size=30, icon=28, layout='h'),
 }
@@ -95,6 +99,50 @@ def wave_img(w, h, amp, periods, width, color):
         r = width * SS / 2
         d.ellipse([px - r, py - r, px + r, py + r], fill=color)
     return down(im)
+
+
+def week_wave_img(w, h, done, color):
+    """La onda partida en 7 días: los que pasaron en color fuerte, hoy un poco menos, lo que falta tenue."""
+    im = canvas(w, h)
+    d = ImageDraw.Draw(im)
+    lw = 5
+    x0, x1, cy = lw, w - lw, h / 2
+    seg, gap = (x1 - x0) / 7, 5
+    for i in range(7):
+        a, b = x0 + i * seg + gap / 2, x0 + (i + 1) * seg - gap / 2
+        k = 1 if i < done - 1 else .8 if i == done - 1 else .28
+        col = tuple(int(v * k) for v in color)
+        pts = [((a + (b - a) * j / 40) * SS, (cy + 6 * math.sin(2 * math.pi * 2.5 * ((a + (b - a) * j / 40) - x0) / (x1 - x0))) * SS) for j in range(41)]
+        d.line(pts, fill=col, width=lw * SS, joint='curve')
+        for px, py in (pts[0], pts[-1]):
+            r = lw * SS / 2
+            d.ellipse([px - r, py - r, px + r, py + r], fill=col)
+    return down(im)
+
+
+def ring_img(size, level, color):
+    """Pila en círculo: el aro se vacía y en medio un rayito."""
+    im = canvas(size, size)
+    d = ImageDraw.Draw(im)
+    lw = max(3, round(size * .12))
+    box = [lw / 2 * SS, lw / 2 * SS, (size - lw / 2) * SS, (size - lw / 2) * SS]
+    d.arc(box, 0, 360, fill=color + (70,), width=lw * SS)
+    if level > 0:
+        d.arc(box, -90, -90 + 360 * level / 100, fill=color, width=lw * SS)
+    s = size * SS / 40
+    c = size * SS / 2
+    d.polygon([(c + 2 * s, c - 11 * s), (c - 6 * s, c + 2 * s), (c, c + 2 * s), (c - 2 * s, c + 11 * s), (c + 6 * s, c - 2 * s), (c, c - 2 * s)], fill=color)
+    return down(im)
+
+
+def pill_fill(w, h, color, frac):
+    """La parte llena de la píldora de pasos (avance hacia la meta)."""
+    full = shape_img('pill', w, h, color)
+    mask = Image.new('L', full.size, 0)
+    ImageDraw.Draw(mask).rectangle([0, 0, int(round(w * frac)), h], fill=255)
+    out = Image.new('RGBA', full.size, (0, 0, 0, 0))
+    out.paste(full, (0, 0), mask)
+    return out
 
 
 def shape_img(kind, w, h, color):
@@ -195,6 +243,9 @@ def icon(kind, size, color):
         d.rectangle([S * .46, S * .3, S * .54, S * .7], fill=color)
     elif kind == 'uv':
         d.text((c, c), 'UV', font=font(int(size * 0.62), wght=800), fill=color, anchor='mm')
+    elif kind == 'stress':
+        pts = [(.06, .55), (.28, .55), (.4, .2), (.58, .85), (.7, .45), (.94, .45)]
+        d.line([(S * x, S * y) for x, y in pts], fill=color, width=lw, joint='curve')
     return down(im)
 
 
@@ -261,9 +312,9 @@ def weather_icon(kind, size, color):
     return down(im)
 
 
-ICONS = ['step', 'heart', 'cal', 'bat', 'uv', 'hum', 'dist', 'temp']
+ICONS = ['step', 'heart', 'cal', 'bat', 'uv', 'hum', 'dist', 'temp', 'stress']
 UNITS = {'km': ' km', 'pct': '%', 'deg': '°'}
-LABELS = {'step': 'pasos', 'heart': 'lpm', 'cal': 'kcal', 'bat': 'batería', 'uv': 'índice UV', 'hum': 'humedad', 'dist': 'km', 'temp': 'temperatura'}
+LABELS = {'step': 'pasos', 'heart': 'lpm', 'cal': 'kcal', 'bat': 'batería', 'uv': 'índice UV', 'hum': 'humedad', 'dist': 'km', 'temp': 'temperatura', 'stress': 'estrés'}
 WEEK = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM']
 
 saved = {}  # ruta relativa → imagen (para componer la maqueta)
@@ -301,6 +352,14 @@ def build_assets():
     dm.ellipse([3 * SS, 3 * SS, 21 * SS, 21 * SS], fill=LILAC[0])
     dm.ellipse([9 * SS, 0, 27 * SS, 16 * SS], fill=(0, 0, 0, 0))
     save(down(im), 'deco/moon.png')
+    # Sin teléfono: la estrellita chica se vuelve ✕ «sin cel» (encima de ella)
+    nc = canvas(110, 28)
+    dn = ImageDraw.Draw(nc)
+    dn.ellipse([0, 0, 28 * SS - 1, 28 * SS - 1], fill=PINK[0])
+    dn.line([(9 * SS, 9 * SS), (19 * SS, 19 * SS)], fill=PINK[1], width=3 * SS)
+    dn.line([(19 * SS, 9 * SS), (9 * SS, 19 * SS)], fill=PINK[1], width=3 * SS)
+    dn.text((34 * SS, 14 * SS), 'sin cel', font=font(18, wght=650), fill=PINK[0], anchor='lm')
+    save(down(nc), 'deco/nocel.png')
     save(Image.new('RGBA', (W, H), (0, 0, 0, 255)), 'bg/black.png')
     save(Image.new('RGBA', (W, H), (0, 0, 0, 0)), 'edit/fg.png')
     im = canvas(170, 44)
@@ -322,8 +381,15 @@ def build_assets():
         weeks = {k: v for k, v in dates.items() if k.startswith('w')}
         dates.update(pad_to(weeks, max(v.size[0] for v in weeks.values()), 'right'))
         save_set(f'{t}/date', dates)
-        save(wave_img(150, 24, 6, 2.5, 5, tuple(int(v * .5) for v in tc)), f'{t}/wave.png')
-        for name, r, col in (('spark_big', 20, th['cookie'][0]), ('spark_small', 10, th['burst'][0])):
+        for i in range(7):
+            save(week_wave_img(150, 24, i + 1, tc), f'{t}/wave{i + 1}.png')
+        # El UV junto a la hora (antes, la estrella grande): estrella con «UV» y la cifra
+        ub, uf = PEACH
+        im = shape_img('burst', UVB, UVB, ub)
+        ImageDraw.Draw(im).text((UVB / 2, 17), 'UV', font=ImageFont.truetype(FONT, 13), fill=uf, anchor='mm')
+        save(im, f'{t}/uvb/bg.png')
+        save_set(f'{t}/uvb', glyph_set(dict(DIGITS, none='-'), 25, uf, wght=760))
+        for name, r, col in (('spark_small', 10, th['burst'][0]),):
             im = canvas(2 * r + 2, 2 * r + 2)
             sparkle(ImageDraw.Draw(im), r + 1, r + 1, r, col)
             save(down(im), f'{t}/{name}.png')
@@ -335,6 +401,19 @@ def build_assets():
             save_set(p, glyph_set(dict(DIGITS, dot='.', minus='-', none='--', **UNITS), cfg['size'], fg, wght=720))
             for k in ICONS:
                 save(icon(k, cfg['icon'], fg), f'{p}/i_{k}.png')
+            # Pila: círculo que se vacía (11 pasos) y, abajo del 15 %, todo el espacio en rosa
+            rs = round(cfg['icon'] * RING)
+            lbg, lfg = CORAL if bg == PINK[0] else PINK
+            for i in range(11):
+                save(ring_img(rs, i * 10, fg), f'{p}/b{i}.png')
+                save(ring_img(rs, i * 10, lfg), f'{p}/low/b{i}.png')
+            save(shape_img(cfg['shape'], w, h, lbg), f'{p}/low/bg.png')
+            save_set(f'{p}/low', glyph_set(dict(DIGITS, none='--', pct='%'), cfg['size'], lfg, wght=720))
+            # Pasos: la píldora se llena hacia la meta del día
+            if slot in PILLS:
+                save(shape_img('pill', w, h, tuple(int(v * .55) for v in bg)), f'{p}/lite.png')
+                for i in range(11):
+                    save(pill_fill(w, h, bg, i / 10), f'{p}/s{i}.png')
             # Vista previa al editar: la forma de color con el ícono (sobre negro se ve)
             for k in ICONS:
                 pv = Image.new('RGBA', (w + 8, h + 8), (0, 0, 0, 0))
@@ -374,7 +453,9 @@ def layout():
         'minute': dict(x=hour_x, y=TOP + dh + gap),
         'date': dict(x=RX, y=date_y, w=RW, h=saved['t0/date/0.png'].size[1]),
         'wave': dict(x=RX + RW - 150, y=date_y + 40),
-        'spark_big': dict(x=LX + 150, y=TOP + 2), 'spark_small': dict(x=LX, y=TOP + 186),
+        'uvb': dict(x=LX + 174 - UVB // 2, y=TOP + 24 - UVB // 2, s=UVB, num_h=saved['t0/uvb/0.png'].size[1]),
+        'spark_small': dict(x=LX, y=TOP + 186), 'nocel': dict(x=LX - 3, y=TOP + 183),
+        'ring': RING, 'pills': list(PILLS),
         'arc': ARC,
         'sunrise': dict(x=LX, y=ARC['y'] + ARC['h'] + 4, w=LW // 2),
         'sunset': dict(x=LX + LW // 2, y=ARC['y'] + ARC['h'] + 4, w=LW // 2),
@@ -418,8 +499,10 @@ def compose(L, n, out, aod=False, empty_slots=False):
     dp = 'aod/date' if aod else f'{t}/date'
     row([f'{dp}/w1.png', f'{dp}/2.png', f'{dp}/1.png'], dt['x'] + dt['w'] - wk - L['date_digit_w'][2] - L['date_digit_w'][1], dt['y'])
     if not aod:
-        put(f'{t}/wave.png', L['wave']['x'], L['wave']['y'])
-        put(f'{t}/spark_big.png', L['spark_big']['x'], L['spark_big']['y'])
+        put(f'{t}/wave1.png', L['wave']['x'], L['wave']['y'])
+        u = L['uvb']
+        put(f'{t}/uvb/bg.png', u['x'], u['y'])
+        row([f'{t}/uvb/3.png'], u['x'], u['y'] + 24, u['s'])
         put(f'{t}/spark_small.png', L['spark_small']['x'], L['spark_small']['y'])
         a = L['arc']
         put('deco/arc.png', a['x'], a['y'])
@@ -428,11 +511,13 @@ def compose(L, n, out, aod=False, empty_slots=False):
         row(['sun/0.png', 'sun/6.png', 'sun/colon.png', 'sun/3.png', 'sun/4.png'], L['sunrise']['x'], L['sunrise']['y'])
         row(['sun/1.png', 'sun/8.png', 'sun/colon.png', 'sun/2.png', 'sun/2.png'], L['sunset']['x'], L['sunset']['y'], L['sunset']['w'], 'right')
         demo = {'cookie': ('weather', ['1', '9', 'deg']), 'wide': ('step', ['8', '1', '2', '0']),
-                'left': ('heart', ['7', '2']), 'burst': ('uv', ['3']), 'right': ('bat', ['8', '8', 'pct'])}
+                'left': ('heart', ['7', '2']), 'burst': ('stress', ['2', '7']), 'right': ('bat', ['6', '4', 'pct'])}
         for slot, (kind, digits) in demo.items():
             x, y, w, h = SLOTS[slot]['box']
             p = f'{t}/{slot}'
-            put(f'{p}/bg.png', x, y)
+            put(f'{p}/lite.png' if (kind == 'step' and slot in PILLS) else f'{p}/bg.png', x, y)
+            if kind == 'step' and slot in PILLS:
+                put(f'{p}/s8.png', x, y)
             if empty_slots:
                 continue
             nh = saved[f'{p}/0.png'].size[1]
@@ -447,7 +532,11 @@ def compose(L, n, out, aod=False, empty_slots=False):
                 row(rels, x, y + (h - ih - nh) / 2 + ih, w)
             else:
                 pad = SLOTS[slot].get('pad', 18)
-                put(f'{p}/i_{kind}.png', x + pad, y + (h - ih) / 2)
+                if kind == 'bat':
+                    rs = round(ih * RING)
+                    put(f'{p}/b6.png', x + pad + ih / 2 - rs / 2, y + (h - rs) / 2)
+                else:
+                    put(f'{p}/i_{kind}.png', x + pad, y + (h - ih) / 2)
                 row(rels, x + pad + ih, y + (h - nh) / 2, w - pad - ih - 12)
     img.convert('RGB').save(out)
     return img

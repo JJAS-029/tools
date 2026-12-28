@@ -22,14 +22,26 @@ export const L = {
   "x": 260,
   "y": 288
  },
- "spark_big": {
-  "x": 172,
-  "y": 20
+ "uvb": {
+  "x": 163,
+  "y": 9,
+  "s": 66,
+  "num_h": 23
  },
  "spark_small": {
   "x": 22,
   "y": 204
  },
+ "nocel": {
+  "x": 19,
+  "y": 201
+ },
+ "ring": 1.35,
+ "pills": [
+  "wide",
+  "right",
+  "left"
+ ],
  "arc": {
   "x": 22,
   "y": 228,

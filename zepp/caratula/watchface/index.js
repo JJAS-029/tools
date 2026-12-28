@@ -11,8 +11,9 @@ const NORMAL = U.show_level.ONLY_NORMAL
 const AOD = U.show_level.ONLY_AOD
 const range = (n) => Array.from({ length: n }, (_, i) => i)
 
-/** Datos que se pueden poner en cada espacio. */
-const KINDS = {
+/** Datos que se pueden poner en cada espacio (los que este reloj no tenga se quitan solos). */
+const ALL_KINDS = {
+  stress: { edit: 'STRESS', data: 'STRESS' },
   step: { edit: 'STEP', data: 'STEP' },
   heart: { edit: 'HEART', data: 'HEART' },
   cal: { edit: 'CAL', data: 'CAL' },
@@ -22,11 +23,17 @@ const KINDS = {
   dist: { edit: 'DISTANCE', data: 'DISTANCE', unit: 'km' },
   temp: { edit: 'WEATHER', data: 'WEATHER_CURRENT', unit: 'deg' },
 }
+const KINDS = {}
+Object.keys(ALL_KINDS).forEach((k) => {
+  const v = ALL_KINDS[k]
+  if (U.edit_type[v.edit] != null && U.data_type[v.data] != null) KINDS[k] = v
+})
 const SLOTS = [
   { id: 'cookie', edit: 101, def: 'temp' },
   { id: 'wide', edit: 102, def: 'step' },
   { id: 'left', edit: 103, def: 'heart' },
-  { id: 'burst', edit: 104, def: 'uv', only: ['uv', 'temp', 'bat', 'hum', 'heart'] }, // cifras cortas: caben en la estrella
+  // Cifras cortas: caben en la estrella. El UV ya va junto a la hora: aquí, el estrés
+  { id: 'burst', edit: 104, def: KINDS.stress ? 'stress' : 'hum', only: ['stress', 'uv', 'temp', 'bat', 'hum', 'heart'].filter((k) => KINDS[k]) },
   { id: 'right', edit: 105, def: 'bat' },
 ]
 
@@ -43,6 +50,9 @@ function themeIndex() {
   const id = Number(bg.getProperty(U.prop.CURRENT_TYPE)) || 1
   return Math.min(L.themes.length, Math.max(1, id)) - 1
 }
+
+// Espacios con la pila: abajo del 15 % se cambian a su versión rosa
+const lowSwitches = []
 
 function slot(t, s) {
   const [x, y, w, h] = L.slots[s.id].box
@@ -63,18 +73,36 @@ function slot(t, s) {
   if (s.only && s.only.indexOf(kind) < 0) kind = s.def
   const k = KINDS[kind]
 
-  U.createWidget(U.widget.IMG, { x, y, src: `${p}/bg.png`, show_level: NORMAL })
-  const num = (nx, ny, nw) => {
+  const step = kind === 'step' && L.pills.indexOf(s.id) >= 0
+  const bat = kind === 'bat'
+  // Pasos: la píldora clara se llena con su color conforme te acercas a la meta del día
+  U.createWidget(U.widget.IMG, { x, y, src: step ? `${p}/lite.png` : `${p}/bg.png`, show_level: NORMAL })
+  if (step) U.createWidget(U.widget.IMG_LEVEL, { x, y, image_array: range(11).map((i) => `${p}/s${i}.png`), image_length: 11, type: U.data_type.STEP, show_level: NORMAL })
+  const made = [] // de la pila: lo que se esconde cuando entra la versión rosa
+  const num = (nx, ny, nw, dir = p) => {
     const opts = {
       x: nx, y: ny, w: nw, h: cfg.num_h,
       type: U.data_type[k.data],
-      font_array: range(10).map((i) => `${p}/${i}.png`),
+      font_array: range(10).map((i) => `${dir}/${i}.png`),
       h_space: 0, align_h: U.align.CENTER_H,
-      dot_image: `${p}/dot.png`, negative_image: `${p}/minus.png`, invalid_image: `${p}/none.png`,
+      dot_image: `${p}/dot.png`, negative_image: `${p}/minus.png`, invalid_image: `${dir}/none.png`,
       show_level: NORMAL,
     }
-    if (k.unit) { opts.unit_en = opts.unit_sc = opts.unit_tc = `${p}/${k.unit}.png` }
-    return U.createWidget(U.widget.TEXT_IMG, opts)
+    if (k.unit) { opts.unit_en = opts.unit_sc = opts.unit_tc = `${dir}/${k.unit}.png` }
+    const w = U.createWidget(U.widget.TEXT_IMG, opts)
+    made.push(w)
+    return w
+  }
+  /** El ícono; la pila es un círculo que se vacía (centrado donde iría el ícono). */
+  const ico = (ix, iy, dir = p) => {
+    if (!bat) return U.createWidget(U.widget.IMG, { x: ix, y: iy, src: `${p}/i_${kind}.png`, show_level: NORMAL })
+    const rs = Math.round(cfg.icon * L.ring)
+    const r = U.createWidget(U.widget.IMG_LEVEL, {
+      x: Math.round(ix + cfg.icon / 2 - rs / 2), y: Math.round(iy + cfg.icon / 2 - rs / 2),
+      image_array: range(11).map((i) => `${dir}/b${i}.png`), image_length: 11, type: U.data_type.BATTERY, show_level: NORMAL,
+    })
+    made.push(r)
+    return r
   }
 
   if (s.id === 'cookie' && kind === 'temp') {
@@ -83,17 +111,38 @@ function slot(t, s) {
     U.createWidget(U.widget.IMG_LEVEL, { x: x + (w - L.weather_icon) / 2, y: y + 30, image_array: icons, image_length: 29, type: U.data_type.WEATHER, show_level: NORMAL })
     num(x, y + 80, w)
     U.createWidget(U.widget.IMG_LEVEL, { x, y: y + 80 + cfg.num_h, image_array: range(29).map((i) => `${p}/wn${i}.png`), image_length: 29, type: U.data_type.WEATHER, show_level: NORMAL })
-  } else if (s.id === 'cookie') {
-    U.createWidget(U.widget.IMG, { x: x + (w - cfg.icon) / 2, y: y + 34, src: `${p}/i_${kind}.png`, show_level: NORMAL })
-    num(x, y + 84, w)
-    U.createWidget(U.widget.IMG, { x, y: y + 84 + cfg.num_h, src: `${p}/l_${kind}.png`, show_level: NORMAL })
-  } else if (cfg.layout === 'v') {
-    const top = y + (h - cfg.icon - cfg.num_h) / 2 + 2
-    U.createWidget(U.widget.IMG, { x: x + (w - cfg.icon) / 2, y: top, src: `${p}/i_${kind}.png`, show_level: NORMAL })
-    num(x, top + cfg.icon - 2, w)
   } else {
-    U.createWidget(U.widget.IMG, { x: x + cfg.pad, y: y + (h - cfg.icon) / 2, src: `${p}/i_${kind}.png`, show_level: NORMAL })
-    num(x + cfg.pad + cfg.icon, y + (h - cfg.num_h) / 2, w - cfg.pad - cfg.icon - 12)
+    // Ícono y cifra; con la pila se dibuja dos veces (normal y rosa) y se ve una
+    const draw = (dir) => {
+      if (s.id === 'cookie') {
+        ico(x + (w - cfg.icon) / 2, y + 34, dir)
+        num(x, y + 84, w, dir)
+      } else if (cfg.layout === 'v') {
+        const top = y + (h - cfg.icon - cfg.num_h) / 2 + 2
+        ico(x + (w - cfg.icon) / 2, top, dir)
+        num(x, top + cfg.icon - 2, w, dir)
+      } else {
+        ico(x + cfg.pad, y + (h - cfg.icon) / 2, dir)
+        num(x + cfg.pad + cfg.icon, y + (h - cfg.num_h) / 2, w - cfg.pad - cfg.icon - 12, dir)
+      }
+    }
+    draw(p)
+    if (s.id === 'cookie') U.createWidget(U.widget.IMG, { x, y: y + 84 + cfg.num_h, src: `${p}/l_${kind}.png`, show_level: NORMAL })
+    if (bat) {
+      const normal = made.slice()
+      const lowBg = U.createWidget(U.widget.IMG, { x, y, src: `${p}/low/bg.png`, show_level: NORMAL })
+      made.length = 0
+      draw(`${p}/low`)
+      const low = [lowBg].concat(made)
+      let was = null
+      lowSwitches.push((lv) => {
+        const on = lv >= 0 && lv <= 15
+        if (on === was) return
+        was = on
+        low.forEach((wd) => wd.setProperty(U.prop.VISIBLE, on))
+        normal.forEach((wd) => wd.setProperty(U.prop.VISIBLE, !on))
+      })
+    }
   }
   // Un toque abre la app del reloj de ese dato (ritmo, clima, batería…)
   try {
@@ -156,9 +205,20 @@ WatchFace({
     const dates = [makeDate(`t${t}/date`, NORMAL), makeDate('aod/date', AOD)]
 
     // Adornos
-    U.createWidget(U.widget.IMG, { x: L.wave.x, y: L.wave.y, src: `t${t}/wave.png`, show_level: NORMAL })
-    U.createWidget(U.widget.IMG, { x: L.spark_big.x, y: L.spark_big.y, src: `t${t}/spark_big.png`, show_level: NORMAL })
+    // La onda de la semana: un tramo por día (lunes 1 … domingo 7)
+    const wave = U.createWidget(U.widget.IMG, { x: L.wave.x, y: L.wave.y, src: `t${t}/wave1.png`, show_level: NORMAL })
+    // El UV junto a la hora (donde estaba la estrella grande)
+    const ub = L.uvb
+    U.createWidget(U.widget.IMG, { x: ub.x, y: ub.y, src: `t${t}/uvb/bg.png`, show_level: NORMAL })
+    U.createWidget(U.widget.TEXT_IMG, {
+      x: ub.x, y: ub.y + 24, w: ub.s, h: ub.num_h, type: U.data_type.UVI, font_array: range(10).map((i) => `t${t}/uvb/${i}.png`),
+      h_space: 0, align_h: U.align.CENTER_H, invalid_image: `t${t}/uvb/none.png`, show_level: NORMAL,
+    })
+    // La estrellita chica; sin teléfono, encima sale ✕ «sin cel»
     U.createWidget(U.widget.IMG, { x: L.spark_small.x, y: L.spark_small.y, src: `t${t}/spark_small.png`, show_level: NORMAL })
+    try {
+      U.createWidget(U.widget.IMG_STATUS, { x: L.nocel.x, y: L.nocel.y, src: 'deco/nocel.png', type: U.system_status.DISCONNECT, show_level: NORMAL })
+    } catch (e) { /* sin estado de conexión */ }
 
     // Arco del sol
     const a = L.arc
@@ -183,6 +243,7 @@ WatchFace({
       if (now.getDate() === day) return
       day = now.getDate()
       dates.forEach((f) => f(now))
+      wave.setProperty(U.prop.MORE, { x: L.wave.x, y: L.wave.y, src: `t${t}/wave${(now.getDay() + 6) % 7 + 1}.png` })
       sun = sunTimes(now) // el clima del teléfono se lee una vez al día
       rise.setProperty(U.prop.TEXT, `${two(Math.floor(sun.rise / 60))}.${two(sun.rise % 60)}`)
       set.setProperty(U.prop.TEXT, `${two(Math.floor(sun.set / 60))}.${two(sun.set % 60)}`)
@@ -208,6 +269,15 @@ WatchFace({
       const key = `${more.x},${more.y},${src}`
       if (key !== shown) { shown = key; dot.setProperty(U.prop.MORE, more) }
     }
+    // Pila baja: los espacios con la pila se ponen rosas (solo si hay alguno)
+    this.onBattery = () => { try { const lv = this.B.current; lowSwitches.forEach((f) => f(lv)) } catch (e) { /* nada */ } }
+    if (lowSwitches.length) {
+      try {
+        this.B = hmSensor.createSensor(hmSensor.id.BATTERY)
+        this.B.addEventListener(hmSensor.event.CHANGE, this.onBattery)
+        this.onBattery()
+      } catch (e) { this.B = null }
+    }
     const update = () => { const now = new Date(); updateDay(now); updateSun(now) }
     this.awake = true
     update()
@@ -224,6 +294,7 @@ WatchFace({
     })
   },
   onDestroy() {
+    if (this.B) { try { this.B.removeEventListener(hmSensor.event.CHANGE, this.onBattery) } catch (e) { /* nada */ } }
     if (!this.T) return
     try {
       this.T.removeEventListener(this.T.event.MINUTEEND, this.onMinute)
