@@ -222,7 +222,7 @@ WatchFace({
 
     // Arco del sol
     const a = L.arc
-    U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: 'deco/arc.png', show_level: NORMAL })
+    U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: `t${t}/arc.png`, show_level: NORMAL })
     const dot = U.createWidget(U.widget.IMG, { x: a.x, y: a.y, src: 'deco/sun.png', show_level: NORMAL })
     const sunText = (box) => U.createWidget(U.widget.TEXT_IMG, {
       x: box.x, y: box.y, w: box.w, h: L.sun_h, font_array: range(10).map((i) => `sun/${i}.png`),

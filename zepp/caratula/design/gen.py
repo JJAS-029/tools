@@ -42,6 +42,26 @@ THEMES = [
     dict(name='Durazno', time=PEACH, cookie=SKY, wide=PEACH, left=LILAC, burst=MINT, right=PINK),
 ]
 
+
+def tonal(name, acc, cont, mid, low=((0x3B, 0x1D, 0x1B), (0xFF, 0xB4, 0xAB))):
+    """Estilo tonal (como el Pixel Watch): un solo color en tres tonos. Cifras e íconos brillantes
+    (acc) sobre formas oscuras teñidas (cont); avance, arco del sol y adornos en el tono medio (mid)."""
+    a = (cont, acc)
+    return dict(name=name, time=(acc, cont), cookie=a, wide=a, left=a, burst=a, right=a, uv=a,
+                mid=mid, arc=mid, spark=mid, low=low)
+
+
+# Después de los cuatro de colores (así no cambia el que ya tienes elegido)
+THEMES += [
+    tonal('Lima', (0xC2, 0xF5, 0x4A), (0x1B, 0x24, 0x1C), (0x92, 0xB8, 0xAC)),
+    tonal('Arena', (0xFF, 0xD3, 0xBE), (0x2C, 0x22, 0x1F), (0xE6, 0xB0, 0x98)),
+    tonal('Menta tonal', (0xA8, 0xF0, 0xD0), (0x17, 0x25, 0x22), (0x7C, 0xC4, 0xB0)),
+    tonal('Lavanda tonal', (0xD8, 0xC8, 0xFF), (0x23, 0x1F, 0x2E), (0xA9, 0x9A, 0xE0)),
+    tonal('Azul', (0xA8, 0xC8, 0xFF), (0x19, 0x20, 0x2C), (0x84, 0xA2, 0xD4)),
+    # En el vino la pila baja va en ámbar (el rosa no se notaría)
+    tonal('Vino', (0xFF, 0xB3, 0xBA), (0x2D, 0x1B, 0x1E), (0xD4, 0x8C, 0x94), low=((0x3A, 0x2B, 0x12), (0xFF, 0xC8, 0x6B))),
+]
+
 # Distribución (la misma usa watchface/index.js vía layout.js)
 TOP = 18  # margen de arriba (esquinas redondeadas del Bip Max)
 RX, RW = 226, 184  # columna derecha (termina en 410: margen de 22)
@@ -337,13 +357,6 @@ def build_assets():
     shutil.rmtree(ASSETS, ignore_errors=True)
     # Comunes a todos los temas
     save_set('sun', glyph_set(dict(DIGITS, colon=':'), 24, DIM, wght=600))
-    im = canvas(ARC['w'], ARC['h'])
-    d = ImageDraw.Draw(im)
-    base = ARC['h'] - 6
-    d.line([(0, base * SS), (ARC['w'] * SS, base * SS)], fill=HORIZON, width=2 * SS)
-    pts = [(ARC['w'] * u * SS, (base + 6 - (ARC['h'] - 4) * math.exp(-((u - 0.5) ** 2) / 0.045)) * SS) for u in (i / 200 for i in range(201))]
-    d.line(pts, fill=PEACH[0], width=3 * SS, joint='curve')
-    save(down(im), 'deco/arc.png')
     im = canvas(24, 24)
     ImageDraw.Draw(im).ellipse([SS, SS, 23 * SS, 23 * SS], fill=SUN)
     save(down(im), 'deco/sun.png')
@@ -383,13 +396,21 @@ def build_assets():
         save_set(f'{t}/date', dates)
         for i in range(7):
             save(week_wave_img(150, 24, i + 1, tc), f'{t}/wave{i + 1}.png')
+        # Arco del sol (durazno en los de colores, el tono medio en los tonales)
+        im = canvas(ARC['w'], ARC['h'])
+        d = ImageDraw.Draw(im)
+        base = ARC['h'] - 6
+        d.line([(0, base * SS), (ARC['w'] * SS, base * SS)], fill=HORIZON, width=2 * SS)
+        pts = [(ARC['w'] * u * SS, (base + 6 - (ARC['h'] - 4) * math.exp(-((u - 0.5) ** 2) / 0.045)) * SS) for u in (i / 200 for i in range(201))]
+        d.line(pts, fill=th.get('arc', PEACH[0]), width=3 * SS, joint='curve')
+        save(down(im), f'{t}/arc.png')
         # El UV junto a la hora (antes, la estrella grande): estrella con «UV» y la cifra
-        ub, uf = PEACH
+        ub, uf = th.get('uv', PEACH)
         im = shape_img('burst', UVB, UVB, ub)
         ImageDraw.Draw(im).text((UVB / 2, 17), 'UV', font=ImageFont.truetype(FONT, 13), fill=uf, anchor='mm')
         save(im, f'{t}/uvb/bg.png')
         save_set(f'{t}/uvb', glyph_set(dict(DIGITS, none='-'), 25, uf, wght=760))
-        for name, r, col in (('spark_small', 10, th['burst'][0]),):
+        for name, r, col in (('spark_small', 10, th.get('spark', th['burst'][0])),):
             im = canvas(2 * r + 2, 2 * r + 2)
             sparkle(ImageDraw.Draw(im), r + 1, r + 1, r, col)
             save(down(im), f'{t}/{name}.png')
@@ -403,7 +424,7 @@ def build_assets():
                 save(icon(k, cfg['icon'], fg), f'{p}/i_{k}.png')
             # Pila: círculo que se vacía (11 pasos) y, abajo del 15 %, todo el espacio en rosa
             rs = round(cfg['icon'] * RING)
-            lbg, lfg = CORAL if bg == PINK[0] else PINK
+            lbg, lfg = th['low'] if 'low' in th else CORAL if bg == PINK[0] else PINK
             for i in range(11):
                 save(ring_img(rs, i * 10, fg), f'{p}/b{i}.png')
                 save(ring_img(rs, i * 10, lfg), f'{p}/low/b{i}.png')
@@ -411,9 +432,11 @@ def build_assets():
             save_set(f'{p}/low', glyph_set(dict(DIGITS, none='--', pct='%'), cfg['size'], lfg, wght=720))
             # Pasos: la píldora se llena hacia la meta del día
             if slot in PILLS:
-                save(shape_img('pill', w, h, tuple(int(v * .55) for v in bg)), f'{p}/lite.png')
+                # Tonal: pista oscura y avance en el tono medio; de colores: pista clara y avance del color
+                lite, fill = (bg, tuple(int(v * .55) for v in th['mid'])) if 'mid' in th else (tuple(int(v * .55) for v in bg), bg)
+                save(shape_img('pill', w, h, lite), f'{p}/lite.png')
                 for i in range(11):
-                    save(pill_fill(w, h, bg, i / 10), f'{p}/s{i}.png')
+                    save(pill_fill(w, h, fill, i / 10), f'{p}/s{i}.png')
             # Vista previa al editar: la forma de color con el ícono (sobre negro se ve)
             for k in ICONS:
                 pv = Image.new('RGBA', (w + 8, h + 8), (0, 0, 0, 0))
@@ -505,7 +528,7 @@ def compose(L, n, out, aod=False, empty_slots=False):
         row([f'{t}/uvb/3.png'], u['x'], u['y'] + 24, u['s'])
         put(f'{t}/spark_small.png', L['spark_small']['x'], L['spark_small']['y'])
         a = L['arc']
-        put('deco/arc.png', a['x'], a['y'])
+        put(f'{t}/arc.png', a['x'], a['y'])
         u = 0.3
         put('deco/sun.png', a['x'] + a['w'] * u - 12, a['y'] + a['h'] - (a['h'] - 4) * math.exp(-((u - 0.5) ** 2) / 0.045) - 12)
         row(['sun/0.png', 'sun/6.png', 'sun/colon.png', 'sun/3.png', 'sun/4.png'], L['sunrise']['x'], L['sunrise']['y'])
@@ -552,9 +575,11 @@ def main():
     os.remove(os.path.join(HERE, '_tmp.png'))
     shots = [compose(L, n, os.path.join(HERE, f'maqueta_{n}.png')) for n in range(len(THEMES))]
     shots.append(compose(L, 0, os.path.join(HERE, 'maqueta_aod.png'), aod=True))
-    sheet = Image.new('RGB', (len(shots) * (W + 20) + 20, H + 40), (40, 40, 40))
+    per = 6  # en renglones de 6
+    rows = (len(shots) + per - 1) // per
+    sheet = Image.new('RGB', (per * (W + 20) + 20, rows * (H + 20) + 20), (40, 40, 40))
     for i, s in enumerate(shots):
-        sheet.paste(s.convert('RGB'), (20 + i * (W + 20), 20))
+        sheet.paste(s.convert('RGB'), (20 + (i % per) * (W + 20), 20 + (i // per) * (H + 20)))
     sheet.save(os.path.join(HERE, 'maquetas.png'))
     for plat in ('common.s', 'common.w432-s'):
         shots[0].convert('RGB').resize((294, 350), Image.LANCZOS).save(os.path.join(ASSETS, plat, 'preview.png'))

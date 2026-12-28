@@ -125,7 +125,13 @@ export const L = {
   "Menta",
   "Lavanda",
   "Cielo",
-  "Durazno"
+  "Durazno",
+  "Lima",
+  "Arena",
+  "Menta tonal",
+  "Lavanda tonal",
+  "Azul",
+  "Vino"
  ],
  "cookie_label_h": 26,
  "week_w": 90,
