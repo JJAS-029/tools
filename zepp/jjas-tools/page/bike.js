@@ -70,7 +70,10 @@ Page(BasePage({
         const body = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
         if (r.status !== 200 || !body || !body.ok) { this.sync = 'sin_app'; return }
         if (!body.access) { this.sync = 'sin_permiso'; return }
-        const cur = store.bike()
+        let cur = store.bike()
+        // Una vez: antes, una rodada que llegaba sin km se marcaba vista y nunca se contaba. Se vuelven
+        // a revisar las de los últimos 2 días (las ya contadas se reconocen por su hora).
+        if (!store.ridesFix()) { cur = Object.assign({}, cur, { seen: [] }); store.setRidesFix(1) }
         const res = importRides(cur, body.rides || [], Date.now())
         if (JSON.stringify(res.bike) !== JSON.stringify(cur)) store.setBike(res.bike) // no write when nothing changed
         sendBike(this) // el teléfono sabe cuánto le queda (para avisarte tras una rodada)

@@ -33,6 +33,8 @@ export const store = {
    *  { until, alarm } and finished sessions still to copy into KeepStrong (max 5). */
   /** Cargas del reloj (utils/charge.js; también la escribe el servicio de fondo). */
   charge: () => get('charge', null),
+  ridesFix: () => get('ridesFix', 0),
+  setRidesFix: (v) => put('ridesFix', v),
   phoneBat: () => get('phoneBat', null),
   setPhoneBat: (v) => put('phoneBat', v),
   nightAlarm: () => get('nightAlarm', 0),

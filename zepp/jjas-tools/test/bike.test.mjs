@@ -73,3 +73,22 @@ test('una rodada real reemplaza el viaje tocado a mano (±30 min) y no cuenta lo
   const r2 = importRides(charged, [{ id: 'b', start: t0 + 1000, end: t0 + 1800000, km: 3 }], t0 + 7200000)
   assert.equal(r2.added.length, 0)
 })
+
+test('rodada que llega sin km se cuenta cuando ya trae la distancia', () => {
+  const t0 = Date.UTC(2026, 11, 20, 12)
+  const b = importRides(newBike(), [], t0 - 1000).bike
+  let r = importRides(b, [{ id: 'z', start: t0, end: t0 + 1800000, km: 0 }], t0 + 1900000)
+  assert.equal(r.added.length, 0)
+  r = importRides(r.bike, [{ id: 'z', start: t0, end: t0 + 1800000, km: 4.2 }], t0 + 3600000)
+  assert.deepEqual(r.added, [4.2])
+})
+
+test('una rodada ya contada no se cuenta dos veces aunque se olviden las vistas', () => {
+  const t0 = Date.UTC(2026, 11, 20, 12)
+  const b = importRides(newBike(), [], t0 - 1000).bike
+  const ride = { id: 'y', start: t0, end: t0 + 1800000, km: 3.5 }
+  let r = importRides(b, [ride], t0 + 1900000)
+  assert.deepEqual(r.added, [3.5])
+  r = importRides(Object.assign({}, r.bike, { seen: [] }), [ride], t0 + 2000000)
+  assert.equal(r.added.length, 0)
+})

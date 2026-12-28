@@ -102,8 +102,13 @@ export function importRides(b, rides, now) {
   let warn = false
   rides.slice().sort((x, y) => x.end - y.end).forEach((r) => {
     if (!r || !r.id || seen.indexOf(r.id) >= 0) return
+    if (r.end < bike.importFrom || r.end < (bike.chargeTs || 0)) { seen.push(r.id); return }
+    // Ya contada (una rodada importada queda con la hora en que terminó)
+    if (bike.trips.some((t) => !t.m && t.ts === r.end)) { seen.push(r.id); return }
+    // Sin km todavía (Zepp guarda la sesión antes que la distancia): no se marca vista, se vuelve a
+    // revisar en la siguiente sincronización; después de 2 días ya no
+    if (!(r.km >= MIN_RIDE_KM)) { if (now - r.end > 2 * DAY) seen.push(r.id); return }
     seen.push(r.id)
-    if (r.end < bike.importFrom || r.end < (bike.chargeTs || 0) || !(r.km >= MIN_RIDE_KM)) return
     const before = bike
     const start = r.start || r.end
     const idx = bike.trips.findIndex((t) => t.m && t.ts >= start - SAME_RIDE_MS && t.ts <= r.end + SAME_RIDE_MS)
