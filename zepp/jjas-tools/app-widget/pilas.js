@@ -1,7 +1,7 @@
 // Tarjeta de acceso rápido «Pilas» (desliza a la derecha desde la carátula): reloj, cel y bici
 // de un vistazo. La tarjeta no puede hablar con el teléfono: el cel es el último que vio el menú.
 // Tocarla abre JJAS Tools.
-import { createWidget, widget, align, prop, getAppWidgetSize } from '@zos/ui'
+import { createWidget, widget, align, prop, event, getAppWidgetSize } from '@zos/ui'
 import { Battery } from '@zos/sensor'
 import { push } from '@zos/router'
 import { store } from '../utils/store'
@@ -21,12 +21,12 @@ AppWidget({
       const size = getAppWidgetSize() || {}
       const w = size.w || 400
       const m = 16
-      // Toda la tarjeta abre la app (va primero: los textos quedan encima)
-      createWidget(widget.BUTTON, { x: 0, y: 0, w, h: size.h || 200, text: '', normal_color: 0x000000, press_color: 0x1f1f1f, radius: size.radius || 0,
-        click_func: () => { try { push({ url: 'page/index' }) } catch (e) { /* nada */ } } })
-      this.watch = createWidget(widget.TEXT, { x: m, y: m, w: w - 2 * m, h: 50, text: '', text_size: 36, color: GREEN, align_h: align.LEFT })
+      this.watch = createWidget(widget.TEXT, { x: m, y: m, w: w - 2 * m, h: 54, text: '', text_size: 36, color: GREEN, align_h: align.LEFT })
       this.phone = createWidget(widget.TEXT, { x: m, y: m + 54, w: w - 2 * m, h: 44, text: '', text_size: 30, color: GREEN, align_h: align.LEFT })
-      this.bike = createWidget(widget.TEXT, { x: m, y: m + 100, w: w - 2 * m, h: 40, text: '', text_size: 26, color: 0xc4c7c5, align_h: align.LEFT })
+      this.bike = createWidget(widget.TEXT, { x: m, y: m + 98, w: w - 2 * m, h: 50, text: '', text_size: 26, color: 0xc4c7c5, align_h: align.LEFT })
+      // Sin botón de fondo (taparía el desenfoque de la tarjeta): cada renglón abre la app
+      const open = () => { try { push({ url: 'page/index' }) } catch (e) { /* nada */ } }
+      ;[this.watch, this.phone, this.bike].forEach((t) => t.addEventListener(event.CLICK_UP, open))
       this.update()
     } catch (e) { /* sin tarjeta */ }
   },
