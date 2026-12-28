@@ -61,6 +61,18 @@
             "app-service/battery",
             "app-service/night"
           ]
+        },
+        "app-widget": {
+          "widgets": [
+            {
+              "path": "app-widget/pilas",
+              "icon": "icon.png",
+              "name": "Pilas",
+              "runtime": {
+                "type": "js"
+              }
+            }
+          ]
         }
       },
       "platforms": [

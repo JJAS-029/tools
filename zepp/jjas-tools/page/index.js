@@ -54,13 +54,6 @@ Page(BasePage({
       return
     }
     s.title('JJAS Tools')
-    tools.forEach((t, i) => {
-      const first = i === 0 // la primera, resaltada
-      s.card(t.name, t.sub, {
-        bg: first ? C.primary : C.tonal, fg: first ? C.onPrimary : C.text, subFg: first ? C.onPrimary : C.dim,
-        onClick: () => push({ url: t.url }),
-      })
-    })
     // La pila del reloj: cuándo lo cargaste y cuánto duró
     const bat = batteryLines()
     if (bat) s.stripe(bat.lv <= 15 ? C.error : bat.lv <= 30 ? C.warn : 0x6dd58c, bat.big, bat.small)
@@ -72,6 +65,13 @@ Page(BasePage({
         mins >= 2 ? `Visto hace ${mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h'}` : ''].filter(Boolean).join('\n')
       s.stripe(ph.lv <= 15 ? C.error : ph.lv <= 30 ? C.warn : 0x6dd58c, big, small)
     }
+    tools.forEach((t, i) => {
+      const first = i === 0 // la primera, resaltada
+      s.card(t.name, t.sub, {
+        bg: first ? C.primary : C.tonal, fg: first ? C.onPrimary : C.text, subFg: first ? C.onPrimary : C.dim,
+        onClick: () => push({ url: t.url }),
+      })
+    })
     s.card('Ordenar herramientas', null, { bg: C.variant, onClick: () => { buzz(); this.sorting = true; this.draw() } })
     const d = getDeviceInfo()
     s.note(`Versión ${BUILD} · pantalla ${d.width}×${d.height}`)
