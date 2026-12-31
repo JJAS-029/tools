@@ -294,7 +294,7 @@ private fun Batteries(d: BriefData, refresh: () -> Unit) {
                     androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)),
                     label = "fase").value else 0f
                 Canvas(Modifier.size(170.dp)) {
-                    val stroke = 9.dp.toPx(); val gap = 16.dp.toPx(); val amp = 2.2.dp.toPx(); val wave = 15.dp.toPx()
+                    val stroke = 6.dp.toPx(); val gap = 15.dp.toPx(); val amp = 2.dp.toPx(); val wave = 14.dp.toPx()
                     rings.forEachIndexed { i, r ->
                         val rad = size.minDimension / 2 - stroke / 2 - amp - i * gap
                         if (rad <= stroke) return@forEachIndexed
