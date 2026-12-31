@@ -248,7 +248,7 @@ object Brief {
             cardCents = if (cardOk) card.getInt("cents", 0) else null,
             spendCents = if (spendToday) p.getLong("spendCents", 0) else 0,
             spendN = if (spendToday) p.getInt("spendN", 0) else 0,
-            agenda = runCatching { agenda(ctx, if (night) today.plusDays(1) else today) }
+            agenda = runCatching { agenda(ctx, if (night) today.plusDays(1) else today, upcoming = screen) }
                 .onFailure { Log.w(TAG, "agenda: ${it.message}") }.getOrDefault(emptyList()),
             aqi = w?.aqi, sunrise = w?.sunrise, sunset = w?.sunset, hours = w?.hours.orEmpty(),
             sleepAvgMin = sleepAvg, stepsAvg = stepsAvg,
@@ -262,7 +262,8 @@ object Brief {
      * The day's events from the phone's calendar (Google Calendar syncs there even with Samsung's app off).
      * Read only on the phone, only for this text. Declined ones are skipped.
      */
-    private fun agenda(ctx: Context, day: LocalDate): List<String> {
+    private fun agenda(ctx: Context, day: LocalDate, upcoming: Boolean = false): List<String> {
+        val nowMs = System.currentTimeMillis()
         if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyList()
         val zone = ZoneId.systemDefault()
         val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -271,7 +272,7 @@ object Brief {
             .also { android.content.ContentUris.appendId(it, from); android.content.ContentUris.appendId(it, to) }.build()
         val out = mutableListOf<Pair<Long, String>>()
         val seen = mutableSetOf<String>()
-        ctx.contentResolver.query(uri, arrayOf("title", "begin", "allDay", "selfAttendeeStatus", "visible"),
+        ctx.contentResolver.query(uri, arrayOf("title", "begin", "allDay", "selfAttendeeStatus", "visible", "end"),
             null, null, "allDay DESC, begin ASC")?.use { c ->
             while (c.moveToNext()) {
                 if (c.getInt(4) == 0) continue                                                   // hidden calendar
@@ -279,6 +280,8 @@ object Brief {
                 val title = c.getString(0)?.trim()?.take(30).orEmpty().ifEmpty { continue }
                 val allDay = c.getInt(2) == 1
                 val begin = c.getLong(1)
+                if (upcoming && !allDay && c.getLong(5) < nowMs) continue                         // already over
+                if (allDay && out.count { it.first == 0L } >= 2) continue                         // holidays: 2 are enough
                 val text = if (allDay) title else {
                     val t = Instant.ofEpochMilli(begin).atZone(zone)
                     if (t.toLocalDate() != day) continue                                         // started the day before
@@ -338,8 +341,18 @@ object Brief {
         fun r(x: Double) = Math.round(x * 10) / 10.0
         if (ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             val lm = ctx.getSystemService(LocationManager::class.java)
-            val best = runCatching { lm?.getProviders(true).orEmpty().mapNotNull { lm?.getLastKnownLocation(it) }.maxByOrNull { it.time } }.getOrNull()
-            if (best != null) {
+            var best = runCatching { lm?.getProviders(true).orEmpty().mapNotNull { lm?.getLastKnownLocation(it) }.maxByOrNull { it.time } }.getOrNull()
+            // Nobody asked for the position lately: ask for one now (approximate, 8 s at most)
+            if ((best == null || System.currentTimeMillis() - best.time > 3 * 3_600_000L) && lm != null) runCatching {
+                val prov = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { lm.isProviderEnabled(it) }
+                if (prov != null && android.os.Build.VERSION.SDK_INT >= 30) {
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    val cancel = android.os.CancellationSignal()
+                    lm.getCurrentLocation(prov, cancel, java.util.concurrent.Executors.newSingleThreadExecutor()) { l -> if (l != null) best = l; latch.countDown() }
+                    if (!latch.await(8, java.util.concurrent.TimeUnit.SECONDS)) cancel.cancel()
+                }
+            }.onFailure { Log.w(TAG, "ubicación: ${it.message}") }
+            best?.let { best ->
                 val at = r(best.latitude) to r(best.longitude)
                 p.edit().putString("at", "${at.first},${at.second}").apply()
                 return at
