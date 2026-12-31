@@ -162,7 +162,7 @@ object Brief {
         val text = lines.joinToString("\n")
         prefs(ctx).edit().putString("last", "$title\n$text").apply()
         _ui.value = _ui.value.copy(last = "$title\n$text")
-        notify(ctx, title, text, night)
+        notify(ctx, title, text, night, if (night) d.pendingN else 0)
         if (prefs(ctx).getBoolean("speak", true)) {
             val spoken = BriefText.spoken(title, lines)
             if (com.jjas.tools.phone.voice.VoiceNotes.headphones(ctx)) com.jjas.tools.phone.voice.VoiceNotes.say(ctx, spoken)
@@ -255,6 +255,7 @@ object Brief {
             weekSpendCents = week, limitCents = p.getLong("limitCents", 0),
             earBat = if (screen && earTs > 0 && now - earTs < 3 * 86_400_000L) p.getInt("earBat", -1).takeIf { it >= 0 } else null,
             earAgeMin = (now - earTs) / 60_000,
+            pendingN = runCatching { com.jjas.tools.phone.money.MoneyDb.get(ctx).pendingCount() }.getOrDefault(0),
         )
     }
 
@@ -362,7 +363,7 @@ object Brief {
         return com.jjas.tools.phone.watch.WatchState.places.value.firstOrNull()?.let { r(it.lat) to r(it.lon) }
     }
 
-    private fun notify(ctx: Context, title: String, text: String, night: Boolean) {
+    private fun notify(ctx: Context, title: String, text: String, night: Boolean, pending: Int = 0) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (!nm.areNotificationsEnabled()) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Resumen de la mañana y la noche", NotificationManager.IMPORTANCE_DEFAULT))
@@ -371,7 +372,12 @@ object Brief {
             nm.notify(if (night) 4702 else 4701, NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(com.jjas.tools.phone.R.mipmap.ic_launcher).setContentTitle(title)
                 .setContentText(text.substringBefore('\n')).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(open).setAutoCancel(true).build())
+                .setContentIntent(open).setAutoCancel(true)
+                .apply {
+                    if (pending > 0) addAction(0, "Revisar $pending", PendingIntent.getActivity(ctx, 5,
+                        Intent(ctx, com.jjas.tools.phone.MainActivity::class.java).putExtra("review", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                }.build())
         }
     }
 }

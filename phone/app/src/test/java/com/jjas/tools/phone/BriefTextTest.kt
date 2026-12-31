@@ -77,4 +77,9 @@ class BriefTextTest {
         val (_, n) = BriefText.build(BriefData(night = true, spendCents = 120000, spendN = 2, limitCents = 100000))
         assertEquals("Gastaste $1,200.00 en 2 movimientos, $200.00 arriba de tu límite.", n[0])
     }
+
+    @Test fun nightMentionsPendingReview() {
+        val (_, n) = BriefText.build(BriefData(night = true, pendingN = 3))
+        assertEquals("Tienes 3 movimientos del banco por revisar.", n[0])
+    }
 }

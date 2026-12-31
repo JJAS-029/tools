@@ -61,6 +61,9 @@ fun HomeScreen() {
     LaunchedEffect(Unit) { RideSync.refreshAccess(ctx); if (RideSync.ui.value.hasAccess) RideSync.sync(ctx, urgent = true) }
     var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val p = com.jjas.tools.phone.brief.P
+    // «Revisar» from the night notification: go to Dinero (it opens the review)
+    val review by com.jjas.tools.phone.money.MoneyNav.review.collectAsState()
+    LaunchedEffect(review) { if (review) tab = 1 }
     Box(Modifier.fillMaxSize().background(p.bg)) {
         when (tab) {
             0 -> com.jjas.tools.phone.brief.TodayScreen(inTab = true)

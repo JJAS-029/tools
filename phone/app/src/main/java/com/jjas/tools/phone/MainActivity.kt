@@ -22,8 +22,15 @@ class MainActivity : ComponentActivity() {
         com.jjas.tools.phone.metro.BalanceServer.start(this) // the Amazfit asks here for rides and the card balance
         com.jjas.tools.phone.ui.theme.ThemeSync.send(this) // wallpaper colors → watch (only if they changed)
         // The periodic check is scheduled by the first sync that has access (RideSync.sync).
+        onReview(intent)
         enableEdgeToEdge()
         setContent { JJASToolsTheme { HomeScreen() } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); onReview(intent) }
+
+    private fun onReview(i: android.content.Intent?) {
+        if (i?.getBooleanExtra("review", false) == true) com.jjas.tools.phone.money.MoneyNav.review.value = true
     }
 
     // NFC turned on from the quick panel while the app is open: start listening without a restart.

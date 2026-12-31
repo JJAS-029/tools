@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -69,7 +70,11 @@ private fun m(c: Long) = BriefText.money(c)
 private data class MoneyState(
     val accounts: List<Account> = emptyList(), val categories: List<Category> = emptyList(), val txs: List<Tx> = emptyList(),
     val bal: Map<String, Long> = emptyMap(), val loaded: Boolean = false,
+    val pending: List<Pending> = emptyList(),
 )
+
+/** «Open the night review» from the notification. */
+object MoneyNav { val review = kotlinx.coroutines.flow.MutableStateFlow(false) }
 
 @Composable
 fun MoneyScreen() {
@@ -80,7 +85,7 @@ fun MoneyScreen() {
         st = withContext(Dispatchers.IO) {
             val db = MoneyDb.get(ctx)
             val acc = db.accounts(); val txs = db.txs()
-            MoneyState(acc, db.categories(), txs, balances(acc, txs), true)
+            MoneyState(acc, db.categories(), txs, balances(acc, txs), true, db.pending().map { MoneyDb.suggest(ctx, it, acc) })
         }
     }
     var tab by remember { mutableIntStateOf(0) }
@@ -88,6 +93,9 @@ fun MoneyScreen() {
     var editCat by remember { mutableStateOf<Category?>(null) }
     var newCat by remember { mutableStateOf(false) }
     var editAcc by remember { mutableStateOf<Account?>(null) }
+    val wantReview by MoneyNav.review.collectAsState()
+    var reviewing by remember { mutableStateOf(false) }
+    LaunchedEffect(wantReview, st.loaded) { if (wantReview && st.loaded) { reviewing = st.pending.isNotEmpty(); MoneyNav.review.value = false } }
     var newAcc by remember { mutableStateOf(false) }
     val catById = remember(st) { st.categories.associateBy { it.id } }
     val accById = remember(st) { st.accounts.associateBy { it.id } }
@@ -108,13 +116,30 @@ fun MoneyScreen() {
                 }
             }
             if (st.loaded && st.txs.isEmpty() && st.accounts.isEmpty()) item { ImportCard { version++ } }
+            if (st.pending.isNotEmpty()) item {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.agendaBg).clickable { reviewing = true }.padding(15.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("🔔", fontSize = 22.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${st.pending.size} ${if (st.pending.size == 1) "movimiento" else "movimientos"} por revisar", color = P.agendaFg, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("De los avisos del banco", color = P.agendaFg, fontSize = 12.sp)
+                    }
+                    Text("Revisar", color = Color(0xFF4A1D00), fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(P.peach).padding(horizontal = 14.dp, vertical = 8.dp))
+                }
+            }
             item {
                 val total = st.accounts.filter { it.inTotal && !it.archived }.sumOf { st.bal[it.id] ?: 0 }
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2F2A45), Color(0xFF1F1D29)))).padding(16.dp)) {
                     Column {
                         Text("Total en tus cuentas", color = P.dim, fontSize = 12.sp)
-                        Text(m(total), color = P.text, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                        Text((if (total < 0) "−" else "") + m(Math.abs(total)), color = P.text, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                        val all = st.accounts.filter { !it.archived }.sumOf { st.bal[it.id] ?: 0 }
+                        val out = st.accounts.count { !it.archived && !it.inTotal }
+                        if (out > 0) Text("Todo junto: " + (if (all < 0) "−" else "") + m(Math.abs(all)) + " · $out ${if (out == 1) "cuenta fuera" else "cuentas fuera"} del total",
+                            color = P.dim, fontSize = 12.sp)
                         Row(Modifier.padding(top = 8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text("Ingresos del mes", color = P.dim, fontSize = 12.sp)
@@ -130,7 +155,7 @@ fun MoneyScreen() {
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Movimientos", "Cuentas", "Categorías").forEachIndexed { i, s -> Pill(s, tab == i) { tab = i } }
+                    listOf("Movimientos", "Cuentas", "Categorías", "Gráficas").forEachIndexed { i, s -> Pill(s, tab == i) { tab = i } }
                 }
             }
             when (tab) {
@@ -150,7 +175,8 @@ fun MoneyScreen() {
                 }
                 1 -> {
                     val groups = listOf(
-                        "Débito y efectivo" to st.accounts.filter { !it.archived && it.kind != "credit" },
+                        "Débito y efectivo" to st.accounts.filter { !it.archived && it.kind in setOf("debit", "cash") },
+                        "Ahorro" to st.accounts.filter { !it.archived && it.kind == "savings" },
                         "Crédito" to st.accounts.filter { !it.archived && it.kind == "credit" },
                         "Archivadas" to st.accounts.filter { it.archived },
                     ).filter { it.second.isNotEmpty() }
@@ -168,7 +194,10 @@ fun MoneyScreen() {
                                                 Text(a.name, color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                                 if (!a.inTotal) Text("no cuenta en el total", color = P.dim, fontSize = 11.5.sp)
                                             }
-                                            Text((if (b < 0) "−" else "") + m(Math.abs(b)), color = if (b < 0) P.red else P.text, fontWeight = FontWeight.Bold)
+                                            Text((if (b < 0) "−" else "") + m(Math.abs(b)), color = if (b < 0) P.red else if (a.inTotal) P.text else P.dim, fontWeight = FontWeight.Bold)
+                                            // One tap: in or out of the total
+                                            Text(if (a.inTotal) "👁" else "🚫", fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp).clip(CircleShape)
+                                                .clickable { MoneyDb.get(ctx).saveAccount(a.copy(inTotal = !a.inTotal)); MoneyDb.refresh(ctx); version++ }.padding(6.dp))
                                         }
                                     }
                                 }
@@ -180,6 +209,7 @@ fun MoneyScreen() {
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(P.card).clickable { newAcc = true }.padding(horizontal = 18.dp, vertical = 12.dp))
                     }
                 }
+                3 -> item { Charts(st, catById) }
                 else -> {
                     listOf("out" to "Gastos", "in" to "Ingresos").forEach { (type, title) ->
                         item { Text(title, color = P.dim, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp)) }
@@ -221,6 +251,7 @@ fun MoneyScreen() {
     }
 
     if (adding) AddTxDialog(st, onDone = { adding = false; version++ })
+    if (reviewing) ReviewDialog(st, onDone = { reviewing = false; MoneyDb.refresh(ctx); version++ })
     if (newAcc || editAcc != null) AccountDialog(editAcc, editAcc?.let { st.bal[it.id] }, st.accounts.size,
         onDone = { newAcc = false; editAcc = null; MoneyDb.refresh(ctx); version++ })
     if (newCat || editCat != null) CategoryDialog(editCat, st.categories.size, onDone = { newCat = false; editCat = null; version++ })
@@ -359,7 +390,7 @@ private fun CategoryDialog(k: Category?, count: Int, onDone: () -> Unit) {
 }
 
 private val ACC_EMOJIS = listOf("💵", "👛", "💳", "🏦", "💜", "🟢", "🔷", "📲", "🐷", "📈", "🔒", "🪙")
-private val KINDS = listOf("debit" to "Débito", "cash" to "Efectivo", "credit" to "Crédito")
+private val KINDS = listOf("debit" to "Débito", "cash" to "Efectivo", "savings" to "Ahorro", "credit" to "Crédito")
 
 /** New or edit account: name, kind, icon, color, current balance, counts in the total, archived. */
 @Composable
@@ -380,7 +411,9 @@ private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () ->
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it.take(24) }, label = { Text("Nombre (Nu, Cartera…)") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { KINDS.forEach { (k, s) -> Pill(s, kind == k) { kind = k; if (k == "credit") neg = true } } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    KINDS.forEach { (k, s) -> Pill(s, kind == k) { kind = k; if (k == "credit") neg = true } }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ACC_EMOJIS.forEach { e ->
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == icon) Color(color.toInt()) else Color(0x22FFFFFF))
@@ -522,4 +555,193 @@ fun evalCents(expr: String): Long? {
     }
     if (!flush()) return null
     return total
+}
+
+/** Tonight's review: each movement caught from a bank notice, with the account and category it guessed. */
+@Composable
+private fun ReviewDialog(st: MoneyState, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    var items by remember { mutableStateOf(st.pending) }
+    val accounts = st.accounts.filter { !it.archived }
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("¿Están bien estos?", color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("Los tomé de los avisos del banco. Corrige lo que haga falta y guárdalos.", color = P.dim, fontSize = 13.sp)
+                }
+                Text("✕", color = P.dim, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onDone).padding(6.dp))
+            }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(items, key = { it.id }) { p ->
+                    var acc by remember(p.id) { mutableStateOf(p.account) }
+                    var cat by remember(p.id) { mutableStateOf(p.category) }
+                    var type by remember(p.id) { mutableStateOf(p.type) }
+                    val time = java.time.Instant.ofEpochMilli(p.ts).atZone(java.time.ZoneId.systemDefault())
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.card).padding(15.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.merchant.ifEmpty { p.bank }, color = P.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text(p.bank + " · " + dayTitle(time.toLocalDate().toString()).lowercase() + " %02d:%02d".format(time.hour, time.minute),
+                                        color = P.dim, fontSize = 12.sp)
+                                }
+                                Text((if (type == "out") "−" else "+") + m(p.amount), color = if (type == "out") P.red else P.green,
+                                    fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            }
+                            Text(p.text.take(140), color = P.dim, fontSize = 11.5.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Pill("Gasto", type == "out") { type = "out"; cat = null }; Pill("Ingreso", type == "in") { type = "in"; cat = null }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                accounts.sortedByDescending { it.id == acc }.take(8).forEach { a -> Pill(a.icon + " " + a.name, acc == a.id) { acc = a.id } }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                st.categories.filter { it.type == type && !it.archived }.sortedByDescending { it.id == cat }.take(10)
+                                    .forEach { k -> Pill(k.icon + " " + k.name, cat == k.id) { cat = if (cat == k.id) null else k.id } }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Descartar", color = P.dim, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color(0xFF2B2930))
+                                        .clickable { MoneyDb.get(ctx).dropPending(p.id); items = items - p }.padding(11.dp))
+                                Text(if (acc == null) "Elige la cuenta" else "✓ Guardar", color = if (acc == null) P.dim else Color(0xFF381E72),
+                                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (acc == null) Color(0xFF2B2930) else P.violet)
+                                        .clickable(enabled = acc != null) { MoneyDb.confirm(ctx, p, acc!!, cat, type); items = items - p }.padding(11.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            val ready = items.filter { it.account != null }
+            if (ready.isNotEmpty()) Text("Guardar ${if (ready.size == items.size) "todos" else "los ${ready.size} con cuenta"} como están",
+                color = Color(0xFF0F3A1B), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(P.green)
+                    .clickable { ready.forEach { MoneyDb.confirm(ctx, it, it.account!!, it.category, it.type) }; items = items - ready.toSet() }.padding(13.dp))
+            if (items.isEmpty()) LaunchedEffect(Unit) { onDone() }
+        }
+    }
+}
+
+private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+private fun monthName(ym: String) = MONTHS[ym.substring(5, 7).toInt() - 1]
+private fun short(c: Long): String { val p = Math.abs(c) / 100; return (if (c < 0) "−" else "") + if (p >= 1000) "$" + "%.1f".format(Locale.US, p / 1000.0) + "k" else "$$p" }
+
+/** Charts: income vs spending, how much you saved each month, where it went, and your savings accounts growing. */
+@Composable
+private fun Charts(st: MoneyState, cats: Map<String, Category>) {
+    var n by remember { mutableIntStateOf(6) }
+    val lastYm = LocalDate.now().toString().take(7)
+    val months = remember(st, n) { Logic.months(st.txs, lastYm, n) }
+    val anim = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(n, st) { anim.snapTo(0f); anim.animateTo(1f, androidx.compose.animation.core.tween(700)) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(6, 12).forEach { k -> Pill("$k meses", n == k) { n = k } } }
+        // Income vs spending
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.card).padding(15.dp)) {
+            Column {
+                Text("Ingresos y gastos", color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                val max = (months.maxOfOrNull { maxOf(it.income, it.spending) } ?: 1).coerceAtLeast(1)
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(160.dp).padding(top = 10.dp)) {
+                    val slot = size.width / months.size; val bw = slot * 0.3f; val r = androidx.compose.ui.geometry.CornerRadius(bw / 2.5f)
+                    months.forEachIndexed { i, mo ->
+                        val x = i * slot + slot * 0.18f
+                        val hi = size.height * mo.income / max * anim.value; val hs = size.height * mo.spending / max * anim.value
+                        drawRoundRect(P.green, androidx.compose.ui.geometry.Offset(x, size.height - hi), androidx.compose.ui.geometry.Size(bw, hi), r)
+                        drawRoundRect(P.red, androidx.compose.ui.geometry.Offset(x + bw + 3f, size.height - hs), androidx.compose.ui.geometry.Size(bw, hs), r)
+                    }
+                }
+                Row(Modifier.fillMaxWidth()) { months.forEach { Text(monthName(it.ym), color = P.dim, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) } }
+                Row(Modifier.padding(top = 6.dp)) {
+                    Text("● ingresos  ", color = P.green, fontSize = 11.5.sp); Text("● gastos", color = P.red, fontSize = 11.5.sp)
+                }
+            }
+        }
+        // Saved each month (trend)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.card).padding(15.dp)) {
+            Column {
+                val avg = months.map { it.saved }.average().toLong()
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("Lo que te quedó", color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text("promedio " + (if (avg < 0) "−" else "+") + m(Math.abs(avg)) + " al mes", color = if (avg < 0) P.red else P.green, fontSize = 12.sp)
+                }
+                Line(months.map { it.saved }, P.violet, anim.value, zero = true)
+                Row(Modifier.fillMaxWidth()) {
+                    months.forEach { mo -> Text(short(mo.saved), color = if (mo.saved < 0) P.red else P.dim, fontSize = 10.5.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+                }
+            }
+        }
+        // Where it went this month
+        val parts = remember(st) { Logic.byCategory(st.txs, lastYm) }
+        if (parts.isNotEmpty()) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.card).padding(15.dp)) {
+            val palette = listOf(P.peach, P.violet, P.blue, P.green, P.pink, P.dim)
+            val total = parts.sumOf { it.second }.coerceAtLeast(1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Canvas(Modifier.size(130.dp)) {
+                    var start = -90f
+                    parts.forEachIndexed { i, (_, v) ->
+                        val sweep = 360f * v / total * anim.value
+                        drawArc(palette[i % palette.size], start, (sweep - 2f).coerceAtLeast(0.5f), false,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(26.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Butt))
+                        start += sweep
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Este mes", color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    parts.forEachIndexed { i, (k, v) ->
+                        val name = when (k) { Logic.OTHERS -> "Otros"; null -> "Sin categoría"; else -> cats[k]?.let { it.icon + " " + it.name } ?: "?" }
+                        Row {
+                            Text("● ", color = palette[i % palette.size], fontSize = 12.5.sp)
+                            Text("$name ${m(v)}", color = P.text, fontSize = 12.5.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        // Savings accounts
+        val saving = st.accounts.filter { it.kind == "savings" && !it.archived }
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF1E3324)).padding(15.dp)) {
+            if (saving.isEmpty()) Text("Marca tus cuentas de ahorro (Cuentas → toca una → «Ahorro») y aquí verás cómo crecen mes a mes.", color = P.moneyFg, fontSize = 13.sp)
+            else Column {
+                val series = remember(st, n) { Logic.balanceByMonth(st.accounts, st.txs, saving.map { it.id }.toSet(), lastYm, n) }
+                val now = series.last().second; val first = series.first().second
+                Text("Tu ahorro", color = P.moneyFg, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(m(now), color = P.moneyFg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text((if (now >= first) "+" else "−") + m(Math.abs(now - first)) + " en $n meses · " + saving.joinToString(", ") { it.name },
+                    color = if (now >= first) P.green else P.red, fontSize = 12.sp)
+                Line(series.map { it.second }, P.green, anim.value, zero = false, fill = true)
+                Row(Modifier.fillMaxWidth()) { series.forEach { Text(monthName(it.first), color = P.moneyFg.copy(alpha = .7f), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) } }
+            }
+        }
+    }
+}
+
+/** A smooth line with dots (and an optional soft fill); with [zero], a dashed line marks $0. */
+@Composable
+private fun Line(values: List<Long>, color: Color, progress: Float, zero: Boolean, fill: Boolean = false) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(120.dp).padding(vertical = 10.dp)) {
+        if (values.isEmpty()) return@Canvas
+        val lo = minOf(values.min(), if (zero) 0 else values.min()); val hi = maxOf(values.max(), if (zero) 0 else values.max())
+        val span = (hi - lo).coerceAtLeast(1).toFloat()
+        val slot = size.width / values.size
+        fun y(v: Long) = size.height - (v - lo) / span * size.height
+        val pts = values.mapIndexed { i, v -> androidx.compose.ui.geometry.Offset(slot * i + slot / 2, y(v)) }
+        if (zero) drawLine(P.dim.copy(alpha = .4f), androidx.compose.ui.geometry.Offset(0f, y(0)), androidx.compose.ui.geometry.Offset(size.width, y(0)),
+            strokeWidth = 2f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+        val shown = (pts.size * progress).toInt().coerceIn(1, pts.size)
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(pts[0].x, pts[0].y)
+            for (i in 1 until shown) {
+                val a = pts[i - 1]; val b = pts[i]; val mx = (a.x + b.x) / 2
+                cubicTo(mx, a.y, mx, b.y, b.x, b.y)
+            }
+        }
+        if (fill) {
+            val area = androidx.compose.ui.graphics.Path().apply { addPath(path); lineTo(pts[shown - 1].x, size.height); lineTo(pts[0].x, size.height); close() }
+            drawPath(area, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = .35f), Color.Transparent)))
+        }
+        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        for (i in 0 until shown) drawCircle(if (values[i] < 0) P.red else color, 4.5.dp.toPx(), pts[i])
+    }
 }

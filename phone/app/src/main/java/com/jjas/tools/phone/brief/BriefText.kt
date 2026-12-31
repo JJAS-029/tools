@@ -28,6 +28,8 @@ data class BriefData(
     val sleepAvgMin: Long? = null, val stepsAvg: Long? = null,
     val weekSpendCents: Long = 0, val limitCents: Long = 0,
     val earBat: Int? = null, val earAgeMin: Long? = null,
+    /** Movements from bank notices waiting for the night review in Al Día. */
+    val pendingN: Int = 0,
 )
 
 data class Hour(val hour: Int, val temp: Int, val rain: Int)
@@ -98,6 +100,7 @@ object BriefText {
             if (day.isNotEmpty()) lines += "Hoy: " + day.joinToString(" · ") + "."
             if (d.spendN > 0) lines += "Gastaste ${money(d.spendCents)} en ${d.spendN} ${if (d.spendN == 1) "movimiento" else "movimientos"}" +
                 (if (d.limitCents > 0) (if (d.spendCents <= d.limitCents) ", dentro de tu límite." else ", ${money(d.spendCents - d.limitCents)} arriba de tu límite.") else ".")
+            if (d.pendingN > 0) lines += "Tienes ${d.pendingN} ${if (d.pendingN == 1) "movimiento" else "movimientos"} del banco por revisar."
             weather(d, today = false)?.let { lines += it }
             agenda(d)?.let { lines += it }
             lines += pilas(d, onlyLow = true) ?: "Las pilas aguantan para mañana."

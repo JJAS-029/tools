@@ -92,6 +92,7 @@ object MyFinanceImport {
     private fun kindOf(icon: String?) = when (icon) {
         "credit_card" -> "credit"
         "cash", "purse" -> "cash"
+        "piggy_bank", "investments", "deposit", "safe" -> "savings"
         else -> "debit"
     }
 

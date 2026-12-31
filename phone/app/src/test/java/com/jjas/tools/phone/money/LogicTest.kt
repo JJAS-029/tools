@@ -1,0 +1,47 @@
+package com.jjas.tools.phone.money
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LogicTest {
+    @Test fun movementsFromNotices() {
+        assertEquals("out" to 35020L, Logic.bankMovement("Compra aprobada", "Compraste $350.20 en OXXO con tu tarjeta"))
+        assertEquals("in" to 200000L, Logic.bankMovement("Depósito", "Te depositaron $2,000.00"))
+        assertEquals("in" to 50000L, Logic.bankMovement("Transferencia recibida", "Recibiste $500 de Juan Pérez"))
+        assertNull(Logic.bankMovement("Recibimos tu pago", "Recibimos tu pago de $3,000.00"))
+        assertNull(Logic.bankMovement("Compra rechazada", "Tu compra de $99.00 fue rechazada"))
+        assertNull(Logic.bankMovement("Compra", "sin monto"))
+    }
+
+    @Test fun merchants() {
+        assertEquals("OXXO", Logic.merchant("Compra aprobada", "Compraste $350.20 en OXXO con tu tarjeta"))
+        assertEquals("AMAZON MX", Logic.merchant("Nu", "Hiciste un cargo de $1,200 en AMAZON MX."))
+        assertEquals("UBER TRIP", Logic.merchant("Cargo", "Cargo por $89.00 en UBER TRIP con terminación 1234"))
+        assertEquals("", Logic.merchant("Depósito", "Te depositaron $2,000.00 en tu cuenta"))
+        assertEquals("oxxo suc", Logic.merchantKey("OXXO SUC 123"))
+        assertEquals("uber trip", Logic.merchantKey("UBER *TRIP"))
+    }
+
+    @Test fun guessesAccount() {
+        val a = listOf(Account("1", "Nu débito", "", 0, "debit", 0, true, false, 0), Account("2", "Santander", "", 0, "debit", 0, true, false, 1))
+        assertEquals("1", Logic.guessAccount("Nu", a))
+        assertEquals("2", Logic.guessAccount("Santander", a))
+        assertNull(Logic.guessAccount("Klar", a))
+    }
+
+    @Test fun charts() {
+        val txs = listOf(
+            Tx("a", "in", 1000_00, "s", date = "2026-11-02"), Tx("b", "out", 400_00, "s", date = "2026-11-10", category = "food"),
+            Tx("c", "out", 100_00, "s", date = "2026-12-01", category = "food"), Tx("d", "out", 50_00, "s", date = "2026-12-02", category = "bus"),
+            Tx("e", "move", 300_00, "s", toAccount = "save", date = "2026-12-03"),
+        )
+        val ms = Logic.months(txs, "2026-12", 3)
+        assertEquals(listOf("2026-10", "2026-11", "2026-12"), ms.map { it.ym })
+        assertEquals(600_00L, ms[1].saved); assertEquals(-150_00L, ms[2].saved)
+        assertEquals("2025-12", Logic.prevYm("2026-01"))
+        val acc = listOf(Account("s", "Nu", "", 0, "debit", 0, true, false, 0), Account("save", "Ahorro", "", 0, "savings", 1000_00, true, false, 1))
+        assertEquals(listOf("2026-11" to 1000_00L, "2026-12" to 1300_00L), Logic.balanceByMonth(acc, txs, setOf("save"), "2026-12", 2))
+        assertEquals(listOf<Pair<String?, Long>>("food" to 100_00L, "bus" to 50_00L), Logic.byCategory(txs, "2026-12"))
+    }
+}

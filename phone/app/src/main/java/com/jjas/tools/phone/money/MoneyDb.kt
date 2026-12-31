@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Al Día's money database (aldia.db, private to the app, no cloud). */
-class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.db", null, 1) {
+class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""create table account (id text primary key, name text not null, icon text, color integer, kind text,
@@ -23,9 +23,49 @@ class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.d
         db.execSQL("""create table tx (id text primary key, type text not null, amount integer not null, account text not null,
             to_account text, amount_to integer, category text, date text not null, time text, note text, source text)""")
         db.execSQL("create index tx_date on tx(date)")
+        v2(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
+    /** v2: movements caught from bank notices (until you confirm them) and what was learned (store → category, bank → account). */
+    private fun v2(db: SQLiteDatabase) {
+        db.execSQL("""create table pending (id integer primary key autoincrement, bank text, pkg text, type text, amount integer,
+            merchant text, text text, ts integer)""")
+        db.execSQL("create table rule (key text primary key, value text)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        if (old < 2) {
+            v2(db)
+            db.execSQL("update account set kind = 'savings' where icon in ('🐷', '📈', '🏛️', '🔒')")
+        }
+    }
+
+    // ——— Bank notices waiting for the night review ———
+
+    fun addPending(p: Pending) = writableDatabase.insert("pending", null, ContentValues().apply {
+        put("bank", p.bank); put("pkg", p.pkg); put("type", p.type); put("amount", p.amount); put("merchant", p.merchant)
+        put("text", p.text.take(200)); put("ts", p.ts)
+    })
+
+    fun pending(): List<Pending> = readableDatabase.rawQuery("select * from pending order by ts", null).use { c ->
+        c.all { Pending(l("id"), s("bank"), s("pkg"), s("type"), l("amount"), s("merchant"), s("text"), l("ts")) }
+    }
+
+    fun pendingCount(): Int = readableDatabase.rawQuery("select count(*) from pending", null).use { it.moveToFirst(); it.getInt(0) }
+
+    /** Same movement already waiting (banks post twice)? */
+    fun hasPending(pkg: String, type: String, amount: Long, since: Long): Boolean =
+        readableDatabase.rawQuery("select 1 from pending where pkg = ? and type = ? and amount = ? and ts >= ? limit 1",
+            arrayOf(pkg, type, amount.toString(), since.toString())).use { it.moveToFirst() }
+
+    fun dropPending(id: Long) { writableDatabase.delete("pending", "id = ?", arrayOf(id.toString())) }
+
+    fun rule(key: String): String? = readableDatabase.rawQuery("select value from rule where key = ?", arrayOf(key)).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    fun setRule(key: String, value: String?) {
+        if (value == null) writableDatabase.delete("rule", "key = ?", arrayOf(key))
+        else writableDatabase.insertWithOnConflict("rule", null, ContentValues().apply { put("key", key); put("value", value) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
 
     fun accounts(): List<Account> = readableDatabase.rawQuery("select * from account order by archived, position, name", null).use { c ->
         c.all { Account(s("id"), s("name"), s("icon"), l("color"), s("kind"), l("opening"), l("in_total") == 1L, l("archived") == 1L, l("position").toInt()) }
@@ -99,6 +139,33 @@ class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.d
         data class Summary(val txs: Int = 0, val accounts: Int = 0, val total: Long = 0, val message: String = "")
         private val _summary = MutableStateFlow(Summary())
         val summary: StateFlow<Summary> = _summary
+
+        /** A bank notice that is a movement: keep it for tonight's review (only here on the phone). */
+        fun capture(ctx: Context, pkg: String, bank: String, title: String, text: String, now: Long) = runCatching {
+            val (type, amount) = Logic.bankMovement(title, text) ?: return@runCatching
+            val db = get(ctx)
+            if (db.hasPending(pkg, type, amount, now - 10 * 60_000)) return@runCatching
+            db.addPending(Pending(0, bank, pkg, type, amount, Logic.merchant(title, text), "$title. $text", now))
+        }.onFailure { android.util.Log.w("Money", "capture: ${it.message}") }
+
+        /** Confirmed: becomes a movement, and the store → category and bank → account are learned. */
+        fun confirm(ctx: Context, p: Pending, account: String, category: String?, type: String) {
+            val db = get(ctx)
+            val t = java.time.Instant.ofEpochMilli(p.ts).atZone(java.time.ZoneId.systemDefault())
+            db.add(Tx(java.util.UUID.randomUUID().toString(), type, p.amount, account, category = category, date = t.toLocalDate().toString(),
+                time = "%02d:%02d".format(t.hour, t.minute), note = p.merchant.ifEmpty { p.bank }, source = "bank"))
+            db.setRule("acc:" + p.pkg, account)
+            Logic.merchantKey(p.merchant).takeIf { it.isNotEmpty() && category != null }?.let { db.setRule("cat:$it", category) }
+            db.dropPending(p.id)
+        }
+
+        /** What the review screen proposes for a waiting movement. */
+        fun suggest(ctx: Context, p: Pending, accounts: List<Account>): Pending {
+            val db = get(ctx)
+            val acc = db.rule("acc:" + p.pkg)?.takeIf { id -> accounts.any { it.id == id && !it.archived } } ?: Logic.guessAccount(p.bank, accounts)
+            val cat = Logic.merchantKey(p.merchant).takeIf { it.isNotEmpty() }?.let { db.rule("cat:$it") }
+            return p.copy(account = acc, category = cat)
+        }
 
         fun refresh(ctx: Context, message: String = _summary.value.message) {
             val db = get(ctx)
