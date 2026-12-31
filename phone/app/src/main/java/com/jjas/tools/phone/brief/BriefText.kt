@@ -21,7 +21,16 @@ data class BriefData(
     val spendCents: Long = 0, val spendN: Int = 0,
     /** Today's (morning) or tomorrow's (night) events, already «10:00 Dentista» / «Cumpleaños» (all day). */
     val agenda: List<String> = emptyList(),
+    // For the «Hoy» screen (and a line or two of the text)
+    val aqi: Int? = null,                         // US AQI now
+    val sunrise: String? = null, val sunset: String? = null,
+    val hours: List<Hour> = emptyList(),          // next hours, every 3
+    val sleepAvgMin: Long? = null, val stepsAvg: Long? = null,
+    val weekSpendCents: Long = 0, val limitCents: Long = 0,
+    val earBat: Int? = null, val earAgeMin: Long? = null,
 )
+
+data class Hour(val hour: Int, val temp: Int, val rain: Int)
 
 object BriefText {
     private val US = Locale.US
@@ -41,6 +50,30 @@ object BriefText {
         else -> null
     }
 
+    /** US AQI in words (same bands as the CDMX air index uses for colors). */
+    fun aqiLabel(a: Int?): String? = when {
+        a == null -> null
+        a <= 50 -> "buena"
+        a <= 100 -> "aceptable"
+        a <= 150 -> "mala para sensibles"
+        a <= 200 -> "mala"
+        a <= 300 -> "muy mala"
+        else -> "extremadamente mala"
+    }
+
+    /** «+30 min» / «−12 %» against your week, or null without enough data. */
+    fun vsWeek(now: Long?, avg: Long?, minutes: Boolean): String? {
+        if (now == null || avg == null || avg <= 0) return null
+        if (minutes) {
+            val d = now - avg
+            if (Math.abs(d) < 5) return "igual que tu semana"
+            return (if (d > 0) "$d min más" else "${-d} min menos") + " que tu semana"
+        }
+        val pct = Math.round((now - avg) * 100.0 / avg).toInt()
+        if (Math.abs(pct) < 3) return "igual que tu semana"
+        return (if (pct > 0) "$pct % más" else "${-pct} % menos") + " que tu semana"
+    }
+
     fun money(cents: Long) = "$" + String.format(US, "%,.2f", cents / 100.0)
 
     /** Title + lines. */
@@ -51,6 +84,7 @@ object BriefText {
             agenda(d)?.let { lines += it }
             d.sleepMin?.takeIf { it >= 60 }?.let { lines += "Dormiste ${it / 60} h ${it % 60} min." }
             pilas(d, onlyLow = false)?.let { lines += it }
+            if (d.limitCents > 0) lines += "Hoy puedes gastar ${money(d.limitCents)}."
             d.cardCents?.let { c ->
                 val trips = c / 500
                 lines += if (trips < 2) "Tarjeta MI: ${money(c.toLong())}, recárgala."
@@ -62,7 +96,8 @@ object BriefText {
                 if (d.ridesToday > 0) add(String.format(US, "%.1f km en bici", d.bikeKmToday))
             }
             if (day.isNotEmpty()) lines += "Hoy: " + day.joinToString(" · ") + "."
-            if (d.spendN > 0) lines += "Gastaste ${money(d.spendCents)} en ${d.spendN} ${if (d.spendN == 1) "movimiento" else "movimientos"}."
+            if (d.spendN > 0) lines += "Gastaste ${money(d.spendCents)} en ${d.spendN} ${if (d.spendN == 1) "movimiento" else "movimientos"}" +
+                (if (d.limitCents > 0) (if (d.spendCents <= d.limitCents) ", dentro de tu límite." else ", ${money(d.spendCents - d.limitCents)} arriba de tu límite.") else ".")
             weather(d, today = false)?.let { lines += it }
             agenda(d)?.let { lines += it }
             lines += pilas(d, onlyLow = true) ?: "Las pilas aguantan para mañana."
@@ -86,6 +121,8 @@ object BriefText {
                 r >= 20 -> parts += "Lluvia $r %."
             }
         }
+        // The air only when it's worth knowing (bike!)
+        d.aqi?.takeIf { it > 100 }?.let { parts += "Aire ${aqiLabel(it)} ($it): mejor sin bici." }
         if (today) d.uv?.let { u ->
             val v = Math.round(u).toInt()
             when {

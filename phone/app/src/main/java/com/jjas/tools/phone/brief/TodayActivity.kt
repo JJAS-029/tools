@@ -1,0 +1,364 @@
+package com.jjas.tools.phone.brief
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.TextStyle as JTextStyle
+import java.util.Locale
+
+/** «Hoy»: the summary as a screen (tonal dark). Opened from the morning/night notification or the app. */
+class TodayActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { com.jjas.tools.phone.ui.theme.JJASToolsTheme { TodayScreen() } }
+    }
+}
+
+// Tonal dark palette (same as the mockup), fixed: this screen is always dark
+private object P {
+    val bg = Color(0xFF141218); val card = Color(0xFF211F26); val text = Color(0xFFE6E0E9); val dim = Color(0xFFCAC4D0)
+    val violet = Color(0xFFD0BCFF); val green = Color(0xFFA8DAB5); val peach = Color(0xFFFFB68A); val blue = Color(0xFF9ECAFF)
+    val pink = Color(0xFFFFB1C8)
+    val agendaBg = Color(0xFF3A2A22); val agendaFg = Color(0xFFFFDBCB)
+    val moneyBg = Color(0xFF1E3324); val moneyFg = Color(0xFFC6EFCF)
+}
+
+@Composable
+private fun TodayScreen() {
+    val ctx = LocalContext.current
+    var data by remember { mutableStateOf<BriefData?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(tick) { loading = true; data = runCatching { Brief.today(ctx) }.getOrNull(); loading = false }
+
+    Box(Modifier.fillMaxSize().background(P.bg)) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Header(loading) { tick++ }
+            val d = data
+            if (d == null) {
+                if (!loading) Text("No pude armar el resumen. Toca ↻ para intentar otra vez.", color = P.dim)
+            } else {
+                Weather(d)
+                if (d.agenda.isNotEmpty()) Agenda(d.agenda)
+                Batteries(d) { tick++ }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    d.sleepMin?.let { s ->
+                        Stat("Sueño", "${s / 60} h ${"%02d".format(s % 60)}", BriefText.vsWeek(s, d.sleepAvgMin, true),
+                            d.sleepAvgMin?.let { s.toFloat() / (it * 1.25f) } ?: (s / 540f), P.violet, Modifier.weight(1f))
+                    }
+                    d.steps?.let { st ->
+                        Stat("Pasos hoy", String.format(Locale.US, "%,d", st), BriefText.vsWeek(st, d.stepsAvg, false),
+                            d.stepsAvg?.let { st.toFloat() / (it * 1.25f) } ?: (st / 10_000f), P.green, Modifier.weight(1f))
+                    }
+                }
+                Money(d) { tick++ }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(loading: Boolean, refresh: () -> Unit) {
+    val today = LocalDate.now()
+    val es = Locale("es", "MX")
+    val h = LocalTime.now().hour
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(today.dayOfWeek.getDisplayName(JTextStyle.FULL, es).replaceFirstChar { it.uppercase() } +
+                " ${today.dayOfMonth} de " + today.month.getDisplayName(JTextStyle.FULL, es), color = P.dim, fontSize = 13.sp)
+            Text(when { h < 12 -> "Buenos días"; h < 19 -> "Buenas tardes"; else -> "Buenas noches" },
+                color = P.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        }
+        if (loading) CircularProgressIndicator(Modifier.size(24.dp), color = P.violet, strokeWidth = 2.5.dp)
+        else IconButton(onClick = refresh) { Icon(Icons.Rounded.Refresh, "Actualizar", tint = P.dim) }
+    }
+}
+
+@Composable
+private fun Card(bg: Color = P.card, radius: Dp = 26.dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(radius)).background(bg).padding(16.dp)) { content() }
+}
+
+/** Sky colors by weather and hour (day blue, dusk warm, night deep). */
+private fun sky(code: Int?, hour: Int): List<Color> {
+    val night = hour < 6 || hour >= 20
+    val dusk = hour in 17..19 || hour in 6..7
+    val gray = code != null && code >= 3
+    return when {
+        night -> listOf(Color(0xFF1B2140), Color(0xFF151a30), Color(0xFF2a2238))
+        gray -> listOf(Color(0xFF2D3F66), Color(0xFF1F2C4A), Color(0xFF4A3329))
+        dusk -> listOf(Color(0xFF3a3f75), Color(0xFF5a3a5a), Color(0xFF7a4a35))
+        else -> listOf(Color(0xFF2f5a9a), Color(0xFF244a80), Color(0xFF5a4a3a))
+    }
+}
+
+@Composable
+private fun Weather(d: BriefData) {
+    if (d.nowTemp == null && d.max == null) {
+        Card { Text("Sin clima: da permiso de ubicación aproximada en la app.", color = P.dim, fontSize = 14.sp) }
+        return
+    }
+    val fg = Color(0xFFE3ECFF)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))
+        .background(Brush.linearGradient(sky(d.nowCode ?: d.code, LocalTime.now().hour))).padding(18.dp)) {
+        Column {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text("${d.nowTemp ?: d.max}°", color = fg, fontSize = 64.sp, fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(letterSpacing = (-2).sp, lineHeight = 64.sp))
+                    Text(listOfNotNull(BriefText.sky(d.nowCode ?: d.code)?.replaceFirstChar { it.uppercase() },
+                        if (d.max != null && d.min != null) "máx ${d.max}° mín ${d.min}°" else null).joinToString(" · "),
+                        color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    d.rain?.takeIf { it >= 20 }?.let {
+                        Text("Lluvia $it %" + if (it >= 40) ": lleva paraguas" else "", color = fg.copy(alpha = .85f), fontSize = 13.sp)
+                    }
+                }
+                SkyIcon(d.nowCode ?: d.code, LocalTime.now().hour)
+            }
+            if (d.hours.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                d.hours.forEach { h ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${h.hour}", color = fg.copy(alpha = .8f), fontSize = 12.sp)
+                        Text("${h.temp}°", color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("${h.rain} %", color = if (h.rain >= 40) P.blue else fg.copy(alpha = .8f), fontSize = 12.sp)
+                    }
+                }
+            }
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                d.aqi?.let { Chip("Aire ${BriefText.aqiLabel(it)} · $it", if (it > 100) P.pink else fg) }
+                d.uv?.let { u -> val v = Math.round(u).toInt(); Chip("UV $v" + when { v >= 8 -> " muy alto"; v >= 6 -> " alto"; else -> "" }, if (v >= 8) P.peach else fg) }
+            }
+            if (d.sunrise != null && d.sunset != null) Row(Modifier.padding(top = 6.dp)) { Chip("Sale el sol ${d.sunrise} · se mete ${d.sunset}", fg) }
+        }
+    }
+}
+
+@Composable
+private fun SkyIcon(code: Int?, hour: Int) {
+    val night = hour < 6 || hour >= 20
+    Canvas(Modifier.size(74.dp, 60.dp)) {
+        val sun = if (night) Color(0xFFE8E4F5) else Color(0xFFFFCF70)
+        drawCircle(sun, radius = 16.dp.toPx(), center = Offset(30.dp.toPx(), 26.dp.toPx()))
+        if (night) drawCircle(Color(0xFF2D3F66), radius = 13.dp.toPx(), center = Offset(37.dp.toPx(), 21.dp.toPx()))
+        if (code != null && code >= 1) {
+            val cloud = if (code >= 51) Color(0xFF9AA8C4) else Color(0xFFC9D6EE)
+            drawOval(cloud, topLeft = Offset(16.dp.toPx(), 22.dp.toPx()), size = Size(56.dp.toPx(), 32.dp.toPx()))
+            if (code >= 51) for (k in 0..2) drawLine(P.blue, Offset((28 + k * 12).dp.toPx(), 55.dp.toPx()),
+                Offset((24 + k * 12).dp.toPx(), 60.dp.toPx()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun Chip(text: String, color: Color) {
+    Text(text, color = color, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .11f)).padding(horizontal = 11.dp, vertical = 6.dp))
+}
+
+@Composable
+private fun Agenda(items: List<String>) {
+    Card(P.agendaBg) {
+        Column {
+            Text("Agenda", color = P.agendaFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            items.take(6).forEach { e ->
+                val time = Regex("""^\d{1,2}:\d{2}""").find(e)?.value
+                Row(Modifier.padding(top = 9.dp)) {
+                    Text(time ?: "Todo el día", color = P.peach, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(if (time != null) 50.dp else 92.dp))
+                    Text(if (time != null) e.removePrefix(time).trim() else e, color = P.agendaFg, fontSize = 14.sp)
+                }
+            }
+            if (items.size > 6) Text("y ${items.size - 6} más", color = P.agendaFg.copy(alpha = .7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+private data class Ring(val name: String, val pct: Int, val color: Color, val note: String)
+
+@Composable
+private fun Batteries(d: BriefData, refresh: () -> Unit) {
+    val ctx = LocalContext.current
+    val low = { p: Int, c: Color -> if (p <= 20) P.pink else c }
+    val rings = buildList {
+        d.watchBat?.let { add(Ring("Reloj", it, low(it, P.violet), if ((d.watchAgeMin ?: 0) > 90) "hace ${(d.watchAgeMin ?: 0) / 60} h" else "")) }
+        d.phoneBat?.let { add(Ring("Cel", it, low(it, P.green), if (d.phoneCharging) "cargando" else "")) }
+        d.bikePct?.let { add(Ring("Bici", it, low(it, P.peach), d.bikeKm?.let { k -> "~$k km" } ?: "")) }
+        d.earBat?.let { add(Ring("Audífonos", it, low(it, P.blue), if ((d.earAgeMin ?: 0) > 30) "hace ${agoText(d.earAgeMin ?: 0)}" else "")) }
+    }
+    if (rings.isEmpty()) return
+    val btOk = ctx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val askBt = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+    // Fill from empty when the screen opens (springy, like Bevel's battery)
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(d) { anim.snapTo(0f); anim.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessVeryLow)) }
+    Card {
+        Column {
+            Text("Pilas", color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                Canvas(Modifier.size(170.dp)) {
+                    val stroke = 11.dp.toPx(); val gap = 15.dp.toPx()
+                    rings.forEachIndexed { i, r ->
+                        val rad = size.minDimension / 2 - stroke / 2 - i * gap
+                        if (rad <= stroke) return@forEachIndexed
+                        val tl = Offset(center.x - rad, center.y - rad); val sz = Size(rad * 2, rad * 2)
+                        drawArc(r.color.copy(alpha = .18f), 0f, 360f, false, tl, sz, style = Stroke(stroke))
+                        drawArc(r.color, -90f, 360f * r.pct / 100f * anim.value, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    rings.forEach { r ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(r.color))
+                            Spacer(Modifier.width(7.dp))
+                            Column {
+                                Text("${r.name} ${r.pct} %", color = P.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                if (r.note.isNotEmpty()) Text(r.note, color = P.dim, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            if (d.earBat == null && !btOk) Text("Ver la pila de tus audífonos →", color = P.blue, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 8.dp).clickable { askBt.launch(android.Manifest.permission.BLUETOOTH_CONNECT) })
+        }
+    }
+}
+
+private fun agoText(min: Long) = when {
+    min < 90 -> "$min min"
+    min < 48 * 60 -> "${min / 60} h"
+    else -> "${min / 1440} días"
+}
+
+@Composable
+private fun Stat(title: String, value: String, vs: String?, frac: Float, color: Color, modifier: Modifier) {
+    Card(modifier = modifier) {
+        Column {
+            Text(title, color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = P.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp))
+            Text(vs ?: "sin datos de tu semana", color = P.dim, fontSize = 11.5.sp)
+            Bar(frac, color, Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun Bar(frac: Float, color: Color, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(9.dp)).background(color.copy(alpha = .18f))) {
+        Box(Modifier.fillMaxWidth(frac.coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(9.dp)).background(color))
+    }
+}
+
+@Composable
+private fun Money(d: BriefData, changed: () -> Unit) {
+    val ctx = LocalContext.current
+    var edit by remember { mutableStateOf(false) }
+    val m = BriefText::money
+    Card(P.moneyBg, modifier = Modifier.clickable { edit = true }) {
+        Column {
+            Row {
+                Column(Modifier.weight(1f)) {
+                    Text("Dinero", color = P.moneyFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    if (d.limitCents > 0) {
+                        val left = d.limitCents - d.spendCents
+                        Text(if (left >= 0) "Te quedan ${m(left)}" else "${m(-left)} arriba", color = if (left >= 0) P.moneyFg else P.pink,
+                            fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                        Text("de tus ${m(d.limitCents)} de hoy · semana ${m(d.weekSpendCents)}", color = P.moneyFg.copy(alpha = .8f), fontSize = 13.sp)
+                    } else {
+                        Text("Hoy ${m(d.spendCents)}", color = P.moneyFg, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                        Text("semana ${m(d.weekSpendCents)} · toca para poner tu límite del día", color = P.moneyFg.copy(alpha = .8f), fontSize = 13.sp)
+                    }
+                }
+                d.cardCents?.let { c ->
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("Tarjeta MI", color = P.moneyFg.copy(alpha = .75f), fontSize = 11.5.sp)
+                        Text(m(c.toLong()), color = if (c < 1000) P.pink else P.moneyFg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("${c / 500} viajes", color = P.moneyFg.copy(alpha = .75f), fontSize = 11.5.sp)
+                    }
+                }
+            }
+            if (d.limitCents > 0) Bar(d.spendCents.toFloat() / d.limitCents, if (d.spendCents > d.limitCents) P.pink else P.green, Modifier.padding(top = 10.dp))
+            Text("Con los avisos del banco: solo compras, cargos, retiros y envíos.", color = P.moneyFg.copy(alpha = .6f), fontSize = 11.sp,
+                modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+    if (edit) {
+        var txt by remember { mutableStateOf(if (d.limitCents > 0) (d.limitCents / 100).toString() else "") }
+        AlertDialog(
+            onDismissRequest = { edit = false },
+            title = { Text("Límite de gasto por día") },
+            text = {
+                OutlinedTextField(txt, { txt = it.filter(Char::isDigit).take(6) }, label = { Text("Pesos (vacío = sin límite)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            },
+            confirmButton = { TextButton(onClick = { Brief.setLimit(ctx, (txt.toLongOrNull() ?: 0) * 100); edit = false; changed() }) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = { edit = false }) { Text("Cancelar") } },
+        )
+    }
+}

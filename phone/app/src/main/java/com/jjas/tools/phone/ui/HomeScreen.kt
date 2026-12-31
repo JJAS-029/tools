@@ -319,9 +319,14 @@ private fun BriefCard() {
                     Text("Permitir ver la agenda")
                 }
                 if (!health) FilledTonalButton(onClick = { askHealth.launch(b.healthPermissions) }) { Text("Permitir sueño y pasos") }
-                FilledTonalButton(onClick = {
-                    scope.launch { b.run(ctx, night = java.time.LocalTime.now().hour >= 15) }
-                }) { Text("Ver ahora") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        ctx.startActivity(android.content.Intent(ctx, com.jjas.tools.phone.brief.TodayActivity::class.java))
+                    }) { Text("Abrir Hoy") }
+                    FilledTonalButton(onClick = {
+                        scope.launch { b.run(ctx, night = java.time.LocalTime.now().hour >= 15) }
+                    }) { Text("Mandar resumen") }
+                }
                 if (st.last.isNotEmpty()) Text(st.last, style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
             }
         }

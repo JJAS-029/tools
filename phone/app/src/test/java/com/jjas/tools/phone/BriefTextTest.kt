@@ -65,4 +65,16 @@ class BriefTextTest {
         assertNull(BriefText.outCents("Compra", "Sin monto"))
         assertTrue(BriefText.outCents("Retiro", "Retiraste $400 en cajero")!! == 40000L)
     }
+
+    @Test fun airLimitAndWeek() {
+        assertEquals("buena", BriefText.aqiLabel(42)); assertEquals("mala", BriefText.aqiLabel(160)); assertNull(BriefText.aqiLabel(null))
+        assertEquals("30 min más que tu semana", BriefText.vsWeek(430, 400, true))
+        assertEquals("20 % menos que tu semana", BriefText.vsWeek(8000, 10000, false))
+        assertEquals("igual que tu semana", BriefText.vsWeek(10100, 10000, false))
+        assertNull(BriefText.vsWeek(5000, null, false))
+        val (_, m) = BriefText.build(BriefData(night = false, nowTemp = 14, max = 20, min = 8, aqi = 130, limitCents = 100000))
+        assertEquals(listOf("14° ahora. Máx 20°, mín 8°. Aire mala para sensibles (130): mejor sin bici.", "Hoy puedes gastar $1,000.00."), m)
+        val (_, n) = BriefText.build(BriefData(night = true, spendCents = 120000, spendN = 2, limitCents = 100000))
+        assertEquals("Gastaste $1,200.00 en 2 movimientos, $200.00 arriba de tu límite.", n[0])
+    }
 }

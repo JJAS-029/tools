@@ -30,6 +30,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- y la agenda del día (Google Calendar se sincroniza al calendario del cel); solo se lee -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- la pila de los audífonos Bluetooth (pantalla «Hoy»); solo se pide si tocas «Ver la pila de tus audífonos» -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -93,6 +95,9 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- «Hoy»: el resumen como pantalla (se abre desde la notificación o la app) -->
+        <activity android:name=".brief.TodayActivity" android:exported="false" android:label="Hoy"
+            android:theme="@style/Theme.JJASTools" />
         <!-- Resumen de la mañana y la noche (alarma, y reprogramar tras reiniciar o actualizar) -->
         <receiver android:name=".brief.BriefReceiver" android:exported="false">
             <intent-filter>

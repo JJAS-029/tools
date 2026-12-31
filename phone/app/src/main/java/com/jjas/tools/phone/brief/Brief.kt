@@ -105,6 +105,28 @@ object Brief {
         if (lv in 0..100) prefs(ctx).edit().putInt("watchBat", lv).putLong("watchBatTs", System.currentTimeMillis()).apply()
     }
 
+    /** Headphones' battery (Bluetooth reports it while connected); kept with its time. */
+    fun setEarBattery(ctx: Context, lv: Int) {
+        if (lv in 0..100) prefs(ctx).edit().putInt("earBat", lv).putLong("earBatTs", System.currentTimeMillis()).apply()
+    }
+
+    /** Asks the connected Bluetooth headphones for their battery (hidden API: may not answer on every phone). */
+    fun readEarBattery(ctx: Context) = runCatching {
+        if (ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return@runCatching
+        val bt = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return@runCatching
+        for (d in bt.bondedDevices.orEmpty()) {
+            val connected = runCatching { d.javaClass.getMethod("isConnected").invoke(d) as Boolean }.getOrDefault(false)
+            if (!connected) continue
+            val major = d.bluetoothClass?.majorDeviceClass
+            if (major != android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO) continue
+            val lv = runCatching { d.javaClass.getMethod("getBatteryLevel").invoke(d) as Int }.getOrDefault(-1)
+            if (lv in 0..100) { setEarBattery(ctx, lv); break }
+        }
+    }.onFailure { Log.w(TAG, "audífonos: ${it.message}") }
+
+    /** Daily spending limit (0 = none). */
+    fun setLimit(ctx: Context, cents: Long) { prefs(ctx).edit().putLong("limitCents", cents.coerceAtLeast(0)).apply() }
+
     private var lastSpend = ""
     private var lastSpendAt = 0L
 
@@ -120,9 +142,15 @@ object Brief {
         }
         val today = LocalDate.now().toString()
         val same = p.getString("spendDay", "") == today
+        // Per-day totals of the last 2 weeks (only totals: no store, no single amounts)
+        val days = runCatching { JSONObject(p.getString("spendDays", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        days.put(today, days.optLong(today) + cents)
+        val keep = LocalDate.now().minusDays(14).toString()
+        days.keys().asSequence().toList().filter { it < keep }.forEach { days.remove(it) }
         p.edit().putString("spendDay", today)
             .putLong("spendCents", (if (same) p.getLong("spendCents", 0) else 0) + cents)
-            .putInt("spendN", (if (same) p.getInt("spendN", 0) else 0) + 1).apply()
+            .putInt("spendN", (if (same) p.getInt("spendN", 0) else 0) + 1)
+            .putString("spendDays", days.toString()).apply()
     }
 
     // ——— Building it ———
@@ -153,40 +181,59 @@ object Brief {
             com.jjas.tools.phone.voice.VoiceNotes.say(ctx, s)
     }
 
-    private suspend fun gather(ctx: Context, night: Boolean): BriefData {
+    /** Everything for the «Hoy» screen (today's weather and the last-night / today numbers). */
+    suspend fun today(ctx: Context): BriefData = withContext(Dispatchers.IO) { gather(ctx, night = false, screen = true) }
+
+    private suspend fun gather(ctx: Context, night: Boolean, screen: Boolean = false): BriefData {
         val p = prefs(ctx)
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        val midnight = LocalDate.now(zone).atStartOfDay(zone).toInstant()
+        val today = LocalDate.now(zone)
+        val midnight = today.atStartOfDay(zone).toInstant()
 
         val w = withTimeoutOrNull(12_000) { runCatching { weather(ctx, night) }.onFailure { Log.w(TAG, "clima: ${it.message}") }.getOrNull() }
 
-        // Health Connect (Zepp writes sleep and steps there), only if allowed
-        var sleep: Long? = null; var steps: Long? = null
+        // Health Connect (Zepp writes sleep and steps there), only if allowed. Week = the 7 days before today.
+        var sleep: Long? = null; var steps: Long? = null; var sleepAvg: Long? = null; var stepsAvg: Long? = null
         runCatching {
             if (RideSync.available(ctx)) {
                 val hc = RideSync.client(ctx)
                 val granted = hc.permissionController.getGrantedPermissions()
-                if (!night && HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) {
+                if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) {
                     val s = hc.readRecords(ReadRecordsRequest(SleepSessionRecord::class,
-                        TimeRangeFilter.after(Instant.ofEpochMilli(now - 18 * 3_600_000L)))).records
-                    sleep = s.sumOf { (it.endTime.toEpochMilli() - it.startTime.toEpochMilli()) / 60_000 }.takeIf { it > 0 }
+                        TimeRangeFilter.after(midnight.minusSeconds(8 * 86_400L)))).records
+                    val byDay = s.groupBy { it.endTime.atZone(zone).toLocalDate() }
+                        .mapValues { (_, v) -> v.sumOf { (it.endTime.toEpochMilli() - it.startTime.toEpochMilli()) / 60_000 } }
+                    sleep = byDay[today]?.takeIf { it > 0 }
+                    sleepAvg = byDay.filterKeys { it < today }.values.filter { it >= 120 }.takeIf { it.size >= 3 }?.average()?.toLong()
                 }
-                if (night && HealthPermission.getReadPermission(StepsRecord::class) in granted) {
+                if (HealthPermission.getReadPermission(StepsRecord::class) in granted) {
                     steps = hc.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL),
                         TimeRangeFilter.after(midnight)))[StepsRecord.COUNT_TOTAL]
+                    val week = hc.aggregateGroupByPeriod(androidx.health.connect.client.request.AggregateGroupByPeriodRequest(
+                        setOf(StepsRecord.COUNT_TOTAL),
+                        TimeRangeFilter.between(today.minusDays(7).atStartOfDay(), today.atStartOfDay()),
+                        java.time.Period.ofDays(1))).mapNotNull { it.result[StepsRecord.COUNT_TOTAL] }.filter { it > 300 }
+                    stepsAvg = week.takeIf { it.size >= 3 }?.average()?.toLong()
                 }
             }
         }.onFailure { Log.w(TAG, "health: ${it.message}") }
+        if (!night && !screen) steps = null      // the morning text doesn't need them
+        if (night) sleep = null
 
         val rides = ridesFromJson(ctx.getSharedPreferences("rides", Context.MODE_PRIVATE).getString("known", "") ?: "")
             .filter { it.start >= midnight.toEpochMilli() }
         val bike = com.jjas.tools.phone.watch.WatchState.bikeLeft(ctx)
         val bm = ctx.getSystemService(android.os.BatteryManager::class.java)
         val watchTs = p.getLong("watchBatTs", 0)
+        readEarBattery(ctx)
+        val earTs = p.getLong("earBatTs", 0)
         val card = ctx.getSharedPreferences("micard", Context.MODE_PRIVATE)
         val cardOk = card.contains("cents") && now - card.getLong("ts", 0) < 30 * 86_400_000L
-        val spendToday = p.getString("spendDay", "") == LocalDate.now(zone).toString()
+        val spendToday = p.getString("spendDay", "") == today.toString()
+        val days = runCatching { JSONObject(p.getString("spendDays", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        val week = days.keys().asSequence().filter { it >= monday.toString() }.sumOf { days.optLong(it) }
 
         return BriefData(
             night = night,
@@ -201,8 +248,13 @@ object Brief {
             cardCents = if (cardOk) card.getInt("cents", 0) else null,
             spendCents = if (spendToday) p.getLong("spendCents", 0) else 0,
             spendN = if (spendToday) p.getInt("spendN", 0) else 0,
-            agenda = runCatching { agenda(ctx, if (night) LocalDate.now(zone).plusDays(1) else LocalDate.now(zone)) }
+            agenda = runCatching { agenda(ctx, if (night) today.plusDays(1) else today) }
                 .onFailure { Log.w(TAG, "agenda: ${it.message}") }.getOrDefault(emptyList()),
+            aqi = w?.aqi, sunrise = w?.sunrise, sunset = w?.sunset, hours = w?.hours.orEmpty(),
+            sleepAvgMin = sleepAvg, stepsAvg = stepsAvg,
+            weekSpendCents = week, limitCents = p.getLong("limitCents", 0),
+            earBat = if (screen && earTs > 0 && now - earTs < 3 * 86_400_000L) p.getInt("earBat", -1).takeIf { it >= 0 } else null,
+            earAgeMin = (now - earTs) / 60_000,
         )
     }
 
@@ -238,27 +290,45 @@ object Brief {
         return out.sortedBy { it.first }.map { it.second }
     }
 
-    private data class Weather(val nowTemp: Int?, val nowCode: Int?, val code: Int?, val max: Int?, val min: Int?, val rain: Int?, val uv: Double?)
+    private data class Weather(val nowTemp: Int?, val nowCode: Int?, val code: Int?, val max: Int?, val min: Int?, val rain: Int?, val uv: Double?,
+                               val hours: List<Hour>, val sunrise: String?, val sunset: String?, val aqi: Int?)
+
+    private fun get(url: String): JSONObject {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 6_000; readTimeout = 6_000 }
+        return JSONObject(try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() })
+    }
 
     /** Open-Meteo (free, no account). Only a position rounded to 0.1° (~10 km) leaves the phone. */
     private fun weather(ctx: Context, night: Boolean): Weather? {
         val (lat, lon) = place(ctx) ?: return null
-        val url = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+        val o = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min," +
-            "precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=2")
-        val c = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 6_000; readTimeout = 6_000 }
-        val body = try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
-        val o = JSONObject(body)
+            "precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,precipitation_probability" +
+            "&forecast_hours=16&timezone=auto&forecast_days=2")
         val cur = o.optJSONObject("current")
         val dly = o.getJSONObject("daily")
         val i = if (night) 1 else 0
         fun int(k: String) = dly.optJSONArray(k)?.optDouble(i)?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
+        fun hhmm(k: String) = dly.optJSONArray(k)?.optString(i)?.substringAfter('T')?.takeIf { it.length >= 4 }?.trimStart('0')
+            ?.let { if (it.startsWith(":")) "0$it" else it }
+        val hours = o.optJSONObject("hourly")?.let { h ->
+            val t = h.getJSONArray("time"); val tc = h.getJSONArray("temperature_2m"); val pr = h.optJSONArray("precipitation_probability")
+            (1 until t.length() step 3).take(5).map { k ->
+                Hour(t.getString(k).substringAfter('T').take(2).toInt(), Math.round(tc.getDouble(k)).toInt(), pr?.optInt(k) ?: 0)
+            }
+        }.orEmpty()
+        // Air quality: its own free service from the same people
+        val aqi = runCatching {
+            get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi")
+                .optJSONObject("current")?.optDouble("us_aqi")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
+        }.getOrNull()
         return Weather(
             cur?.optDouble("temperature_2m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() },
             cur?.optInt("weather_code", -1)?.takeIf { it >= 0 },
             int("weather_code"), int("temperature_2m_max"), int("temperature_2m_min"),
             int("precipitation_probability_max"),
             dly.optJSONArray("uv_index_max")?.optDouble(i)?.takeIf { !it.isNaN() },
+            if (night) emptyList() else hours, hhmm("sunrise"), hhmm("sunset"), if (night) null else aqi,
         )
     }
 
@@ -283,7 +353,7 @@ object Brief {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (!nm.areNotificationsEnabled()) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Resumen de la mañana y la noche", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, com.jjas.tools.phone.MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(ctx, 3, Intent(ctx, TodayActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         runCatching {
             nm.notify(if (night) 4702 else 4701, NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(com.jjas.tools.phone.R.mipmap.ic_launcher).setContentTitle(title)
