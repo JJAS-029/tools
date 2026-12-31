@@ -76,12 +76,26 @@ class TodayActivity : ComponentActivity() {
 }
 
 // Tonal dark palette (same as the mockup), fixed: this screen is always dark
+/**
+ * Al Día's tonal palette, dark or light (follows the theme: system or your choice in Ajustes).
+ * Accents work both as text on [card] and as a background under their «on» color.
+ */
 internal object P {
-    val bg = Color(0xFF141218); val card = Color(0xFF211F26); val text = Color(0xFFE6E0E9); val dim = Color(0xFFCAC4D0)
-    val violet = Color(0xFFD0BCFF); val green = Color(0xFFA8DAB5); val peach = Color(0xFFFFB68A); val blue = Color(0xFF9ECAFF)
-    val pink = Color(0xFFFFB1C8); val red = Color(0xFFFFB4AB)
-    val agendaBg = Color(0xFF3A2A22); val agendaFg = Color(0xFFFFDBCB)
-    val moneyBg = Color(0xFF1E3324); val moneyFg = Color(0xFFC6EFCF)
+    var dark by androidx.compose.runtime.mutableStateOf(true)
+    private fun c(d: Long, l: Long) = Color(if (dark) d else l)
+    val bg get() = c(0xFF141218, 0xFFFEF7FF); val card get() = c(0xFF211F26, 0xFFF3EDF7)
+    val text get() = c(0xFFE6E0E9, 0xFF1D1B20); val dim get() = c(0xFFCAC4D0, 0xFF49454F)
+    val violet get() = c(0xFFD0BCFF, 0xFF6750A4); val onViolet get() = c(0xFF381E72, 0xFFFFFFFF)
+    val green get() = c(0xFFA8DAB5, 0xFF146C2E); val onGreen get() = c(0xFF0F3A1B, 0xFFFFFFFF)
+    val peach get() = c(0xFFFFB68A, 0xFF8B4A1F); val onPeach get() = c(0xFF4A1D00, 0xFFFFFFFF)
+    val blue get() = c(0xFF9ECAFF, 0xFF0061A4)
+    val pink get() = c(0xFFFFB1C8, 0xFFB3265E); val red get() = c(0xFFFFB4AB, 0xFFBA1A1A)
+    val agendaBg get() = c(0xFF3A2A22, 0xFFFFDBCB); val agendaFg get() = c(0xFFFFDBCB, 0xFF341100)
+    val moneyBg get() = c(0xFF1E3324, 0xFFC6EFCF); val moneyFg get() = c(0xFFC6EFCF, 0xFF00391C)
+    /** Pills off, keys, empty boxes. */
+    val chip get() = c(0xFF2B2930, 0xFFE7E0EC); val chipStrong get() = c(0xFF4A4458, 0xFFD3C8E6)
+    val faint get() = c(0x22FFFFFF, 0x14000000); val bar get() = c(0xFF1D1B22, 0xFFF3EDF7)
+    val heroA get() = c(0xFF2F2A45, 0xFFEADDFF); val heroB get() = c(0xFF1F1D29, 0xFFF3EDF7)
 }
 
 @Composable

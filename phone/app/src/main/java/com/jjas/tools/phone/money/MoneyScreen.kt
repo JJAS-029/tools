@@ -141,14 +141,14 @@ fun MoneyScreen() {
                         Text("${st.pending.size} ${if (st.pending.size == 1) "movimiento" else "movimientos"} por revisar", color = P.agendaFg, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("De los avisos del banco", color = P.agendaFg, fontSize = 12.sp)
                     }
-                    Text("Revisar", color = Color(0xFF4A1D00), fontWeight = FontWeight.Bold,
+                    Text("Revisar", color = P.onPeach, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(P.peach).padding(horizontal = 14.dp, vertical = 8.dp))
                 }
             }
             item {
                 val total = st.accounts.filter { it.inTotal && !it.archived }.sumOf { st.bal[it.id] ?: 0 }
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2F2A45), Color(0xFF1F1D29)))).padding(16.dp)) {
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(P.heroA, P.heroB))).padding(16.dp)) {
                     Column {
                         Text("Disponible", color = P.dim, fontSize = 12.sp)
                         Text((if (total < 0) "−" else "") + m(Math.abs(total)), color = P.text, fontSize = 36.sp, fontWeight = FontWeight.Bold)
@@ -282,7 +282,7 @@ fun MoneyScreen() {
         // Above the bottom bar (it's drawn over this screen)
         Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 86.dp).size(62.dp).clip(RoundedCornerShape(20.dp)).background(P.violet)
             .clickable { if (st.accounts.none { !it.archived }) { tab = 1; newAcc = true } else adding = true }, contentAlignment = Alignment.Center) {
-            Text("+", color = Color(0xFF381E72), fontSize = 30.sp)
+            Text("+", color = P.onViolet, fontSize = 30.sp)
         }
     }
 
@@ -336,8 +336,8 @@ private fun Emoji(e: String, bg: Color) {
 
 @Composable
 private fun Pill(text: String, on: Boolean, click: () -> Unit) {
-    Text(text, color = if (on) Color(0xFF381E72) else P.dim, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) P.violet else Color(0xFF2B2930)).clickable(onClick = click)
+    Text(text, color = if (on) P.onViolet else P.dim, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) P.violet else P.chip).clickable(onClick = click)
             .padding(horizontal = 13.dp, vertical = 8.dp))
 }
 
@@ -365,7 +365,7 @@ fun ImportCard(done: () -> Unit) {
             Text("Trae tu historial", color = P.agendaFg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text("Elige el respaldo de Gestor de gastos (.mmbackup). Se lee aquí en el cel y no sale de él. Si importas otra vez, se reemplazan los movimientos importados; lo que agregaste aquí y lo que cambiaste en cuentas y categorías se queda.",
                 color = P.agendaFg, fontSize = 13.sp)
-            Text(if (busy) "Importando…" else "Elegir respaldo", color = Color(0xFF4A1D00), fontWeight = FontWeight.Bold,
+            Text(if (busy) "Importando…" else "Elegir respaldo", color = P.onPeach, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(P.peach).clickable(enabled = !busy) { if (sum.txs > 0) ask = true else pick.launch(arrayOf("*/*")) }
                     .padding(horizontal = 18.dp, vertical = 10.dp))
             if (sum.message.isNotEmpty()) Text(sum.message, color = P.agendaFg, fontSize = 13.sp)
@@ -403,7 +403,7 @@ private fun CategoryDialog(k: Category?, count: Int, onDone: () -> Unit) {
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     EMOJIS.forEach { e ->
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == icon) Color(color.toInt()) else Color(0x22FFFFFF))
+                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == icon) Color(color.toInt()) else P.faint)
                             .clickable { icon = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 18.sp) }
                     }
                 }
@@ -459,7 +459,7 @@ private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () ->
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ACC_EMOJIS.forEach { e ->
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == icon) Color(color.toInt()) else Color(0x22FFFFFF))
+                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == icon) Color(color.toInt()) else P.faint)
                             .clickable { icon = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 18.sp) }
                     }
                 }
@@ -560,13 +560,13 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                     val list = if (allCat) cats else cats.take(12).let { l -> if (cat != null && l.none { it.id == cat }) l + cats.filter { it.id == cat } else l }
                     list.forEach { k ->
                         Column(Modifier.width(70.dp).clickable { cat = k.id }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (cat == k.id) Color(k.color.toInt()) else Color(0xFF2B2930)),
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (cat == k.id) Color(k.color.toInt()) else P.chip),
                                 contentAlignment = Alignment.Center) { Text(k.icon, fontSize = 20.sp) }
                             Text(k.name, color = P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
                         }
                     }
                     if (!allCat && cats.size > list.size) Column(Modifier.width(70.dp).clickable { allCat = true }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF2B2930)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(P.chip), contentAlignment = Alignment.Center) {
                             Text("+${cats.size - list.size}", color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                         Text("Ver todas", color = P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
@@ -579,14 +579,14 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { k ->
                         Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp))
-                            .background(if (k in listOf("⌫", "+", "-")) Color(0xFF4A4458) else Color(0xFF2B2930))
+                            .background(if (k in listOf("⌫", "+", "-")) P.chipStrong else P.chip)
                             .clickable { expr = if (k == "⌫") expr.dropLast(1) else (expr + k).take(24) }, contentAlignment = Alignment.Center) {
                             Text(k, color = P.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (row.size == 2) {
                         val ok = amount != null && amount > 0 && acc != null && (type != "move" || (to != null && to != acc))
-                        Box(Modifier.weight(2f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(if (ok) P.violet else Color(0xFF2B2930))
+                        Box(Modifier.weight(2f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(if (ok) P.violet else P.chip)
                             .clickable(enabled = ok) {
                                 val now = LocalTime.now()
                                 val time = when {
@@ -601,13 +601,13 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                                     time = time, note = note.trim(), source = edit?.source ?: "manual"))
                                 onDone()
                             }, contentAlignment = Alignment.Center) {
-                            Text("Guardar", color = if (ok) Color(0xFF381E72) else P.dim, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text("Guardar", color = if (ok) P.onViolet else P.dim, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
             if (edit != null) Text("Borrar este movimiento", color = P.red, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0xFF2B2930)).clickable { askDelete = true }.padding(13.dp))
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(P.chip).clickable { askDelete = true }.padding(13.dp))
         }
     }
     if (askDelete && edit != null) AlertDialog(onDismissRequest = { askDelete = false }, title = { Text("¿Borrar el movimiento?") },
@@ -687,11 +687,11 @@ private fun ReviewDialog(st: MoneyState, onDone: () -> Unit) {
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Descartar", color = P.dim, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color(0xFF2B2930))
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(P.chip)
                                         .clickable { MoneyDb.get(ctx).dropPending(p.id); items = items - p }.padding(11.dp))
-                                Text(if (acc == null) "Elige la cuenta" else "✓ Guardar", color = if (acc == null) P.dim else Color(0xFF381E72),
+                                Text(if (acc == null) "Elige la cuenta" else "✓ Guardar", color = if (acc == null) P.dim else P.onViolet,
                                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (acc == null) Color(0xFF2B2930) else P.violet)
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (acc == null) P.chip else P.violet)
                                         .clickable(enabled = acc != null) { MoneyDb.confirm(ctx, p, acc!!, cat, type); items = items - p }.padding(11.dp))
                             }
                         }
@@ -700,7 +700,7 @@ private fun ReviewDialog(st: MoneyState, onDone: () -> Unit) {
             }
             val ready = items.filter { it.account != null }
             if (ready.isNotEmpty()) Text("Guardar ${if (ready.size == items.size) "todos" else "los ${ready.size} con cuenta"} como están",
-                color = Color(0xFF0F3A1B), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                color = P.onGreen, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(P.green)
                     .clickable { ready.forEach { MoneyDb.confirm(ctx, it, it.account!!, it.category, it.type) }; items = items - ready.toSet() }.padding(13.dp))
             if (items.isEmpty()) LaunchedEffect(Unit) { onDone() }
@@ -794,7 +794,7 @@ private fun Charts(st: MoneyState, cats: Map<String, Category>) {
         }
         // Savings accounts
         val saving = st.accounts.filter { it.kind == "savings" && !it.archived }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF1E3324)).padding(15.dp)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.moneyBg).padding(15.dp)) {
             if (saving.isEmpty()) Text("Marca tus cuentas de ahorro (Cuentas → toca una → «Ahorro») y aquí verás cómo crecen mes a mes.", color = P.moneyFg, fontSize = 13.sp)
             else Column {
                 val series = remember(st, n) { Logic.balanceByMonth(st.accounts, st.txs, saving.map { it.id }.toSet(), lastYm, n) }

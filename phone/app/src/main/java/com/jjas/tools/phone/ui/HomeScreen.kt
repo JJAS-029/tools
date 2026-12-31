@@ -72,16 +72,16 @@ fun HomeScreen() {
             1 -> com.jjas.tools.phone.money.MoneyScreen()
             2 -> Section("Movilidad") { item { RidesCard() }; item { MiCardCard() }; item { PlacesCard() } }
             else -> Section("Ajustes") {
-                item { BriefCard() }; item { WatchKeyCard() }; item { VoiceCard() }; item { BankCard() }
+                item { ThemeCard() }; item { BriefCard() }; item { WatchKeyCard() }; item { VoiceCard() }; item { BankCard() }
                 item { com.jjas.tools.phone.money.ImportCard {} }
             }
         } }
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xFF1D1B22)).navigationBarsPadding().padding(vertical = 8.dp),
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(p.bar).navigationBarsPadding().padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround) {
             listOf("☀️" to "Hoy", "💳" to "Dinero", "🚲" to "Movilidad", "⚙️" to "Ajustes").forEachIndexed { i, (ic, name) ->
                 Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { tab = i }.padding(horizontal = 8.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(56.dp, 30.dp).clip(RoundedCornerShape(16.dp)).background(if (tab == i) Color(0xFF4A4458) else Color.Transparent),
+                    Box(Modifier.size(56.dp, 30.dp).clip(RoundedCornerShape(16.dp)).background(if (tab == i) p.chipStrong else Color.Transparent),
                         contentAlignment = Alignment.Center) { Text(ic, fontSize = 17.sp) }
                     Text(name, fontSize = 12.sp, color = if (tab == i) p.text else p.dim,
                         fontWeight = if (tab == i) androidx.compose.ui.text.font.FontWeight.Bold else null)
@@ -202,6 +202,24 @@ private fun MiCardCard() {
 }
 
 /** WhatsApp voice notes in the headphones (gym): switch, the two permissions, and a test. */
+/** Light, dark or like the phone. */
+@Composable
+private fun ThemeCard() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val mode = com.jjas.tools.phone.ui.theme.ThemePref.mode
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerHigh) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Tema", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("auto" to "Como el cel", "light" to "Claro", "dark" to "Oscuro").forEach { (k, s) ->
+                    androidx.compose.material3.FilterChip(selected = mode == k, onClick = { com.jjas.tools.phone.ui.theme.ThemePref.set(ctx, k) }, label = { Text(s) })
+                }
+            }
+        }
+    }
+}
+
 /** Link the watch: after this, only the watch gets answers from this app (not other apps on the phone). */
 @Composable
 private fun WatchKeyCard() {
