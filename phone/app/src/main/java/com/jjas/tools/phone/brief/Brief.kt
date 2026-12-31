@@ -201,7 +201,41 @@ object Brief {
             cardCents = if (cardOk) card.getInt("cents", 0) else null,
             spendCents = if (spendToday) p.getLong("spendCents", 0) else 0,
             spendN = if (spendToday) p.getInt("spendN", 0) else 0,
+            agenda = runCatching { agenda(ctx, if (night) LocalDate.now(zone).plusDays(1) else LocalDate.now(zone)) }
+                .onFailure { Log.w(TAG, "agenda: ${it.message}") }.getOrDefault(emptyList()),
         )
+    }
+
+    /**
+     * The day's events from the phone's calendar (Google Calendar syncs there even with Samsung's app off).
+     * Read only on the phone, only for this text. Declined ones are skipped.
+     */
+    private fun agenda(ctx: Context, day: LocalDate): List<String> {
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val zone = ZoneId.systemDefault()
+        val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .also { android.content.ContentUris.appendId(it, from); android.content.ContentUris.appendId(it, to) }.build()
+        val out = mutableListOf<Pair<Long, String>>()
+        val seen = mutableSetOf<String>()
+        ctx.contentResolver.query(uri, arrayOf("title", "begin", "allDay", "selfAttendeeStatus", "visible"),
+            null, null, "allDay DESC, begin ASC")?.use { c ->
+            while (c.moveToNext()) {
+                if (c.getInt(4) == 0) continue                                                   // hidden calendar
+                if (c.getInt(3) == android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue
+                val title = c.getString(0)?.trim()?.take(30).orEmpty().ifEmpty { continue }
+                val allDay = c.getInt(2) == 1
+                val begin = c.getLong(1)
+                val text = if (allDay) title else {
+                    val t = Instant.ofEpochMilli(begin).atZone(zone)
+                    if (t.toLocalDate() != day) continue                                         // started the day before
+                    "%d:%02d %s".format(t.hour, t.minute, title)
+                }
+                if (seen.add(text)) out += (if (allDay) 0L else begin) to text                    // same event in two calendars
+            }
+        }
+        return out.sortedBy { it.first }.map { it.second }
     }
 
     private data class Weather(val nowTemp: Int?, val nowCode: Int?, val code: Int?, val max: Int?, val min: Int?, val rain: Int?, val uv: Double?)

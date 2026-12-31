@@ -42,6 +42,13 @@ class BriefTextTest {
         assertEquals(listOf("Las pilas aguantan para mañana."), lines)
     }
 
+    @Test fun agendaShowsThreeAndCountsTheRest() {
+        val (_, m) = BriefText.build(BriefData(night = false, agenda = listOf("Día festivo", "10:00 Dentista", "13:30 Junta", "18:00 Gym", "20:00 Cena")))
+        assertEquals(listOf("Agenda: Día festivo, 10:00 Dentista, 13:30 Junta y 2 más."), m)
+        val (_, n) = BriefText.build(BriefData(night = true, agenda = listOf("9:00 Dentista")))
+        assertEquals(listOf("Agenda de mañana: 9:00 Dentista.", "Las pilas aguantan para mañana."), n)
+    }
+
     @Test fun spokenHasNoSymbols() {
         val s = BriefText.spoken("Resumen del día", listOf("Gastaste $350.20 en 4 movimientos.", "Dormiste 7 h 10 min.", "Máx 22°, mín 10°. Lluvia 45 %.", "Pilas: bici 60 % (~30 km)."))
         assertEquals("Resumen del día. Gastaste 350 pesos con 20 en 4 movimientos. Dormiste 7 horas 10 minutos. máxima 22 grados, mínima 10 grados. Lluvia 45 por ciento. Pilas: bici 60 por ciento (unos 30 kilómetros).", s)

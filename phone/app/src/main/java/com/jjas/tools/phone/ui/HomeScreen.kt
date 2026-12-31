@@ -284,6 +284,9 @@ private fun BriefCard() {
     val loc = androidx.compose.runtime.remember(tick) {
         ctx.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
     }
+    val cal = androidx.compose.runtime.remember(tick) {
+        ctx.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
     fun hhmm(m: Int) = "%d:%02d".format(m / 60, m % 60)
     fun pick(cur: Int, set: (Int) -> Unit) = android.app.TimePickerDialog(ctx, { _, h, m -> set(h * 60 + m) }, cur / 60, cur % 60, true).show()
 
@@ -294,7 +297,7 @@ private fun BriefCard() {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Resumen del día", style = MaterialTheme.typography.titleLarge, color = cs.onPrimaryContainer)
-                    Text("En la mañana: clima, sueño, pilas y Tarjeta MI. En la noche: pasos, bici, lo gastado y qué cargar. Llega también al reloj.",
+                    Text("En la mañana: clima, agenda, sueño, pilas y Tarjeta MI. En la noche: pasos, bici, lo gastado y qué cargar. Llega también al reloj.",
                         style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer)
                 }
                 androidx.compose.material3.Switch(checked = st.enabled, onCheckedChange = { b.set(ctx, enabled = it) })
@@ -311,6 +314,9 @@ private fun BriefCard() {
                 }
                 if (!loc) FilledTonalButton(onClick = { askLoc.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION) }) {
                     Text("Permitir ubicación aproximada (clima)")
+                }
+                if (!cal) FilledTonalButton(onClick = { askLoc.launch(android.Manifest.permission.READ_CALENDAR) }) {
+                    Text("Permitir ver la agenda")
                 }
                 if (!health) FilledTonalButton(onClick = { askHealth.launch(b.healthPermissions) }) { Text("Permitir sueño y pasos") }
                 FilledTonalButton(onClick = {

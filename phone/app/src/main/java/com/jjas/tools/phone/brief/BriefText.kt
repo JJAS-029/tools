@@ -19,6 +19,8 @@ data class BriefData(
     val bikePct: Int? = null, val bikeKm: Int? = null,
     val cardCents: Int? = null,
     val spendCents: Long = 0, val spendN: Int = 0,
+    /** Today's (morning) or tomorrow's (night) events, already «10:00 Dentista» / «Cumpleaños» (all day). */
+    val agenda: List<String> = emptyList(),
 )
 
 object BriefText {
@@ -46,6 +48,7 @@ object BriefText {
         val lines = mutableListOf<String>()
         if (!d.night) {
             weather(d, today = true)?.let { lines += it }
+            agenda(d)?.let { lines += it }
             d.sleepMin?.takeIf { it >= 60 }?.let { lines += "Dormiste ${it / 60} h ${it % 60} min." }
             pilas(d, onlyLow = false)?.let { lines += it }
             d.cardCents?.let { c ->
@@ -61,6 +64,7 @@ object BriefText {
             if (day.isNotEmpty()) lines += "Hoy: " + day.joinToString(" · ") + "."
             if (d.spendN > 0) lines += "Gastaste ${money(d.spendCents)} en ${d.spendN} ${if (d.spendN == 1) "movimiento" else "movimientos"}."
             weather(d, today = false)?.let { lines += it }
+            agenda(d)?.let { lines += it }
             lines += pilas(d, onlyLow = true) ?: "Las pilas aguantan para mañana."
         }
         return (if (d.night) "Resumen del día" else "Buenos días") to lines
@@ -90,6 +94,13 @@ object BriefText {
             }
         }
         return parts.joinToString(" ")
+    }
+
+    private fun agenda(d: BriefData): String? {
+        if (d.agenda.isEmpty()) return null
+        val shown = d.agenda.take(3).joinToString(", ")
+        val more = d.agenda.size - 3
+        return (if (d.night) "Agenda de mañana: " else "Agenda: ") + shown + (if (more > 0) " y $more más" else "") + "."
     }
 
     /** Morning: all known batteries. Night: only the ones to charge (null = none). */
