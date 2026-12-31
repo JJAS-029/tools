@@ -3,6 +3,9 @@ package com.jjas.tools.phone.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,25 +53,48 @@ import com.jjas.tools.phone.rides.RideSync
 import com.jjas.tools.phone.rides.rideLine
 import kotlinx.coroutines.launch
 
+/** Al Día: four sections in a bar at the bottom (Hoy, Dinero, Movilidad, Ajustes). */
 @Composable
 fun HomeScreen() {
     val ctx = LocalContext.current
     // Once when the app opens (not each time the card scrolls back into view).
     LaunchedEffect(Unit) { RideSync.refreshAccess(ctx); if (RideSync.ui.value.hasAccess) RideSync.sync(ctx, urgent = true) }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        LazyColumn(
-            modifier = Modifier.statusBarsPadding().navigationBarsPadding(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { Header() }
-            item { BriefCard() }
-            item { RidesCard() }
-            item { MiCardCard() }
-            item { PlacesCard() }
-            item { VoiceCard() }
-            item { BankCard() }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    val p = com.jjas.tools.phone.brief.P
+    Box(Modifier.fillMaxSize().background(p.bg)) {
+        when (tab) {
+            0 -> com.jjas.tools.phone.brief.TodayScreen(inTab = true)
+            1 -> com.jjas.tools.phone.money.MoneyScreen()
+            2 -> Section("Movilidad") { item { RidesCard() }; item { MiCardCard() }; item { PlacesCard() } }
+            else -> Section("Ajustes") {
+                item { BriefCard() }; item { VoiceCard() }; item { BankCard() }
+                item { com.jjas.tools.phone.money.ImportCard {} }
+            }
         }
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xFF1D1B22)).navigationBarsPadding().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceAround) {
+            listOf("☀️" to "Hoy", "💳" to "Dinero", "🚲" to "Movilidad", "⚙️" to "Ajustes").forEachIndexed { i, (ic, name) ->
+                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { tab = i }.padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(56.dp, 30.dp).clip(RoundedCornerShape(16.dp)).background(if (tab == i) Color(0xFF4A4458) else Color.Transparent),
+                        contentAlignment = Alignment.Center) { Text(ic, fontSize = 17.sp) }
+                    Text(name, fontSize = 12.sp, color = if (tab == i) p.text else p.dim,
+                        fontWeight = if (tab == i) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { Text(title, style = MaterialTheme.typography.displaySmall, color = com.jjas.tools.phone.brief.P.text) }
+        content()
     }
 }
 
@@ -79,7 +105,7 @@ private fun Header() {
             MaterialTheme.colorScheme.onTertiary, size = 56.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("JJAS Tools", style = MaterialTheme.typography.displaySmall)
+            Text("Al Día", style = MaterialTheme.typography.displaySmall)
             Text("Compañera del Bip Max", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

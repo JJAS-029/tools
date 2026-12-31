@@ -76,16 +76,16 @@ class TodayActivity : ComponentActivity() {
 }
 
 // Tonal dark palette (same as the mockup), fixed: this screen is always dark
-private object P {
+internal object P {
     val bg = Color(0xFF141218); val card = Color(0xFF211F26); val text = Color(0xFFE6E0E9); val dim = Color(0xFFCAC4D0)
     val violet = Color(0xFFD0BCFF); val green = Color(0xFFA8DAB5); val peach = Color(0xFFFFB68A); val blue = Color(0xFF9ECAFF)
-    val pink = Color(0xFFFFB1C8)
+    val pink = Color(0xFFFFB1C8); val red = Color(0xFFFFB4AB)
     val agendaBg = Color(0xFF3A2A22); val agendaFg = Color(0xFFFFDBCB)
     val moneyBg = Color(0xFF1E3324); val moneyFg = Color(0xFFC6EFCF)
 }
 
 @Composable
-private fun TodayScreen() {
+internal fun TodayScreen(inTab: Boolean = false) {
     val ctx = LocalContext.current
     var data by remember { mutableStateOf<BriefData?>(null) }
     var tick by remember { mutableIntStateOf(0) }
@@ -94,7 +94,8 @@ private fun TodayScreen() {
 
     Box(Modifier.fillMaxSize().background(P.bg)) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding()
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()
+                .then(if (inTab) Modifier.padding(bottom = 90.dp) else Modifier.navigationBarsPadding())
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

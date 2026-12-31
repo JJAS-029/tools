@@ -97,7 +97,7 @@ object WatchState {
     private fun notify(ctx: Context, title: String, text: String): Boolean {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
         if (!nm.areNotificationsEnabled()) return false
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Avisos de JJAS Tools", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Avisos de Al Día", NotificationManager.IMPORTANCE_DEFAULT))
         val open = android.app.PendingIntent.getActivity(ctx, 0,
             android.content.Intent(ctx, com.jjas.tools.phone.MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
         return runCatching {
