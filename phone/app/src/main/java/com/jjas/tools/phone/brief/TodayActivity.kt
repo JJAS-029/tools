@@ -191,7 +191,7 @@ private fun Weather(d: BriefData) {
             }
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 d.aqi?.let { Chip("Aire ${BriefText.aqiLabel(it)} · $it", if (it > 100) P.pink else fg) }
-                d.uv?.takeIf { LocalTime.now().hour in 6..17 }?.let { u -> // at night it doesn't matter val v = Math.round(u).toInt(); Chip("UV $v" + when { v >= 8 -> " muy alto"; v >= 6 -> " alto"; else -> "" }, if (v >= 8) P.peach else fg) }
+                d.uv?.takeIf { LocalTime.now().hour in 6..17 }?.let { u ->  val v = Math.round(u).toInt(); Chip("UV $v" + when { v >= 8 -> " muy alto"; v >= 6 -> " alto"; else -> "" }, if (v >= 8) P.peach else fg) }
             }
             if (d.sunrise != null && d.sunset != null) Row(Modifier.padding(top = 6.dp)) { Chip("Sale el sol ${d.sunrise} · se mete ${d.sunset}", fg) }
         }
