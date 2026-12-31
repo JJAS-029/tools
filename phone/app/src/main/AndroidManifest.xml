@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.health.READ_DISTANCE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
-    <!-- A socket on the phone's own loopback (127.0.0.1) for the Amazfit's Zepp service: the Tarjeta MI balance. -->
+    <!-- A socket on the phone's own loopback (127.0.0.1) for the Amazfit's Zepp service; and the weather (Open-Meteo) for the summary. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Tarjeta MI test reader (NFC, only while the app is open) -->
@@ -21,6 +21,13 @@
 
     <!-- «Carga la bici» tras una rodada (llega también al reloj por Zepp) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Resumen de la mañana y la noche: sueño y pasos (Zepp los pasa a Health Connect), el clima con la
+         ubicación aproximada (redondeada a ~10 km) y volver a programarlo tras reiniciar el cel -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -84,6 +91,13 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Resumen de la mañana y la noche (alarma, y reprogramar tras reiniciar o actualizar) -->
+        <receiver android:name=".brief.BriefReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

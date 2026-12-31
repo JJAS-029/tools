@@ -6,8 +6,8 @@ import java.text.Normalizer
 /**
  * Bank notices read in your headphones: purchases, payments, deposits, transfers. Promotions,
  * security codes and anything unclear are skipped (better to miss one than to read an ad).
- * Same rules as voice notes: only with headphones, never during a call. Nothing is saved or logged:
- * the amount and the store are only spoken.
+ * Same rules as voice notes: only with headphones, never during a call. Nothing is logged and the
+ * store is only spoken; the only thing kept is the day's total spent, on the phone, for the night summary.
  */
 object BankNotes {
     private const val PREFS = "bank"
@@ -43,9 +43,11 @@ object BankNotes {
 
     /** From the listener: speaks it if it's a movement (banks repost the same notice: once per 3 min). */
     fun onPosted(ctx: Context, pkg: String, title: String, text: String, now: Long) {
-        if (!enabled) return
         val bank = BANKS[pkg] ?: return
         val say = spoken(bank, title, text) ?: return
+        // The night summary only keeps the day's total spent (not the store, not each amount)
+        runCatching { com.jjas.tools.phone.brief.Brief.onBank(ctx, pkg, title, text, now) }
+        if (!enabled) return
         val key = pkg + say
         synchronized(this) {
             if (key == lastKey && now - lastAt < 180_000) return

@@ -15,6 +15,8 @@ class MainActivity : ComponentActivity() {
         RideSync.load(this)
         com.jjas.tools.phone.voice.VoiceNotes.load(this)
         com.jjas.tools.phone.watch.WatchState.load(this)
+        com.jjas.tools.phone.brief.Brief.load(this)
+        com.jjas.tools.phone.brief.Brief.schedule(this) // morning and night summary (alarms are lost on update/restart)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
         com.jjas.tools.phone.metro.BalanceServer.start(this) // the Amazfit asks here for rides and the card balance

@@ -68,17 +68,24 @@ object WatchState {
      * After new rides: km left = what the watch said + rides it hasn't counted yet. If that crosses
      * 25 %, one notification per charge («Carga la bici»).
      */
-    fun checkBike(ctx: Context, rides: List<PhoneRide>) = runCatching {
-        val b = JSONObject(prefs(ctx).getString("bike", "") ?: return@runCatching)
+    /** (km left, %) of the bike with the rides the watch hasn't counted yet; null if unknown. */
+    fun bikeLeft(ctx: Context, rides: List<PhoneRide> = com.jjas.tools.phone.rides.ridesFromJson(
+        ctx.getSharedPreferences("rides", Context.MODE_PRIVATE).getString("known", "") ?: "")): Pair<Int, Int>? = runCatching {
+        val b = JSONObject(prefs(ctx).getString("bike", "") ?: return null)
         val range = b.optDouble("rangeKm", 0.0)
-        val chargeTs = b.optLong("chargeTs")
-        if (range <= 0 || chargeTs <= 0) return@runCatching
+        if (range <= 0 || b.optLong("chargeTs") <= 0) return null
         val seen = b.optJSONArray("seen")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
         // Rides the watch hasn't counted (not in «seen»), after the charge and after imports were turned on
-        val from = maxOf(chargeTs, b.optLong("importFrom"))
+        val from = maxOf(b.optLong("chargeTs"), b.optLong("importFrom"))
         val extra = rides.filter { it.id !in seen && it.end > from && it.km >= 0.2 }.sumOf { it.km }
         val left = range - b.optDouble("usedKm", 0.0) - extra
-        val pct = (left / range * 100).toInt().coerceIn(0, 100)
+        left.toInt().coerceAtLeast(0) to (left / range * 100).toInt().coerceIn(0, 100)
+    }.getOrNull()
+
+    fun checkBike(ctx: Context, rides: List<PhoneRide>) = runCatching {
+        val chargeTs = JSONObject(prefs(ctx).getString("bike", "") ?: return@runCatching).optLong("chargeTs")
+        val (leftKm, pct) = bikeLeft(ctx, rides) ?: return@runCatching
+        val left = leftKm.toDouble()
         val p = prefs(ctx)
         if (pct <= WARN_PCT && p.getLong("warnedFor", 0) != chargeTs &&
             notify(ctx, "Carga la bici", "Le quedan ~${left.toInt().coerceAtLeast(0)} km ($pct %)")) {

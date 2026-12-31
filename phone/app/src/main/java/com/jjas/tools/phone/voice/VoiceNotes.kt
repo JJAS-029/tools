@@ -244,6 +244,20 @@ class VoiceNoteListener : NotificationListenerService() {
         com.jjas.tools.phone.metro.BalanceServer.start(this)
         VoiceNotes.load(this)
         BankNotes.load(this)
+        // Headphones on: a morning/night summary that is waiting gets read (a few seconds for the audio to switch)
+        if (audioCb == null) audioCb = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) {
+                main.postDelayed({ if (VoiceNotes.headphones(this@VoiceNoteListener)) com.jjas.tools.phone.brief.Brief.onHeadphones(this@VoiceNoteListener) }, 4_000)
+            }
+        }.also { getSystemService(android.media.AudioManager::class.java)?.registerAudioDeviceCallback(it, main) }
+    }
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var audioCb: android.media.AudioDeviceCallback? = null
+
+    override fun onListenerDisconnected() {
+        audioCb?.let { getSystemService(android.media.AudioManager::class.java)?.unregisterAudioDeviceCallback(it) }
+        audioCb = null
     }
 
     // WhatsApp puts invisible direction marks (U+200E…) around the line: drop them before matching

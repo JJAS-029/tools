@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -61,6 +62,7 @@ fun HomeScreen() {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Header() }
+            item { BriefCard() }
             item { RidesCard() }
             item { MiCardCard() }
             item { PlacesCard() }
@@ -227,7 +229,7 @@ private fun BankCard() {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Movimientos del banco", style = MaterialTheme.typography.titleLarge, color = cs.onSecondaryContainer)
-                Text("Compras, pagos y depósitos en tus audífonos. Promociones y códigos no se leen. No se guarda nada.",
+                Text("Compras, pagos y depósitos en tus audífonos. Promociones y códigos no se leen. Solo se guarda el total gastado del día, para el resumen de la noche.",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
             }
             androidx.compose.material3.Switch(checked = on, onCheckedChange = { b.setEnabled(ctx, it); on = it })
@@ -259,6 +261,63 @@ private fun PlacesCard() {
             if (list.isNotEmpty()) Button(onClick = {
                 ctx.startActivity(android.content.Intent(ctx, com.jjas.tools.phone.watch.MapActivity::class.java))
             }) { Text("Ver en el mapa") }
+        }
+    }
+}
+
+/** Morning and night summary (our «Now Brief»): switch, times, voice, permissions and a try-now. */
+@Composable
+private fun BriefCard() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val b = com.jjas.tools.phone.brief.Brief
+    val st by b.ui.collectAsState()
+    val scope = rememberCoroutineScope()
+    var tick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var health by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    LaunchedEffect(tick) {
+        health = !RideSync.available(ctx) ||
+            RideSync.client(ctx).permissionController.getGrantedPermissions().containsAll(b.healthPermissions)
+    }
+    val askHealth = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { tick++ }
+    val askLoc = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { tick++ }
+    val loc = androidx.compose.runtime.remember(tick) {
+        ctx.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    fun hhmm(m: Int) = "%d:%02d".format(m / 60, m % 60)
+    fun pick(cur: Int, set: (Int) -> Unit) = android.app.TimePickerDialog(ctx, { _, h, m -> set(h * 60 + m) }, cur / 60, cur % 60, true).show()
+
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.primaryContainer) {
+        Column(Modifier.padding(20.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShapeTile(M3Shapes.Sunny, cs.primary, Icons.Rounded.WbSunny, cs.onPrimary)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Resumen del día", style = MaterialTheme.typography.titleLarge, color = cs.onPrimaryContainer)
+                    Text("En la mañana: clima, sueño, pilas y Tarjeta MI. En la noche: pasos, bici, lo gastado y qué cargar. Llega también al reloj.",
+                        style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer)
+                }
+                androidx.compose.material3.Switch(checked = st.enabled, onCheckedChange = { b.set(ctx, enabled = it) })
+            }
+            if (st.enabled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { pick(st.morning) { b.set(ctx, morning = it) } }) { Text("Mañana " + hhmm(st.morning)) }
+                    FilledTonalButton(onClick = { pick(st.night) { b.set(ctx, night = it) } }) { Text("Noche " + hhmm(st.night)) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Leerlo en audífonos (si no los traes, al ponértelos)", Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
+                    androidx.compose.material3.Switch(checked = st.speak, onCheckedChange = { b.set(ctx, speak = it) })
+                }
+                if (!loc) FilledTonalButton(onClick = { askLoc.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION) }) {
+                    Text("Permitir ubicación aproximada (clima)")
+                }
+                if (!health) FilledTonalButton(onClick = { askHealth.launch(b.healthPermissions) }) { Text("Permitir sueño y pasos") }
+                FilledTonalButton(onClick = {
+                    scope.launch { b.run(ctx, night = java.time.LocalTime.now().hour >= 15) }
+                }) { Text("Ver ahora") }
+                if (st.last.isNotEmpty()) Text(st.last, style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
+            }
         }
     }
 }

@@ -1,0 +1,278 @@
+package com.jjas.tools.phone.brief
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.jjas.tools.phone.rides.RideSync
+import com.jjas.tools.phone.rides.ridesFromJson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Calendar
+
+/**
+ * Morning and night summary (our own «Now Brief»): weather, sleep, batteries, Tarjeta MI;
+ * at night steps, bike, the day's spending and what to charge. A notification (Zepp passes it to
+ * the watch) and, with headphones, read aloud — if they aren't on, it's read when you put them
+ * on within the next hours. Everything stays on the phone; the weather is asked with the
+ * location rounded to ~10 km.
+ */
+object Brief {
+    private const val TAG = "Brief"
+    private const val PREFS = "brief"
+    private const val CHANNEL = "resumen"
+
+    val healthPermissions: Set<String> = setOf(
+        HealthPermission.getReadPermission(SleepSessionRecord::class),
+        HealthPermission.getReadPermission(StepsRecord::class),
+    )
+
+    data class Ui(val enabled: Boolean = true, val speak: Boolean = true, val morning: Int = 7 * 60, val night: Int = 21 * 60,
+                  val last: String = "")
+
+    private val _ui = MutableStateFlow(Ui())
+    val ui: StateFlow<Ui> = _ui
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun load(ctx: Context) {
+        val p = prefs(ctx)
+        _ui.value = Ui(p.getBoolean("enabled", true), p.getBoolean("speak", true),
+            p.getInt("morning", 7 * 60), p.getInt("night", 21 * 60), p.getString("last", "") ?: "")
+    }
+
+    fun set(ctx: Context, enabled: Boolean = _ui.value.enabled, speak: Boolean = _ui.value.speak,
+            morning: Int = _ui.value.morning, night: Int = _ui.value.night) {
+        prefs(ctx).edit().putBoolean("enabled", enabled).putBoolean("speak", speak)
+            .putInt("morning", morning).putInt("night", night).apply()
+        _ui.value = _ui.value.copy(enabled = enabled, speak = speak, morning = morning, night = night)
+        schedule(ctx)
+    }
+
+    // ——— Alarms ———
+
+    private fun pi(ctx: Context, night: Boolean): PendingIntent = PendingIntent.getBroadcast(ctx, if (night) 2 else 1,
+        Intent(ctx, BriefReceiver::class.java).setAction(ACTION).putExtra("night", night),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** Next morning and night alarms (inexact, a few minutes late at most; no special permission). */
+    fun schedule(ctx: Context) {
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val p = prefs(ctx)
+        for (night in listOf(false, true)) {
+            am.cancel(pi(ctx, night))
+            if (!p.getBoolean("enabled", true)) continue
+            val min = p.getInt(if (night) "night" else "morning", if (night) 21 * 60 else 7 * 60)
+            val c = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, min / 60); set(Calendar.MINUTE, min % 60); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis() + 30_000) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, c.timeInMillis, pi(ctx, night))
+        }
+    }
+
+    const val ACTION = "com.jjas.tools.phone.BRIEF"
+
+    // ——— What the watch and the bank tell us ———
+
+    fun setWatchBattery(ctx: Context, lv: Int) {
+        if (lv in 0..100) prefs(ctx).edit().putInt("watchBat", lv).putLong("watchBatTs", System.currentTimeMillis()).apply()
+    }
+
+    private var lastSpend = ""
+    private var lastSpendAt = 0L
+
+    /** A real bank movement (already checked by BankNotes): adds it to today's total if money left. */
+    fun onBank(ctx: Context, pkg: String, title: String, text: String, now: Long) {
+        val p = prefs(ctx)
+        if (!p.getBoolean("enabled", true)) return
+        val cents = BriefText.outCents(title, text) ?: return
+        val key = "$pkg$cents${text.hashCode()}"
+        synchronized(this) {
+            if (key == lastSpend && now - lastSpendAt < 180_000) return // banks repost the same notice
+            lastSpend = key; lastSpendAt = now
+        }
+        val today = LocalDate.now().toString()
+        val same = p.getString("spendDay", "") == today
+        p.edit().putString("spendDay", today)
+            .putLong("spendCents", (if (same) p.getLong("spendCents", 0) else 0) + cents)
+            .putInt("spendN", (if (same) p.getInt("spendN", 0) else 0) + 1).apply()
+    }
+
+    // ——— Building it ———
+
+    /** Gathers, shows and (with headphones) reads the summary. */
+    suspend fun run(ctx: Context, night: Boolean) = withContext(Dispatchers.IO) {
+        val d = gather(ctx, night)
+        val (title, lines) = BriefText.build(d)
+        val text = lines.joinToString("\n")
+        prefs(ctx).edit().putString("last", "$title\n$text").apply()
+        _ui.value = _ui.value.copy(last = "$title\n$text")
+        notify(ctx, title, text, night)
+        if (prefs(ctx).getBoolean("speak", true)) {
+            val spoken = BriefText.spoken(title, lines)
+            if (com.jjas.tools.phone.voice.VoiceNotes.headphones(ctx)) com.jjas.tools.phone.voice.VoiceNotes.say(ctx, spoken)
+            else prefs(ctx).edit().putString("pending", spoken) // read when the headphones come (3 h)
+                .putLong("pendingUntil", System.currentTimeMillis() + 3 * 3_600_000L).apply()
+        }
+    }
+
+    /** Headphones just connected: if a summary is waiting, read it once. */
+    fun onHeadphones(ctx: Context) {
+        val p = prefs(ctx)
+        val s = p.getString("pending", null) ?: return
+        val until = p.getLong("pendingUntil", 0)
+        p.edit().remove("pending").remove("pendingUntil").apply()
+        if (System.currentTimeMillis() < until && p.getBoolean("speak", true))
+            com.jjas.tools.phone.voice.VoiceNotes.say(ctx, s)
+    }
+
+    private suspend fun gather(ctx: Context, night: Boolean): BriefData {
+        val p = prefs(ctx)
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val midnight = LocalDate.now(zone).atStartOfDay(zone).toInstant()
+
+        val w = withTimeoutOrNull(12_000) { runCatching { weather(ctx, night) }.onFailure { Log.w(TAG, "clima: ${it.message}") }.getOrNull() }
+
+        // Health Connect (Zepp writes sleep and steps there), only if allowed
+        var sleep: Long? = null; var steps: Long? = null
+        runCatching {
+            if (RideSync.available(ctx)) {
+                val hc = RideSync.client(ctx)
+                val granted = hc.permissionController.getGrantedPermissions()
+                if (!night && HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) {
+                    val s = hc.readRecords(ReadRecordsRequest(SleepSessionRecord::class,
+                        TimeRangeFilter.after(Instant.ofEpochMilli(now - 18 * 3_600_000L)))).records
+                    sleep = s.sumOf { (it.endTime.toEpochMilli() - it.startTime.toEpochMilli()) / 60_000 }.takeIf { it > 0 }
+                }
+                if (night && HealthPermission.getReadPermission(StepsRecord::class) in granted) {
+                    steps = hc.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL),
+                        TimeRangeFilter.after(midnight)))[StepsRecord.COUNT_TOTAL]
+                }
+            }
+        }.onFailure { Log.w(TAG, "health: ${it.message}") }
+
+        val rides = ridesFromJson(ctx.getSharedPreferences("rides", Context.MODE_PRIVATE).getString("known", "") ?: "")
+            .filter { it.start >= midnight.toEpochMilli() }
+        val bike = com.jjas.tools.phone.watch.WatchState.bikeLeft(ctx)
+        val bm = ctx.getSystemService(android.os.BatteryManager::class.java)
+        val watchTs = p.getLong("watchBatTs", 0)
+        val card = ctx.getSharedPreferences("micard", Context.MODE_PRIVATE)
+        val cardOk = card.contains("cents") && now - card.getLong("ts", 0) < 30 * 86_400_000L
+        val spendToday = p.getString("spendDay", "") == LocalDate.now(zone).toString()
+
+        return BriefData(
+            night = night,
+            nowTemp = w?.nowTemp, nowCode = w?.nowCode, code = w?.code, max = w?.max, min = w?.min, rain = w?.rain, uv = w?.uv,
+            sleepMin = sleep, steps = steps,
+            bikeKmToday = rides.sumOf { it.km }, ridesToday = rides.size,
+            watchBat = if (now - watchTs < 12 * 3_600_000L) p.getInt("watchBat", -1).takeIf { it >= 0 } else null,
+            watchAgeMin = (now - watchTs) / 60_000,
+            phoneBat = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 },
+            phoneCharging = bm?.isCharging == true,
+            bikePct = bike?.second, bikeKm = bike?.first,
+            cardCents = if (cardOk) card.getInt("cents", 0) else null,
+            spendCents = if (spendToday) p.getLong("spendCents", 0) else 0,
+            spendN = if (spendToday) p.getInt("spendN", 0) else 0,
+        )
+    }
+
+    private data class Weather(val nowTemp: Int?, val nowCode: Int?, val code: Int?, val max: Int?, val min: Int?, val rain: Int?, val uv: Double?)
+
+    /** Open-Meteo (free, no account). Only a position rounded to 0.1° (~10 km) leaves the phone. */
+    private fun weather(ctx: Context, night: Boolean): Weather? {
+        val (lat, lon) = place(ctx) ?: return null
+        val url = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+            "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min," +
+            "precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=2")
+        val c = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 6_000; readTimeout = 6_000 }
+        val body = try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
+        val o = JSONObject(body)
+        val cur = o.optJSONObject("current")
+        val dly = o.getJSONObject("daily")
+        val i = if (night) 1 else 0
+        fun int(k: String) = dly.optJSONArray(k)?.optDouble(i)?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
+        return Weather(
+            cur?.optDouble("temperature_2m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() },
+            cur?.optInt("weather_code", -1)?.takeIf { it >= 0 },
+            int("weather_code"), int("temperature_2m_max"), int("temperature_2m_min"),
+            int("precipitation_probability_max"),
+            dly.optJSONArray("uv_index_max")?.optDouble(i)?.takeIf { !it.isNaN() },
+        )
+    }
+
+    /** Where you are, roughly: last known position (approximate permission) → else the last one we had → else a watch place. */
+    private fun place(ctx: Context): Pair<Double, Double>? {
+        val p = prefs(ctx)
+        fun r(x: Double) = Math.round(x * 10) / 10.0
+        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            val lm = ctx.getSystemService(LocationManager::class.java)
+            val best = runCatching { lm?.getProviders(true).orEmpty().mapNotNull { lm?.getLastKnownLocation(it) }.maxByOrNull { it.time } }.getOrNull()
+            if (best != null) {
+                val at = r(best.latitude) to r(best.longitude)
+                p.edit().putString("at", "${at.first},${at.second}").apply()
+                return at
+            }
+        }
+        p.getString("at", null)?.split(',')?.let { s -> s.getOrNull(1)?.toDoubleOrNull()?.let { return s[0].toDouble() to it } }
+        return com.jjas.tools.phone.watch.WatchState.places.value.firstOrNull()?.let { r(it.lat) to r(it.lon) }
+    }
+
+    private fun notify(ctx: Context, title: String, text: String, night: Boolean) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (!nm.areNotificationsEnabled()) return
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Resumen de la mañana y la noche", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, com.jjas.tools.phone.MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        runCatching {
+            nm.notify(if (night) 4702 else 4701, NotificationCompat.Builder(ctx, CHANNEL)
+                .setSmallIcon(com.jjas.tools.phone.R.mipmap.ic_launcher).setContentTitle(title)
+                .setContentText(text.substringBefore('\n')).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open).setAutoCancel(true).build())
+        }
+    }
+}
+
+/** The alarm (and phone restart / app update: alarms are lost, set them again). */
+class BriefReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        if (i.action == Brief.ACTION) {
+            WorkManager.getInstance(ctx).enqueue(OneTimeWorkRequestBuilder<BriefWorker>()
+                .setInputData(workDataOf("night" to i.getBooleanExtra("night", false))).build())
+        }
+        Brief.schedule(ctx) // the next one
+    }
+}
+
+class BriefWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        runCatching { Brief.run(applicationContext, inputData.getBoolean("night", false)) }.onFailure { Log.w("Brief", "run", it) }
+        return Result.success()
+    }
+}

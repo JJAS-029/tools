@@ -110,7 +110,13 @@ object BalanceServer {
                 path.startsWith("/nota") -> 200 to nota(path)
                 path.startsWith("/lugares") && reqBody.isNotEmpty() -> 200 to (app?.let { com.jjas.tools.phone.watch.WatchState.savePlaces(it, reqBody) } ?: """{"ok":false}""")
                 path.startsWith("/bici") && reqBody.isNotEmpty() -> 200 to (app?.let { com.jjas.tools.phone.watch.WatchState.saveBike(it, reqBody) } ?: """{"ok":false}""")
-                path.startsWith("/pila") -> 200 to phoneBattery()
+                path.startsWith("/pila") -> {
+                    // ?reloj=72: the watch's battery, for the morning/night summary
+                    Regex("""reloj=(\d{1,3})""").find(path)?.groupValues?.get(1)?.toIntOrNull()?.let { lv ->
+                        app?.let { com.jjas.tools.phone.brief.Brief.setWatchBattery(it, lv) }
+                    }
+                    200 to phoneBattery()
+                }
                 path.startsWith("/ping") -> 200 to """{"ok":true}"""
                 else -> 404 to """{"ok":false}"""
             }
