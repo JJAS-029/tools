@@ -10,7 +10,7 @@ import { setPageBrightTime, resetPageBrightTime } from '@zos/display'
 import { store } from '../utils/store'
 import { placesList, savePlace, isSaved, fmtSince } from '../utils/places'
 import { startGps } from '../utils/gps'
-import { sendPlaces, sendBike, retryPlaces } from '../utils/phone'
+import { sendPlaces, sendBike, retryPlaces, phoneRequest } from '../utils/phone'
 import { bikeState, bikeAddTrip, bikeUndo, bikeCharge, bikeNeedsCharge, importRides, fmtWhen, fmtAgo, km, CHARGE_WARN_PCT } from '../utils/bike'
 
 const SYNC = {
@@ -65,7 +65,7 @@ Page(BasePage({
   /** Pide al teléfono las rodadas (lee Health Connect en ese momento) y suma las nuevas. */
   fetchRides(force) {
     this.sync = 'buscando'
-    this.httpRequest({ method: 'get', url: PHONE_RIDES + (force ? '?forzar=1' : ''), timeout: 15000 })
+    phoneRequest(this, { method: 'get', url: PHONE_RIDES + (force ? '?forzar=1' : ''), timeout: 15000 })
       .then((r) => {
         const body = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
         if (r.status !== 200 || !body || !body.ok) { this.sync = 'sin_app'; return }

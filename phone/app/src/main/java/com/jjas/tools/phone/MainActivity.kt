@@ -20,7 +20,6 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
         com.jjas.tools.phone.metro.BalanceServer.start(this) // the Amazfit asks here for rides and the card balance
-        com.jjas.tools.phone.ui.theme.ThemeSync.send(this) // wallpaper colors → watch (only if they changed)
         // The periodic check is scheduled by the first sync that has access (RideSync.sync).
         onReview(intent)
         enableEdgeToEdge()

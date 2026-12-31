@@ -182,7 +182,14 @@ object Brief {
     }
 
     /** Everything for the «Hoy» screen (today's weather and the last-night / today numbers). */
-    suspend fun today(ctx: Context): BriefData = withContext(Dispatchers.IO) { gather(ctx, night = false, screen = true) }
+    suspend fun today(ctx: Context): BriefData = withContext(Dispatchers.IO) {
+        gather(ctx, night = false, screen = true).also { cached = System.currentTimeMillis() to it }
+    }
+
+    /** The last «Hoy» built, so going back to the tab doesn't ask everything again (15 min; ↻ or a money change refresh it). */
+    @Volatile private var cached: Pair<Long, BriefData>? = null
+    fun cachedToday(): BriefData? = cached?.takeIf { System.currentTimeMillis() - it.first < 15 * 60_000L }?.second
+    fun invalidate() { cached = null }
 
     private suspend fun gather(ctx: Context, night: Boolean, screen: Boolean = false): BriefData {
         val p = prefs(ctx)
@@ -233,7 +240,18 @@ object Brief {
         val spendToday = p.getString("spendDay", "") == today.toString()
         val days = runCatching { JSONObject(p.getString("spendDays", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
-        val week = days.keys().asSequence().filter { it >= monday.toString() }.sumOf { days.optLong(it) }
+        var week = days.keys().asSequence().filter { it >= monday.toString() }.sumOf { days.optLong(it) }
+        var spendCents = if (spendToday) p.getLong("spendCents", 0) else 0
+        var spendN = if (spendToday) p.getInt("spendN", 0) else 0
+        // Using Dinero: the same numbers it shows (cash you wrote there + bank notices still to review)
+        runCatching {
+            val db = com.jjas.tools.phone.money.MoneyDb.get(ctx)
+            if (db.accounts().isNotEmpty()) {
+                val (d, n, w) = com.jjas.tools.phone.money.Logic.spent(db.txs(from = monday.toString(), to = today.toString()), db.pending(),
+                    monday.toString(), today.toString(), ZoneId.systemDefault())
+                spendCents = d; spendN = n; week = w
+            }
+        }.onFailure { Log.w(TAG, "dinero: ${it.message}") }
 
         return BriefData(
             night = night,
@@ -246,8 +264,7 @@ object Brief {
             phoneCharging = com.jjas.tools.phone.metro.BalanceServer.charging(ctx),
             bikePct = bike?.second, bikeKm = bike?.first,
             cardCents = if (cardOk) card.getInt("cents", 0) else null,
-            spendCents = if (spendToday) p.getLong("spendCents", 0) else 0,
-            spendN = if (spendToday) p.getInt("spendN", 0) else 0,
+            spendCents = spendCents, spendN = spendN,
             agenda = runCatching { agenda(ctx, if (night) today.plusDays(1) else today, upcoming = screen) }
                 .onFailure { Log.w(TAG, "agenda: ${it.message}") }.getOrDefault(emptyList()),
             aqi = w?.aqi, sunrise = w?.sunrise, sunset = w?.sunset, hours = w?.hours.orEmpty(),

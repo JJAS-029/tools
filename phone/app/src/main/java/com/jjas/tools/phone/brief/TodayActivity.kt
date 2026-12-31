@@ -87,10 +87,14 @@ internal object P {
 @Composable
 internal fun TodayScreen(inTab: Boolean = false) {
     val ctx = LocalContext.current
-    var data by remember { mutableStateOf<BriefData?>(null) }
+    val fresh = remember { Brief.cachedToday() }
+    var data by remember { mutableStateOf(fresh) }
     var tick by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(tick) { loading = true; data = runCatching { Brief.today(ctx) }.getOrNull(); loading = false }
+    var loading by remember { mutableStateOf(fresh == null) }
+    LaunchedEffect(tick) {
+        if (tick == 0 && fresh != null) return@LaunchedEffect   // came back to the tab: what it had is recent
+        loading = true; data = runCatching { Brief.today(ctx) }.getOrNull() ?: data; loading = false
+    }
 
     Box(Modifier.fillMaxSize().background(P.bg)) {
         Column(

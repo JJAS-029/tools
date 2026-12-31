@@ -82,10 +82,11 @@ object MyFinanceImport {
             txs += Tx("mf-" + r.uid, "move", r.from, from, toAccount = to, amountTo = r.to.takeIf { it > 0 && it != r.from },
                 date = r.date.take(10), note = r.comment?.trim().orEmpty(), source = "import")
         }
-        // The backup keeps each account's balance as it is now: the opening is what makes the movements add up to it
+        // The backup keeps each account's balance as it is now: the opening is what makes the movements add up to it.
+        // No saved balance = Gestor shows it as $0 (accounts it zeroed), not the sum of their old movements
         val zero = rawAcc.map { a -> Account(a.uid, a.title.trim(), accountIcon(a.icon), a.color, kindOf(a.icon), 0, !a.ignoreInBalance, a.archived, a.position) }
         val sums = balances(zero, txs)
-        val accounts = zero.zip(rawAcc).map { (a, raw) -> a.copy(opening = (raw.balance ?: sums[a.id] ?: 0) - (sums[a.id] ?: 0)) }
+        val accounts = zero.zip(rawAcc).map { (a, raw) -> a.copy(opening = (raw.balance ?: 0) - (sums[a.id] ?: 0)) }
         return Imported(accounts, cats, txs.sortedWith(compareBy({ it.date }, { it.id })), skipped)
     }
 

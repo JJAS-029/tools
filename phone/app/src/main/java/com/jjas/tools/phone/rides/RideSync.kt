@@ -153,10 +153,3 @@ class RideWorker(ctx: Context, params: androidx.work.WorkerParameters) : android
         return Result.success()
     }
 }
-
-/** The watch says «a bike ride just ended»: read Health Connect soon. */
-class RideAskService : com.google.android.gms.wearable.WearableListenerService() {
-    override fun onMessageReceived(e: com.google.android.gms.wearable.MessageEvent) {
-        if (e.path == ASK_PATH) RideSync.soon(this)
-    }
-}

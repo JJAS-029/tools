@@ -12,7 +12,6 @@ data class PhoneRide(val id: String, val start: Long, val end: Long, val km: Dou
 
 /** The Data Layer path both apps use. */
 const val RIDES_PATH = "/bike/rides"
-const val ASK_PATH = "/bike/ask"
 
 /** Keep the newest rides (the watch skips the ones it already logged). */
 const val MAX_SENT = 30

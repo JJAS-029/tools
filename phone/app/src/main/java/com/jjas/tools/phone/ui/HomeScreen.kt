@@ -64,16 +64,18 @@ fun HomeScreen() {
     // «Revisar» from the night notification: go to Dinero (it opens the review)
     val review by com.jjas.tools.phone.money.MoneyNav.review.collectAsState()
     LaunchedEffect(review) { if (review) tab = 1 }
+    // Each tab keeps its scroll and choices when you come back
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize().background(p.bg)) {
-        when (tab) {
+        saved.SaveableStateProvider(tab) { when (tab) {
             0 -> com.jjas.tools.phone.brief.TodayScreen(inTab = true)
             1 -> com.jjas.tools.phone.money.MoneyScreen()
             2 -> Section("Movilidad") { item { RidesCard() }; item { MiCardCard() }; item { PlacesCard() } }
             else -> Section("Ajustes") {
-                item { BriefCard() }; item { VoiceCard() }; item { BankCard() }
+                item { BriefCard() }; item { WatchKeyCard() }; item { VoiceCard() }; item { BankCard() }
                 item { com.jjas.tools.phone.money.ImportCard {} }
             }
-        }
+        } }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xFF1D1B22)).navigationBarsPadding().padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround) {
             listOf("☀️" to "Hoy", "💳" to "Dinero", "🚲" to "Movilidad", "⚙️" to "Ajustes").forEachIndexed { i, (ic, name) ->
@@ -200,6 +202,35 @@ private fun MiCardCard() {
 }
 
 /** WhatsApp voice notes in the headphones (gym): switch, the two permissions, and a test. */
+/** Link the watch: after this, only the watch gets answers from this app (not other apps on the phone). */
+@Composable
+private fun WatchKeyCard() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val s = com.jjas.tools.phone.metro.BalanceServer
+    var linked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(s.linked(ctx)) }
+    var waiting by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(s.pairing()) }
+    // While waiting, look every second whether the watch took the key
+    LaunchedEffect(waiting) {
+        while (waiting) { kotlinx.coroutines.delay(1000); linked = s.linked(ctx); if (!s.pairing()) waiting = false }
+    }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerHigh) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Reloj", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+            Text(when {
+                waiting -> "Abre la app en el reloj ahora (2 minutos). Se vincula solo."
+                linked -> "Vinculado ✓ Solo tu reloj puede pedirle datos a Al Día (pila, rodadas, saldo, notas)."
+                else -> "Sin vincular: cualquier app del cel podría pedirle datos a Al Día. Vincúlalo una vez."
+            }, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!waiting) androidx.compose.material3.Button(onClick = { if (linked) s.unlink(ctx); s.startPairing(ctx); linked = false; waiting = true }) {
+                    Text(if (linked) "Vincular otra vez" else "Vincular reloj")
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun VoiceCard() {
     val ctx = LocalContext.current

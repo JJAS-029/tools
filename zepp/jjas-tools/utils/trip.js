@@ -2,6 +2,7 @@
 // and the balance the phone app offers on 127.0.0.1:4790 (read from the card by NFC).
 import { set as alarmSet, cancel as alarmCancel } from '@zos/alarm'
 import { store } from './store'
+import { phoneRequest } from './phone'
 import { findRoute, stopsOf, alertMinutes, canPay, crossedLow, FARES } from './metro'
 
 export const PHONE_BALANCE = 'http://127.0.0.1:4790/saldo'
@@ -48,7 +49,7 @@ let lastAsk = 0
 export function refreshBalance(page, force) {
   if (!force && Date.now() - lastAsk < 30000) return Promise.resolve('same')
   lastAsk = Date.now()
-  return page.httpRequest({ method: 'get', url: PHONE_BALANCE, timeout: 5000 })
+  return phoneRequest(page, { method: 'get', url: PHONE_BALANCE, timeout: 5000 })
     .then((r) => {
       const b = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
       if (r.status !== 200 || !b) return 'offline'

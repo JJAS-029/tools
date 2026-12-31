@@ -50,7 +50,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     // Bike rides: Samsung Health → Health Connect → the watch (Data Layer)
     implementation("androidx.health.connect:connect-client:1.1.0")
-    implementation("com.google.android.gms:play-services-wearable:19.0.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")

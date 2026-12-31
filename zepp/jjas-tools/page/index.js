@@ -6,6 +6,7 @@ import { Battery } from '@zos/sensor'
 import { BUILD } from '../utils/build'
 import { makeScreen, C, buzz } from '../utils/ui'
 import { store } from '../utils/store'
+import { phoneRequest } from '../utils/phone'
 import { ordered, move } from '../utils/tools'
 import { ensureService, batteryLines } from '../utils/battery'
 
@@ -30,7 +31,7 @@ Page(BasePage({
     // De paso le dice al cel la pila del reloj (para el resumen de la mañana y la noche)
     let w = ''
     try { w = '?reloj=' + new Battery().getCurrent() } catch (e) {}
-    this.httpRequest({ method: 'get', url: 'http://127.0.0.1:4790/pila' + w, timeout: 6000 })
+    phoneRequest(this, { method: 'get', url: 'http://127.0.0.1:4790/pila' + w, timeout: 6000 })
       .then((r) => {
         const b = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
         if (!b || !b.ok) return

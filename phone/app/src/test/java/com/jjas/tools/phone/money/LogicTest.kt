@@ -2,6 +2,8 @@ package com.jjas.tools.phone.money
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LogicTest {
@@ -72,5 +74,19 @@ class LogicTest {
         val got = Logic.balanceByMonth(acc, txs, ids, "2026-12", 4)
         val want = listOf("2026-09", "2026-10", "2026-11", "2026-12").map { ym -> ym to balances(acc, txs.filter { it.date.take(7) <= ym }).values.sum() }
         assertEquals(want, got)
+    }
+
+    @Test fun searchAndTodaySpending() {
+        val t = Tx("1", "out", 350_50, "a", category = "food", date = "2026-12-30", note = "Tacos con Ana")
+        assertTrue(Logic.matches(t, "tacos", "Comida", "Nu", null))
+        assertTrue(Logic.matches(t, "comida 350", "Comida", "Nu", null))
+        assertTrue(Logic.matches(t, "2026-12", "Comida", "Nu", null))
+        assertFalse(Logic.matches(t, "uber", "Comida", "Nu", null))
+        val zone = java.time.ZoneOffset.UTC
+        val noon = java.time.LocalDate.parse("2026-12-30").atTime(12, 0).toInstant(zone).toEpochMilli()
+        val txs = listOf(t, Tx("2", "out", 100_00, "a", date = "2026-12-29"), Tx("3", "in", 999_00, "a", date = "2026-12-30"),
+            Tx("4", "move", 50_00, "a", toAccount = "b", date = "2026-12-30"))
+        val pend = listOf(Pending(1, "Nu", "p", "out", 20_00, "OXXO", "", noon))
+        assertEquals(Triple(370_50L, 2, 470_50L), Logic.spent(txs, pend, "2026-12-28", "2026-12-30", zone))
     }
 }

@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "JJAS Tools"
 include(":app")
-include(":wear")

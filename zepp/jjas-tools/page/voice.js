@@ -3,6 +3,7 @@
 import { BasePage } from '@zeppos/zml/base-page'
 import { makeScreen, C, toast, buzz } from '../utils/ui'
 import { fmtSince } from '../utils/places'
+import { phoneRequest } from '../utils/phone'
 
 const URL = 'http://127.0.0.1:4790/nota'
 
@@ -22,7 +23,7 @@ Page(BasePage({
     if (this.busy) { if (action) toast('Un momento…'); return }
     if (action) buzz()
     this.busy = true
-    this.httpRequest({ method: 'get', url: URL + action, timeout: 8000 })
+    phoneRequest(this, { method: 'get', url: URL + action, timeout: 8000 })
       .then((r) => {
         const b = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
         if (r.status !== 200 || !b) { this.error = 'sin_app'; return }

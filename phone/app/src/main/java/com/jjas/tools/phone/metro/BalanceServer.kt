@@ -29,6 +29,39 @@ object BalanceServer {
     @Volatile private var running = false
     @Volatile private var app: Context? = null
 
+    // ——— The watch's key ———
+    // Once linked, only whoever has the key (the watch) gets an answer: other apps on the phone don't.
+    // Linking: «Vincular reloj» in Ajustes opens 2 minutes in which /vincular hands the key once.
+    @Volatile private var pairUntil = 0L
+    private fun keyPrefs(ctx: Context) = ctx.getSharedPreferences("server", Context.MODE_PRIVATE)
+    fun linked(ctx: Context) = keyPrefs(ctx).getBoolean("linked", false)
+    fun startPairing(ctx: Context) {
+        val p = keyPrefs(ctx)
+        if (p.getString("key", null) == null) {
+            val b = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+            p.edit().putString("key", b.joinToString("") { "%02x".format(it) }).apply()
+        }
+        pairUntil = System.currentTimeMillis() + 120_000
+        start(ctx)
+    }
+    fun pairing() = System.currentTimeMillis() < pairUntil
+    fun unlink(ctx: Context) { keyPrefs(ctx).edit().clear().apply(); pairUntil = 0 }
+
+    /** null = go on; otherwise the answer (code, body) for a request without the right key. Pure but for the prefs. */
+    private fun guard(ctx: Context, path: String, headers: List<String>): Pair<Int, String>? {
+        val p = keyPrefs(ctx)
+        if (path.startsWith("/vincular")) {
+            val key = p.getString("key", null)
+            if (!pairing() || key == null) return 403 to """{"ok":false,"error":"cerrado"}"""
+            pairUntil = 0
+            p.edit().putBoolean("linked", true).apply()
+            return 200 to """{"ok":true,"key":"$key"}"""
+        }
+        if (!p.getBoolean("linked", false)) return null
+        val sent = headers.firstOrNull { it.startsWith("X-AlDia:", true) }?.substringAfter(':')?.trim()
+        return if (sent != null && sent == p.getString("key", null)) null else 401 to """{"ok":false,"error":"llave"}"""
+    }
+
     /** A card was read: serve its balance for the next 30 min. */
     fun offer(c: Int, t: Long, ctx: Context? = null) {
         cents = c; ts = t; until = System.currentTimeMillis() + LIFE_MS
@@ -106,7 +139,8 @@ object BalanceServer {
             } else ""
             Log.i(TAG, "local server ← $first")
             val path = first.split(' ').getOrNull(1).orEmpty()
-            val (code, body) = when {
+            val denied = app?.let { guard(it, path, headers) }
+            val (code, body) = if (denied != null) denied else when {
                 path.startsWith("/saldo") ->
                     if (System.currentTimeMillis() < until) 200 to """{"ok":true,"cents":$cents,"ts":$ts}"""
                     else 200 to """{"ok":false,"error":"sin_lectura"}"""
@@ -126,7 +160,7 @@ object BalanceServer {
             }
             val bytes = body.toByteArray()
             sock.getOutputStream().apply {
-                write(("HTTP/1.1 $code ${if (code == 200) "OK" else "Not Found"}\r\nContent-Type: application/json; charset=utf-8\r\n" +
+                write(("HTTP/1.1 $code ${when (code) { 200 -> "OK"; 401 -> "Unauthorized"; 403 -> "Forbidden"; else -> "Not Found" }}\r\nContent-Type: application/json; charset=utf-8\r\n" +
                     "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
                 write(bytes); flush()
             }

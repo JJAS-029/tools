@@ -15,6 +15,9 @@ function get(key, fallback) {
 const put = (key, value) => ls.setItem(key, JSON.stringify(value))
 
 export const store = {
+  /** La llave que dio el teléfono al vincular (Ajustes → Reloj en Al Día). */
+  phoneKey: () => get('phoneKey', ''),
+  setPhoneKey: (k) => put('phoneKey', k),
   /** Origin/destination being chosen. */
   sel: () => get('sel', { from: null, to: null }),
   setSel: (s) => put('sel', s),

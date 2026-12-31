@@ -82,6 +82,28 @@ object Logic {
         return accounts.filter { !it.archived && it.name.isNotBlank() }.firstOrNull { plain(it.name).contains(b) || b.contains(plain(it.name)) }?.id
     }
 
+    /**
+     * Spending between two dates (inclusive), counting what you saved in Dinero and the bank notices still waiting
+     * for the night review (so «Hoy» and Dinero say the same). → (cents, how many) for [day] and for the whole range.
+     */
+    fun spent(txs: List<Tx>, pending: List<Pending>, from: String, day: String, zone: java.time.ZoneId): Triple<Long, Int, Long> {
+        val outs = txs.filter { it.type == "out" && it.date >= from && it.date <= day }
+        val waiting = pending.filter { it.type == "out" }.map { java.time.Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate().toString() to it.amount }
+            .filter { (d, _) -> d >= from && d <= day }
+        val today = outs.filter { it.date == day }
+        val waitToday = waiting.filter { it.first == day }
+        return Triple(today.sumOf { it.amount } + waitToday.sumOf { it.second }, today.size + waitToday.size,
+            outs.sumOf { it.amount } + waiting.sumOf { it.second })
+    }
+
+    /** Search in movements: every word must be in the note, category, account(s), the date or the amount («350», «350.50»). */
+    fun matches(t: Tx, query: String, category: String?, account: String?, toAccount: String?): Boolean {
+        val pesos = t.amount / 100; val cents = t.amount % 100
+        val hay = plain(listOfNotNull(t.note, category, account, toAccount, t.date, "$pesos", "%d.%02d".format(pesos, cents),
+            when (t.type) { "out" -> "gasto"; "in" -> "ingreso"; else -> "transferencia" }).joinToString(" "))
+        return plain(query).replace(",", "").split(Regex("\\s+")).filter { it.isNotBlank() }.all { it in hay }
+    }
+
     // ——— Charts ———
 
     data class Month(val ym: String, val income: Long, val spending: Long) { val saved get() = income - spending }

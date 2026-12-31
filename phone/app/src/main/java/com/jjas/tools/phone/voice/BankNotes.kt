@@ -62,6 +62,7 @@ object BankNotes {
         runCatching { com.jjas.tools.phone.brief.Brief.onBank(ctx, pkg, title, text, now) }
         // …and Al Día keeps the movement (store, amount) on the phone until you confirm it at night
         if (collect) com.jjas.tools.phone.money.MoneyDb.capture(ctx, pkg, bank, title, text, now)
+        com.jjas.tools.phone.brief.Brief.invalidate()   // «Hoy» counts it next time
         if (!enabled) return
         val key = pkg + say
         synchronized(this) {

@@ -76,6 +76,9 @@ private data class MoneyState(
     val pending: List<Pending> = emptyList(),
 )
 
+/** What the screen showed last: going back to the tab shows it at once while it reads again. */
+@Volatile private var lastState: MoneyState? = null
+
 /** «Open the night review» from the notification. */
 object MoneyNav { val review = kotlinx.coroutines.flow.MutableStateFlow(false) }
 
@@ -83,15 +86,16 @@ object MoneyNav { val review = kotlinx.coroutines.flow.MutableStateFlow(false) }
 fun MoneyScreen() {
     val ctx = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
-    var st by remember { mutableStateOf(MoneyState()) }
+    var st by remember { mutableStateOf(lastState ?: MoneyState()) }
     LaunchedEffect(version) {
         st = withContext(Dispatchers.IO) {
             val db = MoneyDb.get(ctx)
             val acc = db.accounts(); val txs = db.txs()
             MoneyState(acc, db.categories(), txs, balances(acc, txs), true, db.pending().map { MoneyDb.suggest(ctx, it, acc) })
         }
+        lastState = st
     }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var adding by remember { mutableStateOf(false) }
     var editCat by remember { mutableStateOf<Category?>(null) }
     var newCat by remember { mutableStateOf(false) }
@@ -102,9 +106,10 @@ fun MoneyScreen() {
     var newAcc by remember { mutableStateOf(false) }
     var editTx by remember { mutableStateOf<Tx?>(null) }
     var shown by remember { mutableIntStateOf(400) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     // Writes and the summary off the screen's thread (≈6,000 movements), then read again
-    fun reload() { scope.launch { withContext(Dispatchers.IO) { MoneyDb.refresh(ctx) }; version++ } }
+    fun reload() { com.jjas.tools.phone.brief.Brief.invalidate(); scope.launch { withContext(Dispatchers.IO) { MoneyDb.refresh(ctx) }; version++ } }
     val catById = remember(st) { st.categories.associateBy { it.id } }
     val accById = remember(st) { st.accounts.associateBy { it.id } }
     val today = LocalDate.now()
@@ -142,11 +147,12 @@ fun MoneyScreen() {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2F2A45), Color(0xFF1F1D29)))).padding(16.dp)) {
                     Column {
-                        Text("Total en tus cuentas", color = P.dim, fontSize = 12.sp)
+                        Text("Disponible", color = P.dim, fontSize = 12.sp)
                         Text((if (total < 0) "−" else "") + m(Math.abs(total)), color = P.text, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-                        val all = st.accounts.filter { !it.archived }.sumOf { st.bal[it.id] ?: 0 }
-                        val out = st.accounts.count { !it.archived && !it.inTotal }
-                        if (out > 0) Text("Todo junto: " + (if (all < 0) "−" else "") + m(Math.abs(all)) + " · $out ${if (out == 1) "cuenta fuera" else "cuentas fuera"} del total",
+                        // Balance general: every account, like Gestor de gastos shows it under the total
+                        val all = st.accounts.sumOf { st.bal[it.id] ?: 0 }
+                        val inN = st.accounts.count { !it.archived && it.inTotal }
+                        Text("Balance general: " + (if (all < 0) "−" else "") + m(Math.abs(all)) + " · disponible es ${if (inN == 1) "1 cuenta" else "$inN cuentas"} (👁)",
                             color = P.dim, fontSize = 12.sp)
                         Row(Modifier.padding(top = 8.dp)) {
                             Column(Modifier.weight(1f)) {
@@ -168,7 +174,17 @@ fun MoneyScreen() {
             }
             when (tab) {
                 0 -> {
-                    val byDay = st.txs.take(shown).groupBy { it.date }
+                    item {
+                        OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
+                            placeholder = { Text("Buscar: nota, categoría, cuenta, monto o 2026-11") },
+                            trailingIcon = { if (query.isNotEmpty()) Text("✕", color = P.dim, modifier = Modifier.clip(CircleShape).clickable { query = "" }.padding(12.dp)) })
+                    }
+                    val found = if (query.isBlank()) st.txs else st.txs.filter { Logic.matches(it, query, catById[it.category]?.name, accById[it.account]?.name, accById[it.toAccount]?.name) }
+                    if (query.isNotBlank()) item {
+                        val out = found.filter { it.type == "out" }.sumOf { it.amount }; val inn = found.filter { it.type == "in" }.sumOf { it.amount }
+                        Text("${found.size} movimientos · gastos −${m(out)} · ingresos +${m(inn)}", color = P.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
+                    val byDay = found.take(shown).groupBy { it.date }
                     byDay.forEach { (day, list) ->
                         item(key = "d$day") {
                             val net = list.sumOf { if (it.type == "in") it.amount else if (it.type == "out") -it.amount else 0 }
@@ -179,8 +195,8 @@ fun MoneyScreen() {
                             Card { Column { list.forEach { t -> TxRow(t, catById, accById) { editTx = t } } } }
                         }
                     }
-                    if (st.txs.size > shown) item {
-                        Text("Ver más (llevas ${shown} de ${st.txs.size})", color = P.violet, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                    if (found.size > shown) item {
+                        Text("Ver más (llevas ${shown} de ${found.size})", color = P.violet, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(P.card).clickable { shown += 400 }.padding(horizontal = 18.dp, vertical = 12.dp))
                     }
                 }

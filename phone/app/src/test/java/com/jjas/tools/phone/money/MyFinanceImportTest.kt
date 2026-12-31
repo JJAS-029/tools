@@ -98,6 +98,9 @@ class MyFinanceImportTest {
                 // Same «Total» Gestor de gastos shows: the saved balances of the accounts that count (no figure written here)
                 val expected = src.accounts().filter { !it.removed && !it.ignoreInBalance }.sumOf { it.balance ?: 0 }
                 assertEquals(expected, total)
+                // …and the «all accounts» figure under it (ignored ones too; no saved balance counts as $0)
+                val all = src.accounts().filter { !it.removed }.sumOf { it.balance ?: 0 }
+                assertEquals(all, d.accounts.sumOf { b[it.id] ?: 0 })
                 assertTrue(d.txs.size > 6000)
             }
         } finally { dir.deleteRecursively() }

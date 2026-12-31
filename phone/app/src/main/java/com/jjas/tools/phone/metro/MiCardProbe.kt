@@ -57,7 +57,6 @@ object MiCardProbe {
         }
         lastSent = cents to ts
         _result.value = "Saldo leído: ${"$%.2f".format(cents / 100.0)} · listo para tu reloj (30 min)"
-        sendToWatch(ctx, cents, ts)
     }
 
     /** Calypso: SELECT 1TIC.ICA + SV Get (read-only, no key). Cents, or null. */
@@ -77,24 +76,6 @@ object MiCardProbe {
         } finally { runCatching { iso.close() } }
     }
 
-    /** Data item (the watch gets it even if it connects later); urgent: you're about to ride. */
-    private fun sendToWatch(ctx: android.content.Context, cents: Int, ts: Long) {
-        val req = com.google.android.gms.wearable.PutDataMapRequest.create(CARD_PATH).apply {
-            dataMap.putInt("cents", cents)
-            dataMap.putLong("ts", ts)
-        }.asPutDataRequest().setUrgent()
-        val pesos = "$%.2f".format(cents / 100.0)
-        com.google.android.gms.wearable.Wearable.getDataClient(ctx).putDataItem(req)
-            .addOnSuccessListener { _result.value = "Saldo leído: $pesos · enviado al reloj" }
-            .addOnFailureListener {
-                Log.w(TAG, "data layer: ${it.message}")
-                lastSent = null
-                // No Wear OS watch (the Amazfit asks over 127.0.0.1 instead): not an error.
-                _result.value = "Saldo leído: $pesos · listo para tu Amazfit (30 min)"
-            }
-    }
-
-    const val CARD_PATH = "/metro/card"
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02X".format(it) }
 
