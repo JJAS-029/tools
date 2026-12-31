@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Dinero — maquetas</title>
+<style>
+@font-face { font-family: GSF; src: url("GoogleSansFlex.ttf"); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: GSF, sans-serif; background: #2a2930; padding: 26px; color: #e6e0e9; }
+.grid { display: grid; grid-template-columns: repeat(4, 400px); gap: 26px; }
+.lbl { color: #cac4d0; font-size: 19px; font-weight: 700; text-align: center; margin-bottom: 8px; }
+.phone { width: 400px; height: 860px; border-radius: 36px; overflow: hidden; background: #141218; position: relative; display: flex; flex-direction: column; }
+.body { padding: 16px 14px 90px; display: flex; flex-direction: column; gap: 10px; flex: 1; overflow: hidden; }
+.nav { position: absolute; bottom: 0; left: 0; right: 0; height: 78px; background: #1d1b22; display: flex; justify-content: space-around; align-items: center; }
+.nav div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: #cac4d0; }
+.nav i { font-style: normal; font-size: 18px; width: 56px; height: 30px; border-radius: 16px; display: flex; align-items: center; justify-content: center; }
+.nav .on { color: #e6e0e9; font-weight: 700; } .nav .on i { background: #4a4458; }
+.card { background: #211f26; border-radius: 24px; padding: 15px; }
+.row { display: flex; gap: 10px; align-items: center; } .grow { flex: 1; }
+.small { font-size: 13px; color: #cac4d0; } .tiny { font-size: 11.5px; color: #cac4d0; }
+.h1 { font-size: 28px; font-weight: 700; } .h { font-size: 15px; font-weight: 700; }
+.chip { border-radius: 999px; padding: 7px 13px; font-size: 13px; font-weight: 600; background: #2b2930; color: #cac4d0; }
+.chip.on { background: #d0bcff; color: #381e72; }
+.ic { width: 40px; height: 40px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 19px; flex: none; }
+.tx { display: flex; gap: 12px; align-items: center; padding: 9px 0; }
+.amt { font-weight: 700; font-size: 15px; }
+.neg { color: #ffb4ab; } .pos { color: #a8dab5; }
+.bar { height: 8px; border-radius: 9px; background: #ffffff14; overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 9px; }
+.fab { position: absolute; right: 18px; bottom: 96px; width: 62px; height: 62px; border-radius: 20px; background: #d0bcff; color: #381e72; font-size: 30px; display: flex; align-items: center; justify-content: center; }
+.btn { border-radius: 999px; padding: 11px 18px; font-weight: 700; font-size: 14px; text-align: center; }
+.key { height: 54px; border-radius: 18px; background: #2b2930; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; }
+.sec { font-size: 12.5px; color: #cac4d0; font-weight: 700; margin: 4px 2px 0; }
+</style></head><body>
+<div class="grid">
+
+<!-- 1 Dinero inicio -->
+<div><div class="lbl">1 · Dinero</div><div class="phone"><div class="body">
+  <div class="row"><div class="grow"><div class="small">Diciembre</div><div class="h1">Dinero</div></div><span class="chip">🔍</span></div>
+  <div class="card" style="background:linear-gradient(150deg,#2f2a45,#1f1d29)">
+    <div class="tiny">Total en tus cuentas</div><div style="font-size:38px;font-weight:700;letter-spacing:-1px">$12,480.50</div>
+    <div class="row" style="margin-top:10px"><div class="grow"><div class="tiny">Ingresos del mes</div><div class="pos amt">+$18,200</div></div>
+      <div class="grow"><div class="tiny">Gastos del mes</div><div class="neg amt">−$11,940</div></div></div>
+  </div>
+  <div class="card" style="background:#1e3324">
+    <div class="row"><div class="grow"><div class="h" style="color:#c6efcf">Hoy puedes gastar</div><div style="font-size:28px;font-weight:700;color:#c6efcf">$650</div></div>
+      <div style="text-align:right" class="tiny">de $1,000<br>semana $2,140 / $7,000</div></div>
+    <div class="bar" style="margin-top:10px;background:#a8dab52e"><i style="width:35%;background:#a8dab5"></i></div>
+  </div>
+  <div class="card" style="background:#3a2a22;color:#ffdbcb"><div class="row"><span style="font-size:22px">🔔</span><div class="grow"><div class="h">3 movimientos por revisar</div><div class="tiny" style="color:#ffdbcb">Los tomé de los avisos del banco de hoy</div></div><span class="btn" style="background:#ffb68a;color:#4a1d00;padding:8px 14px">Revisar</span></div></div>
+  <div class="row" style="gap:6px"><span class="chip">Día</span><span class="chip">Semana</span><span class="chip on">Mes</span><span class="chip">Año</span></div>
+  <div class="card"><div class="row" style="align-items:center">
+    <svg width="130" height="130" viewBox="0 0 130 130"><g fill="none" stroke-width="18">
+      <circle cx="65" cy="65" r="48" stroke="#ffb68a" stroke-dasharray="105 302" transform="rotate(-90 65 65)"/>
+      <circle cx="65" cy="65" r="48" stroke="#d0bcff" stroke-dasharray="75 302" stroke-dashoffset="-108" transform="rotate(-90 65 65)"/>
+      <circle cx="65" cy="65" r="48" stroke="#9ecaff" stroke-dasharray="50 302" stroke-dashoffset="-186" transform="rotate(-90 65 65)"/>
+      <circle cx="65" cy="65" r="48" stroke="#a8dab5" stroke-dasharray="35 302" stroke-dashoffset="-239" transform="rotate(-90 65 65)"/>
+      <circle cx="65" cy="65" r="48" stroke="#ffb1c8" stroke-dasharray="22 302" stroke-dashoffset="-277" transform="rotate(-90 65 65)"/></g></svg>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;margin-left:8px">
+      <div><span style="color:#ffb68a">●</span> Comida <b>$4,120</b></div><div><span style="color:#d0bcff">●</span> Transporte <b>$2,980</b></div>
+      <div><span style="color:#9ecaff">●</span> Servicios <b>$1,960</b></div><div><span style="color:#a8dab5">●</span> Bici <b>$1,400</b></div><div><span style="color:#ffb1c8">●</span> Otros <b>$1,480</b></div></div>
+  </div></div>
+</div><div class="fab">+</div>
+<div class="nav"><div><i>☀️</i>Hoy</div><div class="on"><i>💳</i>Dinero</div><div><i>🚲</i>Movilidad</div><div><i>⚙️</i>Ajustes</div></div></div></div>
+
+<!-- 2 Revisión de la noche -->
+<div><div class="lbl">2 · Revisión de la noche</div><div class="phone"><div class="body">
+  <div class="small">Miércoles 30 · 21:00</div><div class="h1">¿Están bien estos?</div>
+  <div class="small">Los saqué de los avisos del banco. Corrige la categoría si hace falta y guárdalos.</div>
+  <div class="card"><div class="tx" style="padding:0"><div class="ic" style="background:#3a2a22">🍔</div><div class="grow"><div class="h">OXXO</div><div class="tiny">Nu · 13:42 · <span style="color:#ffb68a">Comida ▾</span></div></div><div class="amt neg">−$87.50</div></div>
+    <div class="row" style="margin-top:10px;gap:8px"><span class="btn grow" style="background:#2b2930;color:#cac4d0">Descartar</span><span class="btn grow" style="background:#d0bcff;color:#381e72">✓ Guardar</span></div></div>
+  <div class="card"><div class="tx" style="padding:0"><div class="ic" style="background:#2b2f45">🚇</div><div class="grow"><div class="h">Recarga Tarjeta MI</div><div class="tiny">Mercado Pago · 8:10 · <span style="color:#9ecaff">Transporte ▾</span></div></div><div class="amt neg">−$100.00</div></div>
+    <div class="row" style="margin-top:10px;gap:8px"><span class="btn grow" style="background:#2b2930;color:#cac4d0">Descartar</span><span class="btn grow" style="background:#d0bcff;color:#381e72">✓ Guardar</span></div></div>
+  <div class="card"><div class="tx" style="padding:0"><div class="ic" style="background:#1e3324">💼</div><div class="grow"><div class="h">Te depositaron</div><div class="tiny">Santander · 10:05 · <span style="color:#a8dab5">Salario ▾</span></div></div><div class="amt pos">+$7,755.00</div></div>
+    <div class="row" style="margin-top:10px;gap:8px"><span class="btn grow" style="background:#2b2930;color:#cac4d0">Descartar</span><span class="btn grow" style="background:#d0bcff;color:#381e72">✓ Guardar</span></div></div>
+  <div class="row" style="gap:10px;align-items:flex-start"><span style="font-size:18px">💡</span><div class="tiny">La categoría se aprende: la próxima vez que pagues en OXXO ya sale «Comida».</div></div>
+  <span class="btn" style="background:#a8dab5;color:#0f3a1b;margin-top:4px">Guardar los 3</span>
+</div>
+<div class="nav"><div><i>☀️</i>Hoy</div><div class="on"><i>💳</i>Dinero</div><div><i>🚲</i>Movilidad</div><div><i>⚙️</i>Ajustes</div></div></div></div>
+
+<!-- 3 Agregar -->
+<div><div class="lbl">3 · Agregar gasto</div><div class="phone"><div class="body">
+  <div class="row" style="gap:6px"><span class="chip on">Gasto</span><span class="chip">Ingreso</span><span class="chip">Transferencia</span></div>
+  <div style="text-align:center;margin:14px 0 4px"><div style="font-size:52px;font-weight:700;color:#ffb4ab">$87.50</div><div class="tiny">Hoy, 30 dic · toca para cambiar</div></div>
+  <div class="sec">Cuenta</div>
+  <div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip on">💜 Nu</span><span class="chip">💵 Cartera</span><span class="chip">🏦 Santander</span><span class="chip">＋</span></div>
+  <div class="sec">Categoría</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:11.5px">
+    <div><div class="ic" style="margin:0 auto;background:#ffb68a;color:#4a1d00">🍔</div>Comida</div><div><div class="ic" style="margin:0 auto;background:#2b2930">🚇</div>Transporte</div>
+    <div><div class="ic" style="margin:0 auto;background:#2b2930">🚲</div>Bici</div><div><div class="ic" style="margin:0 auto;background:#2b2930">💡</div>Servicios</div></div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px">
+    <div class="key">1</div><div class="key">2</div><div class="key">3</div><div class="key" style="background:#4a4458">⌫</div>
+    <div class="key">4</div><div class="key">5</div><div class="key">6</div><div class="key" style="background:#4a4458">＋</div>
+    <div class="key">7</div><div class="key">8</div><div class="key">9</div><div class="key" style="background:#4a4458">−</div>
+    <div class="key">.</div><div class="key">0</div><div class="key" style="grid-column:span 2;background:#d0bcff;color:#381e72;font-size:17px">Guardar</div>
+  </div>
+  <div class="tiny" style="text-align:center">Nota y etiquetas: desliza hacia arriba</div>
+</div>
+<div class="nav"><div><i>☀️</i>Hoy</div><div class="on"><i>💳</i>Dinero</div><div><i>🚲</i>Movilidad</div><div><i>⚙️</i>Ajustes</div></div></div></div>
+
+<!-- 4 Movimientos -->
+<div><div class="lbl">4 · Movimientos</div><div class="phone"><div class="body">
+  <div class="row"><div class="h1 grow">Movimientos</div><span class="chip">🔍</span><span class="chip">⏷</span></div>
+  <div class="row" style="gap:6px"><span class="chip on">Todos</span><span class="chip">Gastos</span><span class="chip">Ingresos</span><span class="chip">Nu</span></div>
+  <div class="sec">Hoy · −$187.50</div>
+  <div class="card" style="padding:6px 15px">
+    <div class="tx"><div class="ic" style="background:#3a2a22">🍔</div><div class="grow"><div class="h">Comida</div><div class="tiny">OXXO · Nu</div></div><div class="amt neg">−$87.50</div></div>
+    <div class="tx"><div class="ic" style="background:#2b2f45">🚇</div><div class="grow"><div class="h">Transporte</div><div class="tiny">Recarga Tarjeta MI · Mercado Pago</div></div><div class="amt neg">−$100.00</div></div></div>
+  <div class="sec">Ayer · +$7,505.00</div>
+  <div class="card" style="padding:6px 15px">
+    <div class="tx"><div class="ic" style="background:#1e3324">💼</div><div class="grow"><div class="h">Salario</div><div class="tiny">Santander</div></div><div class="amt pos">+$7,755.00</div></div>
+    <div class="tx"><div class="ic" style="background:#2e2a3a">💡</div><div class="grow"><div class="h">Servicios</div><div class="tiny">Luz · Cartera</div></div><div class="amt neg">−$250.00</div></div>
+    <div class="tx"><div class="ic" style="background:#26303a">🔁</div><div class="grow"><div class="h">Transferencia</div><div class="tiny">Santander → Nu</div></div><div class="amt" style="color:#cac4d0">$2,000.00</div></div></div>
+  <div class="sec">Lunes 28 · −$342.00</div>
+  <div class="card" style="padding:6px 15px">
+    <div class="tx"><div class="ic" style="background:#203328">🚲</div><div class="grow"><div class="h">Bici</div><div class="tiny">Cámara y parche · Cartera</div></div><div class="amt neg">−$180.00</div></div>
+    <div class="tx"><div class="ic" style="background:#3a2a22">🍔</div><div class="grow"><div class="h">Comida</div><div class="tiny">Mercado · Nu</div></div><div class="amt neg">−$162.00</div></div></div>
+</div><div class="fab">+</div>
+<div class="nav"><div><i>☀️</i>Hoy</div><div class="on"><i>💳</i>Dinero</div><div><i>🚲</i>Movilidad</div><div><i>⚙️</i>Ajustes</div></div></div></div>
+
+<!-- 5 Cuentas -->
+<div><div class="lbl">5 · Cuentas</div><div class="phone"><div class="body">
+  <div class="h1">Cuentas</div>
+  <div class="card" style="background:linear-gradient(150deg,#2f2a45,#1f1d29)"><div class="tiny">Total</div><div style="font-size:34px;font-weight:700">$12,480.50</div>
+    <div class="row" style="margin-top:8px;gap:8px"><span class="btn grow" style="background:#4a4458;color:#e6e0e9">🔁 Transferir</span><span class="btn grow" style="background:#4a4458;color:#e6e0e9">＋ Cuenta</span></div></div>
+  <div class="sec">Débito y efectivo</div>
+  <div class="card" style="padding:6px 15px">
+    <div class="tx"><div class="ic" style="background:#3b2a55">💜</div><div class="grow"><div class="h">Nu</div><div class="tiny">débito</div></div><div class="amt">$5,210.00</div></div>
+    <div class="tx"><div class="ic" style="background:#4a2222">🏦</div><div class="grow"><div class="h">Santander</div><div class="tiny">nómina</div></div><div class="amt">$6,820.50</div></div>
+    <div class="tx"><div class="ic" style="background:#3a2a22">💵</div><div class="grow"><div class="h">Cartera</div><div class="tiny">efectivo</div></div><div class="amt">$450.00</div></div></div>
+  <div class="sec">Crédito</div>
+  <div class="card" style="padding:6px 15px">
+    <div class="tx"><div class="ic" style="background:#203328">🟢</div><div class="grow"><div class="h">Stori</div><div class="tiny">corte el 5 · paga antes del 25</div><div class="bar" style="margin-top:6px;width:170px"><i style="width:48%;background:#ffb4ab"></i></div></div><div class="amt neg">−$5,778.00</div></div>
+    <div class="tx"><div class="ic" style="background:#2b2f45">🔷</div><div class="grow"><div class="h">Plata</div><div class="tiny">corte el 12</div><div class="bar" style="margin-top:6px;width:170px"><i style="width:72%;background:#ffb4ab"></i></div></div><div class="amt neg">−$10,852.00</div></div></div>
+  <div class="tiny" style="padding:0 4px">Las archivadas y las que no cuentan en el total, abajo.</div>
+</div>
+<div class="nav"><div><i>☀️</i>Hoy</div><div class="on"><i>💳</i>Dinero</div><div><i>🚲</i>Movilidad</div><div><i>⚙️</i>Ajustes</div></div></div></div>
+
+<!-- 6 Gráficas -->
+<div><div class="lbl">6 · Gráficas</div><div class="phone"><div class="body">
+  <div class="h1">Gráficas</div>
+  <div class="row" style="gap:6px"><span class="chip">Semana</span><span class="chip on">Mes</span><span class="chip">Año</span></div>
+  <div class="card"><div class="h">Ingresos y gastos</div>
+    <svg width="350" height="170" style="margin-top:8px"><g>
+      <rect x="10" y="60" width="16" height="90" rx="5" fill="#a8dab5"/><rect x="29" y="80" width="16" height="70" rx="5" fill="#ffb4ab"/>
+      <rect x="68" y="40" width="16" height="110" rx="5" fill="#a8dab5"/><rect x="87" y="70" width="16" height="80" rx="5" fill="#ffb4ab"/>
+      <rect x="126" y="70" width="16" height="80" rx="5" fill="#a8dab5"/><rect x="145" y="50" width="16" height="100" rx="5" fill="#ffb4ab"/>
+      <rect x="184" y="30" width="16" height="120" rx="5" fill="#a8dab5"/><rect x="203" y="75" width="16" height="75" rx="5" fill="#ffb4ab"/>
+      <rect x="242" y="20" width="16" height="130" rx="5" fill="#a8dab5"/><rect x="261" y="60" width="16" height="90" rx="5" fill="#ffb4ab"/>
+      <rect x="300" y="35" width="16" height="115" rx="5" fill="#a8dab5"/><rect x="319" y="55" width="16" height="95" rx="5" fill="#ffb4ab"/></g>
+      <g font-size="11" fill="#cac4d0" font-family="GSF"><text x="12" y="166">jul</text><text x="68" y="166">ago</text><text x="124" y="166">sep</text><text x="184" y="166">oct</text><text x="240" y="166">nov</text><text x="300" y="166">dic</text></g></svg>
+    <div class="row tiny" style="gap:14px"><span><span style="color:#a8dab5">●</span> ingresos</span><span><span style="color:#ffb4ab">●</span> gastos</span><span style="margin-left:auto">ahorro dic <b style="color:#a8dab5">+$6,260</b></span></div></div>
+  <div class="card"><div class="h">Presupuestos del mes</div>
+    <div style="margin-top:10px" class="small">🍔 Comida <span style="float:right">$4,120 / $5,000</span></div><div class="bar" style="margin-top:5px"><i style="width:82%;background:#ffb68a"></i></div>
+    <div style="margin-top:10px" class="small">🚇 Transporte <span style="float:right">$2,980 / $2,500</span></div><div class="bar" style="margin-top:5px"><i style="width:100%;background:#ffb1c8"></i></div>
+    <div style="margin-top:10px" class="small">🎮 Gustos <span style="float:right">$600 / $1,500</span></div><div class="bar" style="margin-top:5px"><i style="width:40%;background:#d0bcff"></i></div></div>
+</div>
+<div class="nav"><div><i>☀️</i>Hoy</div><div class="on"><i>💳</i>Dinero</div><div><i>🚲</i>Movilidad</div><div><i>⚙️</i>Ajustes</div></div></div></div>
+
+<!-- 7 Movilidad -->
+<div><div class="lbl">7 · Movilidad</div><div class="phone"><div class="body">
+  <div class="h1">Movilidad</div>
+  <div class="card"><div class="row"><div class="ic" style="background:#3a2a22">🚲</div><div class="grow"><div class="h">Bici</div><div class="tiny">Pila 60 % · ~30 km</div></div><div class="amt" style="color:#ffb68a">60 %</div></div>
+    <div class="bar" style="margin-top:10px"><i style="width:60%;background:#ffb68a"></i></div>
+    <div class="tiny" style="margin-top:10px">Hoy 18:06 · 9.4 km · 36 min<br>Ayer 8:12 · 7.1 km · 27 min</div></div>
+  <div class="card"><div class="row"><div class="ic" style="background:#2b2f45">🚇</div><div class="grow"><div class="h">Tarjeta MI</div><div class="tiny">leída hace 2 h</div></div><div class="amt">$45.00</div></div><div class="tiny" style="margin-top:8px">9 viajes de Metro · acerca la tarjeta para leerla</div></div>
+  <div class="card"><div class="row"><div class="ic" style="background:#203328">📍</div><div class="grow"><div class="h">Lugares</div><div class="tiny">Bici · hace 40 min · Llaves · ayer</div></div><span class="chip">Mapa</span></div>
+    <div style="height:150px;border-radius:16px;margin-top:10px;background:radial-gradient(circle at 40% 45%,#ffb68a 0 6px,transparent 7px),radial-gradient(circle at 65% 60%,#d0bcff 0 6px,transparent 7px),repeating-linear-gradient(35deg,#24222a 0 18px,#2a2830 18px 20px)"></div></div>
+</div>
+<div class="nav"><div><i>☀️</i>Hoy</div><div><i>💳</i>Dinero</div><div class="on"><i>🚲</i>Movilidad</div><div><i>⚙️</i>Ajustes</div></div></div></div>
+
+<!-- 8 Reloj -->
+<div><div class="lbl">8 · En el reloj</div>
+<div style="display:flex;flex-direction:column;gap:22px;align-items:center;padding-top:10px">
+  <div style="width:300px;height:357px;border-radius:70px;background:#000;border:8px solid #3a3940;padding:26px 22px;display:flex;flex-direction:column;gap:10px">
+    <div style="text-align:center;font-size:14px;color:#cac4d0">Dinero</div>
+    <div style="text-align:center"><div style="font-size:13px;color:#a8dab5">Puedes gastar hoy</div><div style="font-size:44px;font-weight:700;color:#c6efcf">$650</div></div>
+    <div class="bar" style="background:#a8dab52e"><i style="width:35%;background:#a8dab5"></i></div>
+    <div style="display:flex;gap:8px;margin-top:6px"><div class="btn grow" style="background:#d0bcff;color:#381e72;font-size:15px">＋ Gasto</div></div>
+    <div style="text-align:center;font-size:12px;color:#cac4d0">3 por revisar en el cel</div>
+  </div>
+  <div style="width:300px;height:357px;border-radius:70px;background:#000;border:8px solid #3a3940;padding:26px 18px;display:flex;flex-direction:column;gap:8px">
+    <div style="text-align:center;font-size:30px;font-weight:700;color:#ffb4ab">$87</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:11px;color:#cac4d0">
+      <div><div class="ic" style="margin:0 auto;background:#ffb68a">🍔</div>Comida</div><div><div class="ic" style="margin:0 auto;background:#2b2930">🚇</div>Transp.</div><div><div class="ic" style="margin:0 auto;background:#2b2930">🚲</div>Bici</div>
+      <div><div class="ic" style="margin:0 auto;background:#2b2930">💡</div>Servicios</div><div><div class="ic" style="margin:0 auto;background:#2b2930">🎮</div>Gustos</div><div><div class="ic" style="margin:0 auto;background:#2b2930">⋯</div>Más</div></div>
+    <div class="btn" style="background:#a8dab5;color:#0f3a1b;margin-top:4px">Guardar · Cartera</div>
+  </div>
+</div></div>
+
+</div></body></html>
