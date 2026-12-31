@@ -42,3 +42,7 @@ __pycache__/
 
 # Capturas sin procesar del Previewer
 docs/store/raw/
+
+# Datos personales de gastos y capturas de referencia: solo en esta compu, nunca al repo
+/datos/
+/referencia/
