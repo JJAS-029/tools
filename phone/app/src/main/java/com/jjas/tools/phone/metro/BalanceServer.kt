@@ -147,13 +147,41 @@ object BalanceServer {
         return false
     }
 
+    /** Samsung can answer isCharging=false while plugged in and charging: ask the system's battery notice too. */
+    fun charging(ctx: android.content.Context): Boolean {
+        val bm = ctx.getSystemService(android.os.BatteryManager::class.java)
+        if (bm?.isCharging == true) return true
+        val st = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return false
+        val status = st.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+        val plugged = st.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+        return status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+            (plugged && status != android.os.BatteryManager.BATTERY_STATUS_DISCHARGING && status != android.os.BatteryManager.BATTERY_STATUS_NOT_CHARGING &&
+                status != android.os.BatteryManager.BATTERY_STATUS_FULL)
+    }
+
+    /** When Android doesn't say: what's missing (µAh) over what's coming in (µA). -1 if it can't tell. */
+    private fun estimateFullMin(bm: android.os.BatteryManager, lv: Int): Long {
+        val counter = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER).toLong()
+        val now = Math.abs(bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE).toLong())
+            .takeIf { it > 50 } ?: Math.abs(bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).toLong())
+        if (counter <= 0 || lv !in 1..99 || now < 50) return -1
+        // Some phones give mA instead of µA
+        val current = if (now < 10_000) now * 1000 else now
+        val missing = counter * (100 - lv) / lv
+        // The last part (after ~80 %) goes slower: count it as half speed
+        val slow = if (lv < 80) counter * 20 / lv else missing
+        val fast = missing - slow
+        return ((fast + slow * 2) * 60 / current).takeIf { it in 1..1440 } ?: -1
+    }
+
     private fun phoneBattery(): String {
         val ctx = app ?: return """{"ok":false}"""
         val bm = ctx.getSystemService(android.os.BatteryManager::class.java) ?: return """{"ok":false}"""
         val lv = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: return """{"ok":false}"""
-        val charging = bm.isCharging
-        val full = if (charging) bm.computeChargeTimeRemaining() else -1L
+        val charging = charging(ctx)
+        var fullMin = if (charging) bm.computeChargeTimeRemaining().takeIf { it > 0 }?.let { it / 60_000 } ?: -1L else -1L
+        if (charging && fullMin < 0) fullMin = estimateFullMin(bm, lv)
         return org.json.JSONObject().put("ok", true).put("lv", lv).put("charging", charging)
-            .put("fullMin", if (full > 0) full / 60_000 else -1).toString()
+            .put("fullMin", fullMin).toString()
     }
 }

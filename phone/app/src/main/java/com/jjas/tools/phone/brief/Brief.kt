@@ -243,7 +243,7 @@ object Brief {
             watchBat = if (now - watchTs < 12 * 3_600_000L) p.getInt("watchBat", -1).takeIf { it >= 0 } else null,
             watchAgeMin = (now - watchTs) / 60_000,
             phoneBat = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 },
-            phoneCharging = bm?.isCharging == true,
+            phoneCharging = com.jjas.tools.phone.metro.BalanceServer.charging(ctx),
             bikePct = bike?.second, bikeKm = bike?.first,
             cardCents = if (cardOk) card.getInt("cents", 0) else null,
             spendCents = if (spendToday) p.getLong("spendCents", 0) else 0,
