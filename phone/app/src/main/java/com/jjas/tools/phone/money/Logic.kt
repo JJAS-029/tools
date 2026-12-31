@@ -106,12 +106,18 @@ object Logic {
 
     // ——— Charts ———
 
+    /**
+     * Counts as income or spending of the month: has a category. Without one they're usually balance adjustments
+     * (Gestor de gastos: moving savings around shows up as huge «gastos» with no category); transfers never count.
+     */
+    fun counts(t: Tx) = t.type != "move" && t.category != null
+
     data class Month(val ym: String, val income: Long, val spending: Long) { val saved get() = income - spending }
 
     /** Last [n] months (oldest first) of income and spending; transfers don't count. */
     fun months(txs: List<Tx>, lastYm: String, n: Int): List<Month> {
         val yms = generateSequence(lastYm) { prevYm(it) }.take(n).toList().reversed()
-        val by = txs.filter { it.type != "move" }.groupBy { it.date.take(7) }
+        val by = txs.filter { counts(it) }.groupBy { it.date.take(7) }
         return yms.map { ym ->
             val l = by[ym].orEmpty()
             Month(ym, l.filter { it.type == "in" }.sumOf { it.amount }, l.filter { it.type == "out" }.sumOf { it.amount })
@@ -145,7 +151,7 @@ object Logic {
 
     /** Spending of a month by category, biggest first, the rest together as «Otros». */
     fun byCategory(txs: List<Tx>, ym: String, top: Int = 5): List<Pair<String?, Long>> {
-        val l = txs.filter { it.type == "out" && it.date.startsWith(ym) }.groupBy { it.category }
+        val l = txs.filter { it.type == "out" && counts(it) && it.date.startsWith(ym) }.groupBy { it.category }
             .map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second }
         if (l.size <= top) return l
         return l.take(top) + (OTHERS to l.drop(top).sumOf { it.second })

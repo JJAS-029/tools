@@ -109,7 +109,10 @@ fun MoneyScreen() {
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     // Writes and the summary off the screen's thread (≈6,000 movements), then read again
-    fun reload() { com.jjas.tools.phone.brief.Brief.invalidate(); scope.launch { withContext(Dispatchers.IO) { MoneyDb.refresh(ctx) }; version++ } }
+    fun reload() {
+        com.jjas.tools.phone.brief.Brief.invalidate()
+        scope.launch { withContext(Dispatchers.IO) { MoneyDb.refresh(ctx); com.jjas.tools.phone.brief.HoyWidget.update(ctx) }; version++ }
+    }
     val catById = remember(st) { st.categories.associateBy { it.id } }
     val accById = remember(st) { st.accounts.associateBy { it.id } }
     val today = LocalDate.now()
@@ -157,13 +160,18 @@ fun MoneyScreen() {
                         Row(Modifier.padding(top = 8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text("Ingresos del mes", color = P.dim, fontSize = 12.sp)
-                                Text("+" + m(monthTx.filter { it.type == "in" }.sumOf { it.amount }), color = P.green, fontWeight = FontWeight.Bold)
+                                Text("+" + m(monthTx.filter { it.type == "in" && Logic.counts(it) }.sumOf { it.amount }), color = P.green, fontWeight = FontWeight.Bold)
                             }
                             Column(Modifier.weight(1f)) {
                                 Text("Gastos del mes", color = P.dim, fontSize = 12.sp)
-                                Text("−" + m(monthTx.filter { it.type == "out" }.sumOf { it.amount }), color = P.red, fontWeight = FontWeight.Bold)
+                                Text("−" + m(monthTx.filter { it.type == "out" && Logic.counts(it) }.sumOf { it.amount }), color = P.red, fontWeight = FontWeight.Bold)
                             }
                         }
+                        // What was left out (no category: adjustments), so it doesn't look lost
+                        val loose = monthTx.filter { it.type != "move" && it.category == null }
+                        if (loose.isNotEmpty()) Text("Sin categoría (no cuentan): +" + m(loose.filter { it.type == "in" }.sumOf { it.amount }) +
+                            " / −" + m(loose.filter { it.type == "out" }.sumOf { it.amount }) + " · búscalos con «sin categoría»",
+                            color = P.dim, fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }
@@ -179,7 +187,7 @@ fun MoneyScreen() {
                             placeholder = { Text("Buscar: nota, categoría, cuenta, monto o 2026-11") },
                             trailingIcon = { if (query.isNotEmpty()) Text("✕", color = P.dim, modifier = Modifier.clip(CircleShape).clickable { query = "" }.padding(12.dp)) })
                     }
-                    val found = if (query.isBlank()) st.txs else st.txs.filter { Logic.matches(it, query, catById[it.category]?.name, accById[it.account]?.name, accById[it.toAccount]?.name) }
+                    val found = if (query.isBlank()) st.txs else st.txs.filter { Logic.matches(it, query, catById[it.category]?.name ?: if (it.type != "move") "sin categoría" else null, accById[it.account]?.name, accById[it.toAccount]?.name) }
                     if (query.isNotBlank()) item {
                         val out = found.filter { it.type == "out" }.sumOf { it.amount }; val inn = found.filter { it.type == "in" }.sumOf { it.amount }
                         Text("${found.size} movimientos · gastos −${m(out)} · ingresos +${m(inn)}", color = P.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))

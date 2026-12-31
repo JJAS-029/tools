@@ -24,6 +24,7 @@ import androidx.work.workDataOf
 import com.jjas.tools.phone.rides.RideSync
 import com.jjas.tools.phone.rides.ridesFromJson
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -158,6 +159,7 @@ object Brief {
     /** Gathers, shows and (with headphones) reads the summary. */
     suspend fun run(ctx: Context, night: Boolean) = withContext(Dispatchers.IO) {
         val d = gather(ctx, night)
+        runCatching { HoyWidget.save(ctx, d) }
         val (title, lines) = BriefText.build(d)
         val text = lines.joinToString("\n")
         prefs(ctx).edit().putString("last", "$title\n$text").apply()
@@ -183,7 +185,7 @@ object Brief {
 
     /** Everything for the «Hoy» screen (today's weather and the last-night / today numbers). */
     suspend fun today(ctx: Context): BriefData = withContext(Dispatchers.IO) {
-        gather(ctx, night = false, screen = true).also { cached = System.currentTimeMillis() to it }
+        gather(ctx, night = false, screen = true).also { cached = System.currentTimeMillis() to it; HoyWidget.save(ctx, it) }
     }
 
     /** The last «Hoy» built, so going back to the tab doesn't ask everything again (15 min; ↻ or a money change refresh it). */
@@ -198,7 +200,12 @@ object Brief {
         val today = LocalDate.now(zone)
         val midnight = today.atStartOfDay(zone).toInstant()
 
-        val w = withTimeoutOrNull(12_000) { runCatching { weather(ctx, night) }.onFailure { Log.w(TAG, "clima: ${it.message}") }.getOrNull() }
+        // The weather (position + internet) is the slow part: it goes at the same time as the rest, and a recent one is reused
+        val wJob = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
+            lastWeather?.takeIf { it.first == night && now - it.second < 20 * 60_000L }?.third
+                ?: withTimeoutOrNull(12_000) { runCatching { weather(ctx, night) }.onFailure { Log.w(TAG, "clima: ${it.message}") }.getOrNull() }
+                    ?.also { lastWeather = Triple(night, now, it) }
+        }
 
         // Health Connect (Zepp writes sleep and steps there), only if allowed. Week = the 7 days before today.
         var sleep: Long? = null; var steps: Long? = null; var sleepAvg: Long? = null; var stepsAvg: Long? = null
@@ -228,6 +235,7 @@ object Brief {
         if (!night && !screen) steps = null      // the morning text doesn't need them
         if (night) sleep = null
 
+        val w = wJob.await()
         val rides = ridesFromJson(ctx.getSharedPreferences("rides", Context.MODE_PRIVATE).getString("known", "") ?: "")
             .filter { it.start >= midnight.toEpochMilli() }
         val bike = com.jjas.tools.phone.watch.WatchState.bikeLeft(ctx)
@@ -327,8 +335,17 @@ object Brief {
     }
 
     /** Open-Meteo (free, no account). Only a position rounded to 0.1° (~10 km) leaves the phone. */
+    @Volatile private var lastWeather: Triple<Boolean, Long, Weather>? = null
+
     private fun weather(ctx: Context, night: Boolean): Weather? {
         val (lat, lon) = place(ctx) ?: return null
+        // Air quality (its own free service from the same people) at the same time as the forecast; not at night (not shown)
+        val aqiF = if (night) null else java.util.concurrent.CompletableFuture.supplyAsync {
+            runCatching {
+                get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi")
+                    .optJSONObject("current")?.optDouble("us_aqi")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
+            }.getOrNull()
+        }
         val o = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min," +
             "precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,precipitation_probability" +
@@ -346,11 +363,7 @@ object Brief {
                 Hour(t.getString(k).substringAfter('T').take(2).toInt(), Math.round(temp).toInt(), pr?.optInt(k) ?: 0)
             }
         }.orEmpty()
-        // Air quality: its own free service from the same people
-        val aqi = if (night) null else runCatching { // at night it isn't shown: don't ask
-            get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi")
-                .optJSONObject("current")?.optDouble("us_aqi")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
-        }.getOrNull()
+        val aqi = runCatching { aqiF?.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
         return Weather(
             cur?.optDouble("temperature_2m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() },
             cur?.optInt("weather_code", -1)?.takeIf { it >= 0 },
@@ -371,7 +384,7 @@ object Brief {
             val lm = ctx.getSystemService(LocationManager::class.java)
             var best = runCatching { lm?.getProviders(true).orEmpty().mapNotNull { lm?.getLastKnownLocation(it) }.maxByOrNull { it.time } }.getOrNull()
             // Nobody asked for the position lately: ask for one now (approximate, 8 s at most)
-            if ((best == null || System.currentTimeMillis() - best.time > 3 * 3_600_000L) && lm != null) runCatching {
+            if ((best == null || System.currentTimeMillis() - best.time > 12 * 3_600_000L) && lm != null) runCatching {
                 val prov = listOf("fused", LocationManager.NETWORK_PROVIDER).firstOrNull { lm.isProviderEnabled(it) } // ~10 km is enough: no GPS
                 if (prov != null && android.os.Build.VERSION.SDK_INT >= 30) {
                     val latch = java.util.concurrent.CountDownLatch(1)

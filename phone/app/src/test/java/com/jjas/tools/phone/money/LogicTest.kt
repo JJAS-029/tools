@@ -34,7 +34,7 @@ class LogicTest {
 
     @Test fun charts() {
         val txs = listOf(
-            Tx("a", "in", 1000_00, "s", date = "2026-11-02"), Tx("b", "out", 400_00, "s", date = "2026-11-10", category = "food"),
+            Tx("a", "in", 1000_00, "s", date = "2026-11-02", category = "pay"), Tx("b", "out", 400_00, "s", date = "2026-11-10", category = "food"),
             Tx("c", "out", 100_00, "s", date = "2026-12-01", category = "food"), Tx("d", "out", 50_00, "s", date = "2026-12-02", category = "bus"),
             Tx("e", "move", 300_00, "s", toAccount = "save", date = "2026-12-03"),
         )

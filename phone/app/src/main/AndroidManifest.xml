@@ -91,6 +91,13 @@
         <activity android:name=".brief.TodayActivity" android:exported="false" android:label="Hoy"
             android:theme="@style/Theme.JJASTools" />
         <!-- Resumen de la mañana y la noche (alarma, y reprogramar tras reiniciar o actualizar) -->
+        <!-- Widget «Hoy» en la pantalla de inicio -->
+        <receiver android:name=".brief.HoyWidget" android:exported="false" android:label="Al Día · Hoy">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_hoy_info" />
+        </receiver>
         <receiver android:name=".brief.BriefReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Al Día</string>
+    <string name="widget_hoy">Hoy: clima, lo que puedes gastar y tus pilas</string>
 </resources>
