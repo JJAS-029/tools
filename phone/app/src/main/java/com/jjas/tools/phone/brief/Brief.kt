@@ -202,9 +202,10 @@ object Brief {
 
         // The weather (position + internet) is the slow part: it goes at the same time as the rest, and a recent one is reused
         val wJob = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
-            lastWeather?.takeIf { it.first == night && now - it.second < 20 * 60_000L }?.third
-                ?: withTimeoutOrNull(12_000) { runCatching { weather(ctx, night) }.onFailure { Log.w(TAG, "clima: ${it.message}") }.getOrNull() }
-                    ?.also { lastWeather = Triple(night, now, it) }
+            lastWeather?.takeIf { it.first == night && now - it.second < 20 * 60_000L }?.let { 0L to it.third }
+                ?: withTimeoutOrNull(14_000) { runCatching { weather(ctx, night) }.onFailure { Log.w(TAG, "clima: ${it.message}") }.getOrNull() }
+                    ?.also { lastWeather = Triple(night, now, it); keepWeather(ctx, night, it) }?.let { 0L to it }
+                ?: keptWeather(ctx, night)   // the service didn't answer: the last one that came, with its age
         }
 
         // Health Connect (Zepp writes sleep and steps there), only if allowed. Week = the 7 days before today.
@@ -235,7 +236,7 @@ object Brief {
         if (!night && !screen) steps = null      // the morning text doesn't need them
         if (night) sleep = null
 
-        val w = wJob.await()
+        val (weatherAge, w) = wJob.await() ?: (null to null)
         val rides = ridesFromJson(ctx.getSharedPreferences("rides", Context.MODE_PRIVATE).getString("known", "") ?: "")
             .filter { it.start >= midnight.toEpochMilli() }
         val bike = com.jjas.tools.phone.watch.WatchState.bikeLeft(ctx)
@@ -275,6 +276,7 @@ object Brief {
             spendCents = spendCents, spendN = spendN,
             agenda = runCatching { agenda(ctx, if (night) today.plusDays(1) else today, upcoming = screen) }
                 .onFailure { Log.w(TAG, "agenda: ${it.message}") }.getOrDefault(emptyList()),
+            weatherAgeMin = weatherAge?.takeIf { it >= 30 },
             aqi = w?.aqi, sunrise = w?.sunrise, sunset = w?.sunset, hours = w?.hours.orEmpty(),
             sleepAvgMin = sleepAvg, stepsAvg = stepsAvg,
             weekSpendCents = week, limitCents = p.getLong("limitCents", 0),
@@ -329,10 +331,39 @@ object Brief {
     private data class Weather(val nowTemp: Int?, val nowCode: Int?, val code: Int?, val max: Int?, val min: Int?, val rain: Int?, val uv: Double?,
                                val hours: List<Hour>, val sunrise: String?, val sunset: String?, val aqi: Int?)
 
+    /** One retry: sometimes the first connection to the weather service doesn't go through. */
     private fun get(url: String): JSONObject {
-        val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 6_000; readTimeout = 6_000 }
-        return JSONObject(try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() })
+        var last: Exception? = null
+        repeat(2) {
+            try {
+                val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 4_000; readTimeout = 6_000 }
+                return JSONObject(try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() })
+            } catch (e: Exception) { last = e }
+        }
+        throw last ?: IllegalStateException("sin respuesta")
     }
+
+    /** The last weather that did arrive, kept on the phone (up to 6 h): shown with its age when the service doesn't answer. */
+    private fun keepWeather(ctx: Context, night: Boolean, w: Weather) {
+        val o = JSONObject().put("ts", System.currentTimeMillis()).put("night", night)
+        w.nowTemp?.let { o.put("nowTemp", it) }; w.nowCode?.let { o.put("nowCode", it) }; w.code?.let { o.put("code", it) }
+        w.max?.let { o.put("max", it) }; w.min?.let { o.put("min", it) }; w.rain?.let { o.put("rain", it) }; w.uv?.let { o.put("uv", it) }
+        w.sunrise?.let { o.put("sunrise", it) }; w.sunset?.let { o.put("sunset", it) }; w.aqi?.let { o.put("aqi", it) }
+        o.put("hours", org.json.JSONArray(w.hours.map { org.json.JSONArray(listOf(it.hour, it.temp, it.rain)) }))
+        prefs(ctx).edit().putString("lastWeather", o.toString()).apply()
+    }
+
+    private fun keptWeather(ctx: Context, night: Boolean): Pair<Long, Weather>? = runCatching {
+        val o = JSONObject(prefs(ctx).getString("lastWeather", null) ?: return null)
+        val age = System.currentTimeMillis() - o.getLong("ts")
+        if (age > 6 * 3_600_000L || o.optBoolean("night") != night) return null
+        fun i(k: String) = if (o.has(k)) o.getInt(k) else null
+        fun s(k: String) = if (o.has(k)) o.getString(k) else null
+        val hours = o.optJSONArray("hours")?.let { a -> (0 until a.length()).map { a.getJSONArray(it).let { h -> Hour(h.getInt(0), h.getInt(1), h.getInt(2)) } } }.orEmpty()
+            .filter { it.hour > java.time.LocalTime.now().hour || age < 3_600_000L }
+        age / 60_000 to Weather(i("nowTemp"), i("nowCode"), i("code"), i("max"), i("min"), i("rain"), if (o.has("uv")) o.getDouble("uv") else null,
+            hours, s("sunrise"), s("sunset"), i("aqi"))
+    }.getOrNull()
 
     /** Open-Meteo (free, no account). Only a position rounded to 0.1° (~10 km) leaves the phone. */
     @Volatile private var lastWeather: Triple<Boolean, Long, Weather>? = null

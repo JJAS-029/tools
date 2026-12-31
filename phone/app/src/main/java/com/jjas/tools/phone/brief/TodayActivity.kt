@@ -1,5 +1,6 @@
 package com.jjas.tools.phone.brief
 
+import androidx.compose.animation.core.animateFloat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -217,6 +218,10 @@ private fun Weather(d: BriefData) {
                 d.uv?.takeIf { LocalTime.now().hour in 6..17 }?.let { u ->  val v = Math.round(u).toInt(); Chip("UV $v" + when { v >= 8 -> " muy alto"; v >= 6 -> " alto"; else -> "" }, if (v >= 8) P.peach else fg) }
             }
             if (d.sunrise != null && d.sunset != null) Row(Modifier.padding(top = 6.dp)) { Chip("Sale el sol ${d.sunrise} · se mete ${d.sunset}", fg) }
+            d.weatherAgeMin?.let { a ->
+                Text("Clima de hace " + (if (a < 60) "$a min" else "${a / 60} h") + ": el servicio no respondió. Toca ↻ para intentar.",
+                    color = fg.copy(alpha = .75f), fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp))
+            }
         }
     }
 }
@@ -261,7 +266,7 @@ private fun Agenda(items: List<String>) {
     }
 }
 
-private data class Ring(val name: String, val pct: Int, val color: Color, val note: String)
+private data class Ring(val name: String, val pct: Int, val color: Color, val note: String, val moving: Boolean = false)
 
 @Composable
 private fun Batteries(d: BriefData, refresh: () -> Unit) {
@@ -269,7 +274,7 @@ private fun Batteries(d: BriefData, refresh: () -> Unit) {
     val low = { p: Int, c: Color -> if (p <= 20) P.pink else c }
     val rings = buildList {
         d.watchBat?.let { add(Ring("Reloj", it, low(it, P.violet), if ((d.watchAgeMin ?: 0) > 90) "hace ${(d.watchAgeMin ?: 0) / 60} h" else "")) }
-        d.phoneBat?.let { add(Ring("Cel", it, low(it, P.green), if (d.phoneCharging) "cargando" else "")) }
+        d.phoneBat?.let { add(Ring("Cel", it, low(it, P.green), if (d.phoneCharging) "cargando" else "", moving = d.phoneCharging)) }
         d.bikePct?.let { add(Ring("Bici", it, low(it, P.peach), d.bikeKm?.let { k -> "~$k km" } ?: "")) }
         d.earBat?.let { add(Ring("Audífonos", it, low(it, P.blue), if ((d.earAgeMin ?: 0) > 30) "hace ${agoText(d.earAgeMin ?: 0)}" else "")) }
     }
@@ -283,14 +288,20 @@ private fun Batteries(d: BriefData, refresh: () -> Unit) {
         Column {
             Text("Pilas", color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                // The wave moves only on what's charging (nothing to animate otherwise)
+                val anyMoving = rings.any { it.moving }
+                val phase = if (anyMoving) androidx.compose.animation.core.rememberInfiniteTransition(label = "ola").animateFloat(0f, (2 * Math.PI).toFloat(),
+                    androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)),
+                    label = "fase").value else 0f
                 Canvas(Modifier.size(170.dp)) {
-                    val stroke = 11.dp.toPx(); val gap = 15.dp.toPx()
+                    val stroke = 9.dp.toPx(); val gap = 16.dp.toPx(); val amp = 2.2.dp.toPx(); val wave = 15.dp.toPx()
                     rings.forEachIndexed { i, r ->
-                        val rad = size.minDimension / 2 - stroke / 2 - i * gap
+                        val rad = size.minDimension / 2 - stroke / 2 - amp - i * gap
                         if (rad <= stroke) return@forEachIndexed
                         val tl = Offset(center.x - rad, center.y - rad); val sz = Size(rad * 2, rad * 2)
-                        drawArc(r.color.copy(alpha = .18f), 0f, 360f, false, tl, sz, style = Stroke(stroke))
-                        drawArc(r.color, -90f, 360f * r.pct / 100f * anim.value, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
+                        // Track: thin and visible; the charge: thick and wavy (Material 3 Expressive)
+                        drawArc(r.color.copy(alpha = if (P.dark) .30f else .28f), 0f, 360f, false, tl, sz, style = Stroke(stroke * .45f))
+                        wavyArc(r.color, rad, 360f * r.pct / 100f * anim.value, stroke, amp, wave, if (r.moving) phase else 0f)
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -384,4 +395,22 @@ private fun Money(d: BriefData, changed: () -> Unit) {
             dismissButton = { TextButton(onClick = { edit = false }) { Text("Cancelar") } },
         )
     }
+}
+
+/** An arc from 12 o'clock, clockwise, whose radius goes up and down like a wave ([amp] high, one bump every [wave] px). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.wavyArc(color: Color, rad: Float, sweep: Float, stroke: Float, amp: Float, wave: Float, phase: Float) {
+    if (sweep <= 0.5f) return
+    val len = (2 * Math.PI * rad * sweep / 360f).toFloat()
+    val steps = (len / 2f).toInt().coerceIn(12, 720)
+    val path = androidx.compose.ui.graphics.Path()
+    for (k in 0..steps) {
+        val f = k / steps.toFloat()
+        val a = Math.toRadians((-90f + sweep * f).toDouble())
+        // Calm at both ends so the round caps sit on the circle
+        val ease = minOf(1f, f * len / wave, (1 - f) * len / wave)
+        val r = rad + amp * ease * kotlin.math.sin(2 * Math.PI * f * len / wave - phase).toFloat()
+        val x = center.x + r * kotlin.math.cos(a).toFloat(); val y = center.y + r * kotlin.math.sin(a).toFloat()
+        if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
 }

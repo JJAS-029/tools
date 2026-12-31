@@ -27,6 +27,8 @@ data class BriefData(
     val hours: List<Hour> = emptyList(),          // next hours, every 3
     val sleepAvgMin: Long? = null, val stepsAvg: Long? = null,
     val weekSpendCents: Long = 0, val limitCents: Long = 0,
+    /** The weather is an old one (the service didn't answer): how many minutes ago it came. */
+    val weatherAgeMin: Long? = null,
     val earBat: Int? = null, val earAgeMin: Long? = null,
     /** Movements from bank notices waiting for the night review in Al Día. */
     val pendingN: Int = 0,
