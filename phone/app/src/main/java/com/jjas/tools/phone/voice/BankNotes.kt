@@ -32,7 +32,19 @@ object BankNotes {
     @Volatile var enabled = true
         private set
 
-    fun load(ctx: Context) { enabled = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true) }
+    /** Keep each movement for Al Día's night review (separate from reading them aloud). */
+    @Volatile var collect = true
+        private set
+
+    fun load(ctx: Context) {
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        enabled = p.getBoolean("enabled", true); collect = p.getBoolean("collect", true)
+    }
+
+    fun setCollect(ctx: Context, on: Boolean) {
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("collect", on).apply()
+        collect = on
+    }
 
     fun setEnabled(ctx: Context, on: Boolean) {
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
@@ -49,7 +61,7 @@ object BankNotes {
         // The night summary only keeps the day's total spent (not the store, not each amount)
         runCatching { com.jjas.tools.phone.brief.Brief.onBank(ctx, pkg, title, text, now) }
         // …and Al Día keeps the movement (store, amount) on the phone until you confirm it at night
-        com.jjas.tools.phone.money.MoneyDb.capture(ctx, pkg, bank, title, text, now)
+        if (collect) com.jjas.tools.phone.money.MoneyDb.capture(ctx, pkg, bank, title, text, now)
         if (!enabled) return
         val key = pkg + say
         synchronized(this) {
@@ -61,13 +73,19 @@ object BankNotes {
 
     private fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
 
-    private val CODE = listOf("codigo", "clave", "nip", "token", "contrasena", "verificacion", "otp", "inicio de sesion", "iniciaste sesion")
+    private val CODE = listOf("codigo", "clave", "nip", "token", "contrasena", "verificacion", "otp", "inicio de sesion", "iniciaste sesion",
+        "cvv", "cvc", "autoriza", "3d secure", "3ds", " pin ", "dinamic")
     private val PROMO = listOf("oferta", "promo", "meses sin intereses", "msi", "aprovecha", "descuento", "cashback", "gana ", "ganate",
         "solicita", "preaprobad", "pre-aprobad", "sorteo", "participa", "descubre", "conoce", "invita", "beneficio", "hasta el", "rendimiento",
         "felicidades", "regalo", "cupon", "black friday", "buen fin", "limite de credito", "aumento")
     private val MOVE = listOf("compra", "cargo", "pago", "pagaste", "retiro", "retiraste", "transferencia", "transferiste", "spei",
         "deposito", "depositaron", "depositamos", "recibiste", "te envi", "enviaste", "abono", "domiciliac", "cobro", "reembolso",
         "devolucion", "rechazad", "aprobad", "con tu tarjeta")
+    /** Always an ad, whatever else it says. */
+    private val AD = listOf("aprovecha", "ganaste", "gana ", "ganate", "sorteo", "participa", "oferta", "promo", "preaprobad", "pre-aprobad",
+        "solicita", "felicidades", "cupon", "black friday", "buen fin")
+    private val DONE = listOf("compraste", "pagaste", "se realizo", "realizaste", "se aplico", "aplicamos", "abonamos", "depositamos",
+        "te depositaron", "recibiste", "retiraste", "transferiste", "enviaste", "compra por", "compra de $", "compra aprobada", "cargo por", "cargo de $")
     private val MONEY = Regex("""\$\s?\d""")
 
     /** What to say, or null when it isn't a movement. Pure: tested on the computer. */
@@ -75,7 +93,9 @@ object BankNotes {
         val all = "$title. $text"
         val p = plain(all)
         if (CODE.any { it in p }) return null       // never read security codes out loud
-        if (PROMO.any { it in p }) return null
+        // Ads say «a meses sin intereses» or «cashback» too; a real movement says it happened
+        if (AD.any { it in p }) return null
+        if (PROMO.any { it in p } && DONE.none { it in p }) return null
         if (!MOVE.any { it in p } || !MONEY.containsMatchIn(all)) return null
         val body = all
             .replace(Regex("""[\p{So}\p{Cf}\uFE0F]"""), "")                                  // emojis, invisible marks

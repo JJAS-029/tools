@@ -45,9 +45,11 @@ object BalanceServer {
         thread(name = "jjas-local", isDaemon = true) {
             runCatching {
                 ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 4) }.use { server ->
+                    // A few at a time (a slow client doesn't block the rest; many connections can't pile up threads)
+                    val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
                     while (true) {
                         val s = server.accept()
-                        thread(isDaemon = true) { serve(s) } // one at a time would block a slow client
+                        pool.execute { serve(s) }
                     }
                 }
             }.onFailure { Log.w(TAG, "local server: ${it.message}") }
@@ -92,7 +94,9 @@ object BalanceServer {
             sock.soTimeout = 5_000
             val input = sock.getInputStream().bufferedReader()
             val first = input.readLine().orEmpty()
-            val headers = generateSequence { input.readLine()?.takeIf { it.isNotEmpty() } }.toList()
+            val headers = generateSequence { input.readLine()?.takeIf { it.isNotEmpty() } }.take(60).toList()
+            // Only the watch (Zepp's service) calls here. A web page open in a browser is refused (audit 2026-12-30)
+            if (fromWebPage(headers)) return@runCatching
             val length = headers.firstOrNull { it.startsWith("Content-Length:", true) }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
             // The watch sends ASCII-only JSON (\u escapes), so characters = bytes
             val reqBody = if (length in 1..32_000) {
@@ -131,10 +135,22 @@ object BalanceServer {
     }.onFailure { Log.w(TAG, "local server: ${it.message}") }
 
     /** The phone's battery for the watch menu: {"ok":true,"lv":64,"charging":false,"fullMin":35}. */
+    /**
+     * A request made by a web page: its Origin/Referer is a site, or the browser marks it as an image, frame,
+     * script or a «no-cors» call (an <img> or fetch to here). Zepp's own fetch is none of those. Pure.
+     */
+    internal fun fromWebPage(headers: List<String>): Boolean {
+        fun h(name: String) = headers.firstOrNull { it.startsWith("$name:", true) }?.substringAfter(':')?.trim()?.lowercase()
+        if (listOfNotNull(h("Origin"), h("Referer")).any { it.startsWith("http://") || it.startsWith("https://") }) return true
+        h("Sec-Fetch-Dest")?.let { if (it != "empty") return true }
+        h("Sec-Fetch-Mode")?.let { if (it == "no-cors" || it == "navigate") return true }
+        return false
+    }
+
     private fun phoneBattery(): String {
         val ctx = app ?: return """{"ok":false}"""
         val bm = ctx.getSystemService(android.os.BatteryManager::class.java) ?: return """{"ok":false}"""
-        val lv = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val lv = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: return """{"ok":false}"""
         val charging = bm.isCharging
         val full = if (charging) bm.computeChargeTimeRemaining() else -1L
         return org.json.JSONObject().put("ok", true).put("lv", lv).put("charging", charging)

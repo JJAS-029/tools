@@ -24,31 +24,52 @@ object Logic {
         val all = "$title. $text"
         val p = plain(all)
         if (FAIL.any { it in p }) return null
-        if ("recibimos tu pago" in p || "pago a tu tarjeta" in p) return null   // moving money to the card, not spending or income
+        if (CARD_PAY.any { it in p }) return null   // moving money to the card, not spending or income
         val type = when {
             IN.any { it in p } -> "in"
             OUT.any { it in p } -> "out"
             else -> return null
         }
-        val m = AMOUNT.find(all) ?: return null
+        return type to (amount(all) ?: return null)
+    }
+
+    /** Paying your own card: not spending, not income. */
+    val CARD_PAY = listOf("recibimos tu pago", "pago a tu tarjeta", "pago de tu tarjeta", "pago a tu credito", "pago de tu credito", "abono a tu tarjeta")
+
+    /** The movement's amount: the first «$» that isn't the balance or the limit («Saldo disponible $15,000 tras compra de $120» → 120). */
+    fun amount(all: String): Long? {
+        val found = AMOUNT.findAll(all).toList()
+        val m = found.firstOrNull { r -> val before = plain(all.substring(maxOf(0, r.range.first - 25), r.range.first)); SKIP_AMOUNT.none { it in before } }
+            ?: found.firstOrNull() ?: return null
         val pesos = m.groupValues[1].replace(",", "").toLongOrNull() ?: return null
         val cents = m.groupValues[2].padEnd(2, '0').ifEmpty { "00" }.toLong()
-        return type to (pesos * 100 + cents).takeIf { it in 1..100_000_000 }.let { it ?: return null }
+        return (pesos * 100 + cents).takeIf { it in 1..100_000_000 }
     }
+    private val SKIP_AMOUNT = listOf("saldo", "disponible", "limite", "credito de")
 
     /** «Compraste $350 en OXXO SUC 123 con tu tarjeta» → «OXXO SUC 123». Empty when it can't tell. */
     fun merchant(title: String, text: String): String {
         val all = "$title. $text".replace(Regex("""[\p{So}\p{Cf}\uFE0F]"""), "")
-        val m = Regex("""(?i)\b(?:en|a|de)\s+([A-ZÁÉÍÓÚÑ0-9][\wÁÉÍÓÚÑáéíóúñ&*.'\- ]{1,40}?)(?=\s+(?:con|por|el|la|desde|usando|tu|terminaci|\*|\d{1,2}/)|[.,;!]|$)""")
-        for (r in m.findAll(all)) {
+        fun re(words: String) = Regex("""(?i)\b(?:$words)\s+([A-ZÁÉÍÓÚÑ0-9][\wÁÉÍÓÚÑáéíóúñ&*.'\- ]{1,40}?)(?=\s+(?:con|por|el|la|desde|usando|tu|terminaci|\*|\d{1,2}/)|[.,;!]|$)""")
+        // «en OXXO» says the store better than «de servicios» or «a 6 meses»: «en» first
+        for (r in re("en").findAll(all) + re("a|de").findAll(all)) {
             val s = r.groupValues[1].trim().trimEnd('.', '-', '*')
             val pl = plain(s)
-            if (s.length < 2 || pl.startsWith("tu ") || pl.startsWith("su ") || pl.contains("$") || pl in setOf("cuenta", "tarjeta", "linea", "mexico")) continue
+            if (s.length < 2 || pl.startsWith("tu ") || pl.startsWith("su ") || pl.contains("$") || pl in GENERIC || pl.split(' ').first() in GENERIC) continue
             if (pl.first().isDigit() && pl.all { it.isDigit() || it == ' ' }) continue
             return s.take(30)
         }
         return ""
     }
+
+    private val GENERIC = setOf("cuenta", "tarjeta", "linea", "mexico", "efectivo", "servicios", "servicio", "terceros", "credito", "debito",
+        "meses", "compra", "compras", "pago", "retiro", "transferencia", "nomina")
+
+    /** Card / account digits out of a notice before keeping it: «**1234», «terminación 1234», long numbers. */
+    fun mask(s: String) = s
+        .replace(Regex("""(?i)(terminaci[oó]n|termina en|con terminaci[oó]n|cuenta|tarjeta)\s*(\*+\s*)?\d{3,}"""), "$1 ****")
+        .replace(Regex("""[*•·]+\s?\d{3,4}"""), "****")
+        .replace(Regex("""\b\d{8,}\b"""), "****")
 
     /** What the category rule is learned by: «OXXO SUC 123» → «oxxo suc». */
     fun merchantKey(s: String) = plain(s).replace(Regex("""\d+"""), "").replace(Regex("""[^a-z ]"""), " ").trim()
@@ -57,7 +78,8 @@ object Logic {
     /** Guess which of your accounts a bank is (by name), when nothing was learned yet. */
     fun guessAccount(bank: String, accounts: List<Account>): String? {
         val b = plain(bank)
-        return accounts.filter { !it.archived }.firstOrNull { plain(it.name).contains(b) || b.contains(plain(it.name)) }?.id
+        if (b.isBlank()) return null
+        return accounts.filter { !it.archived && it.name.isNotBlank() }.firstOrNull { plain(it.name).contains(b) || b.contains(plain(it.name)) }?.id
     }
 
     // ——— Charts ———
@@ -82,11 +104,21 @@ object Logic {
     /** Balance of [accountIds] at the end of each month (oldest first). */
     fun balanceByMonth(accounts: List<Account>, txs: List<Tx>, accountIds: Set<String>, lastYm: String, n: Int): List<Pair<String, Long>> {
         val yms = generateSequence(lastYm) { prevYm(it) }.take(n).toList().reversed()
-        val sel = accounts.filter { it.id in accountIds }
-        return yms.map { ym ->
-            val upTo = txs.filter { it.date.take(7) <= ym }
-            ym to balances(sel, upTo).filterKeys { it in accountIds }.values.sum()
+        // One pass: what each month changed in these accounts, then add up month by month
+        var total = accounts.filter { it.id in accountIds }.sumOf { it.opening }
+        val change = HashMap<String, Long>()
+        val first = yms.first()
+        for (t in txs) {
+            val d = when (t.type) {
+                "in" -> if (t.account in accountIds) t.amount else 0
+                "out" -> if (t.account in accountIds) -t.amount else 0
+                else -> (if (t.account in accountIds) -t.amount else 0) + (if (t.toAccount in accountIds) (t.amountTo ?: t.amount) else 0)
+            }
+            if (d == 0L) continue
+            val ym = t.date.take(7)
+            if (ym < first) total += d else change[ym] = (change[ym] ?: 0) + d
         }
+        return yms.map { ym -> total += change[ym] ?: 0; ym to total }
     }
 
     /** Spending of a month by category, biggest first, the rest together as «Otros». */

@@ -48,9 +48,10 @@ AppWidget({
     }
     const ph = store.phoneBat()
     if (ph) {
-      const old = Date.now() - ph.ts > 30 * 60000 // dato viejo: el círculo en gris
+      const age = Date.now() - ph.ts
+      const old = age > 30 * 60000 // dato viejo: el círculo en gris y sin «+» (ya no se sabe si sigue cargando)
       this.phoneArc.setProperty(prop.MORE, { level: ph.lv, color: old ? 0x8e918f : color(ph.lv) })
-      this.phoneTxt.setProperty(prop.TEXT, `${ph.lv}%\n${ph.charging ? 'Cel +' : 'Cel'}`)
+      this.phoneTxt.setProperty(prop.TEXT, age > 12 * 3600000 ? '--\nCel' : `${ph.lv}%\n${ph.charging && !old ? 'Cel +' : 'Cel'}`)
     } else this.phoneTxt.setProperty(prop.TEXT, '--\nCel')
   },
 })

@@ -161,7 +161,10 @@ private fun sky(code: Int?, hour: Int): List<Color> {
 @Composable
 private fun Weather(d: BriefData) {
     if (d.nowTemp == null && d.max == null) {
-        Card { Text("Sin clima: da permiso de ubicación aproximada en la app.", color = P.dim, fontSize = 14.sp) }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val perm = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        Card { Text(if (perm) "Sin clima por ahora (¿sin internet?). Toca ↻ para intentar otra vez." else "Sin clima: da permiso de ubicación aproximada en Ajustes.",
+            color = P.dim, fontSize = 14.sp) }
         return
     }
     val fg = Color(0xFFE3ECFF)
@@ -184,13 +187,14 @@ private fun Weather(d: BriefData) {
             if (d.hours.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 d.hours.forEach { h ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${h.hour}", color = fg.copy(alpha = .8f), fontSize = 12.sp)
+                        Text("${h.hour} h", color = fg.copy(alpha = .8f), fontSize = 12.sp)
                         Text("${h.temp}°", color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("${h.rain} %", color = if (h.rain >= 40) P.blue else fg.copy(alpha = .8f), fontSize = 12.sp)
                     }
                 }
             }
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 d.aqi?.let { Chip("Aire ${BriefText.aqiLabel(it)} · $it", if (it > 100) P.pink else fg) }
                 d.uv?.takeIf { LocalTime.now().hour in 6..17 }?.let { u ->  val v = Math.round(u).toInt(); Chip("UV $v" + when { v >= 8 -> " muy alto"; v >= 6 -> " alto"; else -> "" }, if (v >= 8) P.peach else fg) }
             }

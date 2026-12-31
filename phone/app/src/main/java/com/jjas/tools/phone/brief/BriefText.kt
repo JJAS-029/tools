@@ -186,9 +186,7 @@ object BriefText {
         val all = "$title. $text"
         val p = plain(all)
         if (IN.any { it in p } || FAIL.any { it in p } || OUT.none { it in p }) return null
-        val m = AMOUNT.find(all) ?: return null
-        val pesos = m.groupValues[1].replace(",", "").toLongOrNull() ?: return null
-        val cents = m.groupValues[2].padEnd(2, '0').ifEmpty { "00" }.toLong()
-        return (pesos * 100 + cents).takeIf { it in 1..100_000_000 }
+        if (com.jjas.tools.phone.money.Logic.CARD_PAY.any { it in p }) return null   // paying your card isn't spending
+        return com.jjas.tools.phone.money.Logic.amount(all)
     }
 }

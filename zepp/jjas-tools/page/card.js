@@ -20,19 +20,21 @@ Page(BasePage({
     refreshBalance(this).then((res) => { if (res === 'changed') { this.draw(); toast('Saldo de tu tarjeta actualizado') } })
   },
   onResume() { if (this.s) this.draw() },
+  onDestroy() { this.dead = true },
   draw() {
+    if (this.dead) return // una respuesta que llega después de salir
     const s = this.s
     s.clear()
     s.title('Tarjeta MI')
     const c = store.card()
-    if (c.cents < 0) s.info('Sin saldo', 'En el teléfono abre JJAS Tools y acerca la tarjeta')
+    if (c.cents < 0) s.info('Sin saldo', 'En el teléfono abre Al Día y acerca la tarjeta')
     else s.info(money(c.cents), `${plural(tripsLeft(c.cents), 'viaje', 'viajes')} de Metro · ` + (c.ts ? `leída ${ago(c.ts)}` : 'escrito a mano'))
     s.card(this.asking ? 'Actualizando…' : 'Actualizar desde el teléfono', 'Tras acercar la tarjeta al teléfono', { onClick: () => {
       if (this.asking) return
       buzz(); this.asking = true; this.draw()
       refreshBalance(this, true).then((res) => {
         this.asking = false
-        toast(res === 'changed' ? 'Saldo actualizado' : res === 'offline' ? 'Abre JJAS Tools en el teléfono' : 'Sin lectura nueva: acerca la tarjeta al teléfono')
+        toast(res === 'changed' ? 'Saldo actualizado' : res === 'offline' ? 'Abre Al Día en el teléfono' : 'Sin lectura nueva: acerca la tarjeta al teléfono')
         this.draw()
       })
     } })
@@ -53,7 +55,7 @@ Page(BasePage({
     ;[2000, 5000, 10000].forEach((v) => s.card(`+${money(v)}`, null, { bg: C.variant, onClick: () => {
       recharge(v); buzz(); toast(`Saldo: ${money(store.card().cents)}`); this.draw()
     } }))
-    s.note('El saldo real: abre JJAS Tools en el teléfono y acerca la tarjeta; el reloj lo toma en los siguientes 30 min')
+    s.note('El saldo real: abre Al Día en el teléfono y acerca la tarjeta; el reloj lo toma en los siguientes 30 min')
     s.end()
   },
 }))

@@ -281,6 +281,13 @@ object Brief {
                 val title = c.getString(0)?.trim()?.take(30).orEmpty().ifEmpty { continue }
                 val allDay = c.getInt(2) == 1
                 val begin = c.getLong(1)
+                // All-day events are stored at midnight UTC: tomorrow's starts at 18:00 today here, so check the date in UTC
+                if (allDay) {
+                    val utc = java.time.ZoneOffset.UTC
+                    val first = Instant.ofEpochMilli(begin).atZone(utc).toLocalDate()
+                    val last = Instant.ofEpochMilli(c.getLong(5)).atZone(utc).toLocalDate()   // end is exclusive
+                    if (first > day || last <= day) continue
+                }
                 if (upcoming && !allDay && c.getLong(5) < nowMs) continue                         // already over
                 if (allDay && out.count { it.first == 0L } >= 2) continue                         // holidays: 2 are enough
                 val text = if (allDay) title else {
@@ -317,12 +324,13 @@ object Brief {
             ?.let { if (it.startsWith(":")) "0$it" else it }
         val hours = o.optJSONObject("hourly")?.let { h ->
             val t = h.getJSONArray("time"); val tc = h.getJSONArray("temperature_2m"); val pr = h.optJSONArray("precipitation_probability")
-            (1 until t.length() step 3).take(5).map { k ->
-                Hour(t.getString(k).substringAfter('T').take(2).toInt(), Math.round(tc.getDouble(k)).toInt(), pr?.optInt(k) ?: 0)
+            (1 until t.length() step 3).take(5).mapNotNull { k ->   // an hour without data is skipped, not the whole forecast
+                val temp = tc.optDouble(k).takeIf { !it.isNaN() } ?: return@mapNotNull null
+                Hour(t.getString(k).substringAfter('T').take(2).toInt(), Math.round(temp).toInt(), pr?.optInt(k) ?: 0)
             }
         }.orEmpty()
         // Air quality: its own free service from the same people
-        val aqi = runCatching {
+        val aqi = if (night) null else runCatching { // at night it isn't shown: don't ask
             get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi")
                 .optJSONObject("current")?.optDouble("us_aqi")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
         }.getOrNull()
@@ -340,17 +348,22 @@ object Brief {
     private fun place(ctx: Context): Pair<Double, Double>? {
         val p = prefs(ctx)
         fun r(x: Double) = Math.round(x * 10) / 10.0
-        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+        // Without the permission, no position at all (not the saved one, not the watch places)
+        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { p.edit().remove("at").apply(); return null }
+        run {
             val lm = ctx.getSystemService(LocationManager::class.java)
             var best = runCatching { lm?.getProviders(true).orEmpty().mapNotNull { lm?.getLastKnownLocation(it) }.maxByOrNull { it.time } }.getOrNull()
             // Nobody asked for the position lately: ask for one now (approximate, 8 s at most)
             if ((best == null || System.currentTimeMillis() - best.time > 3 * 3_600_000L) && lm != null) runCatching {
-                val prov = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { lm.isProviderEnabled(it) }
+                val prov = listOf("fused", LocationManager.NETWORK_PROVIDER).firstOrNull { lm.isProviderEnabled(it) } // ~10 km is enough: no GPS
                 if (prov != null && android.os.Build.VERSION.SDK_INT >= 30) {
                     val latch = java.util.concurrent.CountDownLatch(1)
                     val cancel = android.os.CancellationSignal()
-                    lm.getCurrentLocation(prov, cancel, java.util.concurrent.Executors.newSingleThreadExecutor()) { l -> if (l != null) best = l; latch.countDown() }
-                    if (!latch.await(8, java.util.concurrent.TimeUnit.SECONDS)) cancel.cancel()
+                    val ex = java.util.concurrent.Executors.newSingleThreadExecutor()
+                    try {
+                        lm.getCurrentLocation(prov, cancel, ex) { l -> if (l != null) best = l; latch.countDown() }
+                        if (!latch.await(8, java.util.concurrent.TimeUnit.SECONDS)) cancel.cancel()
+                    } finally { ex.shutdown() }
                 }
             }.onFailure { Log.w(TAG, "ubicación: ${it.message}") }
             best?.let { best ->
@@ -359,7 +372,7 @@ object Brief {
                 return at
             }
         }
-        p.getString("at", null)?.split(',')?.let { s -> s.getOrNull(1)?.toDoubleOrNull()?.let { return s[0].toDouble() to it } }
+        p.getString("at", null)?.split(',')?.let { s -> s.getOrNull(1)?.toDoubleOrNull()?.let { lon -> s[0].toDoubleOrNull()?.let { return it to lon } } }
         return com.jjas.tools.phone.watch.WatchState.places.value.firstOrNull()?.let { r(it.lat) to r(it.lon) }
     }
 
@@ -373,6 +386,10 @@ object Brief {
                 .setSmallIcon(com.jjas.tools.phone.R.mipmap.ic_launcher).setContentTitle(title)
                 .setContentText(text.substringBefore('\n')).setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(open).setAutoCancel(true)
+                // Locked screen: only the title (money, agenda and sleep stay hidden until unlocked)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(com.jjas.tools.phone.R.mipmap.ic_launcher)
+                    .setContentTitle(title).setContentText("Desbloquea para verlo").build())
                 .apply {
                     if (pending > 0) addAction(0, "Revisar $pending", PendingIntent.getActivity(ctx, 5,
                         Intent(ctx, com.jjas.tools.phone.MainActivity::class.java).putExtra("review", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),

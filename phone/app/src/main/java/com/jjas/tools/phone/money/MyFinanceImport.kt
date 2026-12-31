@@ -79,7 +79,7 @@ object MyFinanceImport {
             if (r.removed) continue
             val from = r.fromAccount?.takeIf { it in accIds }; val to = r.toAccount?.takeIf { it in accIds }
             if (from == null || to == null || r.from <= 0) { skipped++; continue }
-            txs += Tx("mf-" + r.uid, "move", r.from, from, toAccount = to, amountTo = r.to.takeIf { it != r.from },
+            txs += Tx("mf-" + r.uid, "move", r.from, from, toAccount = to, amountTo = r.to.takeIf { it > 0 && it != r.from },
                 date = r.date.take(10), note = r.comment?.trim().orEmpty(), source = "import")
         }
         // The backup keeps each account's balance as it is now: the opening is what makes the movements add up to it

@@ -70,8 +70,27 @@ object VoiceNotes {
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
         )
-        return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in ok }
+        val outs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in ok }
+        if (outs.isEmpty()) return false
+        // Bluetooth «A2DP» is also a speaker or the car: with the Bluetooth permission, only real headphones count (audit 2026-12-30)
+        if (outs.all { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP } && !btHeadphones(ctx)) return false
+        return true
     }
+
+    /** A connected Bluetooth audio device that is headphones/headset (not speaker, not car). Unknown (no permission) → true. */
+    private fun btHeadphones(ctx: Context): Boolean = runCatching {
+        if (ctx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) return true
+        val bt = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return true
+        val head = run {
+            setOf(android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET, android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES,
+                android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE, android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_UNCATEGORIZED)
+        }
+        val audio = bt.bondedDevices.orEmpty().filter { d ->
+            d.bluetoothClass?.majorDeviceClass == android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO &&
+                runCatching { d.javaClass.getMethod("isConnected").invoke(d) as Boolean }.getOrDefault(true)
+        }
+        audio.isEmpty() || audio.any { it.bluetoothClass?.deviceClass in head }
+    }.getOrDefault(true)
 
     fun filesAccess() = Environment.isExternalStorageManager()
 
@@ -288,7 +307,7 @@ class VoiceNoteListener : NotificationListenerService() {
         val clean = INVISIBLE.replace(text, "").trim()
         if (!VOICE_LINE.containsMatchIn(clean)) {
             // Shape only (letters → «a», digits → «0»), never the words, to see why a voice note didn't match
-            if (clean.contains("voz", true) || clean.contains("voice", true))
+            if (debug(this) && (clean.contains("voz", true) || clean.contains("voice", true)))
                 Log.i("VoiceNotes", "no parece nota de voz: " + clean.replace(Regex("""\p{L}"""), "a").replace(Regex("""\d"""), "0").take(60) +
                     " " + text.filter { !it.isLetterOrDigit() && it != ' ' }.map { "U+%04X".format(it.code) }.distinct().joinToString(","))
             return
@@ -298,3 +317,6 @@ class VoiceNoteListener : NotificationListenerService() {
         VoiceNotes.onVoiceNote(this, from, sbn.postTime)
     }
 }
+
+/** Debuggable build (the one installed by adb): only there the diagnostic lines go to the log. */
+internal fun debug(ctx: Context) = ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0

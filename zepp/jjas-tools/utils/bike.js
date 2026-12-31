@@ -30,7 +30,7 @@ export function bikeState(b, now) {
     remaining: round1(remaining),
     pct,
     daily: round1(daily),
-    etaTs: daily > 0 ? now + Math.round((remaining / daily) * DAY) : 0,
+    etaTs: daily > 0 && remaining > 0 ? now + Math.round((remaining / daily) * DAY) : 0,
     sinceMs: b.chargeTs > 0 ? now - b.chargeTs : 0,
     left: b.uses.map((u) => (u.km > 0 ? Math.floor(remaining / u.km + 1e-9) : 0)),
   }

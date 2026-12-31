@@ -23,6 +23,9 @@ Page(BasePage({
   /** La pila del teléfono (app JJAS Tools); se queda la última que llegó, con su hora. */
   fetchPhone() {
     if (this.asking) return
+    // Al regresar de otra pantalla no hace falta preguntar otra vez enseguida (auditoría 2026-12-30)
+    const old = store.phoneBat()
+    if (old && Date.now() - old.ts < 120000) return
     this.asking = true
     // De paso le dice al cel la pila del reloj (para el resumen de la mañana y la noche)
     let w = ''

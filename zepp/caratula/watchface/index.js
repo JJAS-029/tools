@@ -189,6 +189,7 @@ const two = (n) => String(n).padStart(2, '0')
 
 WatchFace({
   build() {
+    lowSwitches.length = 0 // si se vuelve a armar (al editar), sin callbacks viejos
     const t = themeIndex()
     U.createWidget(U.widget.FILL_RECT, { x: 0, y: 0, w: L.W, h: L.H, color: 0x000000, show_level: NORMAL | AOD })
 
@@ -283,22 +284,30 @@ WatchFace({
     update()
     this.onMinute = () => { if (this.awake) update(); else updateDay(new Date()) } // apagada: solo revisa el día
     this.onDay = () => updateDay(new Date())
+    // Con la pantalla apagada no hace falta despertar cada minuto si el reloj avisa el cambio de día (auditoría 2026-12-30)
+    this.minuteOn = false
+    const minute = (on) => {
+      if (!this.T || on === this.minuteOn) return
+      try { on ? this.T.addEventListener(this.T.event.MINUTEEND, this.onMinute) : this.T.removeEventListener(this.T.event.MINUTEEND, this.onMinute) } catch (e) { return }
+      this.minuteOn = on
+    }
     try {
       this.T = hmSensor.createSensor(hmSensor.id.TIME)
-      this.T.addEventListener(this.T.event.MINUTEEND, this.onMinute)
-      if (this.T.event.DAYCHANGE != null) this.T.addEventListener(this.T.event.DAYCHANGE, this.onDay)
+      this.hasDay = this.T.event.DAYCHANGE != null
+      if (this.hasDay) this.T.addEventListener(this.T.event.DAYCHANGE, this.onDay)
+      minute(true)
     } catch (e) { this.T = null }
     U.createWidget(U.widget.WIDGET_DELEGATE, {
-      resume_call: () => { this.awake = true; update() },
-      pause_call: () => { this.awake = false },
+      resume_call: () => { this.awake = true; minute(true); update() },
+      pause_call: () => { this.awake = false; if (this.hasDay) minute(false) },
     })
   },
   onDestroy() {
     if (this.B) { try { this.B.removeEventListener(hmSensor.event.CHANGE, this.onBattery) } catch (e) { /* nada */ } }
     if (!this.T) return
     try {
-      this.T.removeEventListener(this.T.event.MINUTEEND, this.onMinute)
-      if (this.T.event.DAYCHANGE != null) this.T.removeEventListener(this.T.event.DAYCHANGE, this.onDay)
+      if (this.minuteOn) this.T.removeEventListener(this.T.event.MINUTEEND, this.onMinute)
+      if (this.hasDay) this.T.removeEventListener(this.T.event.DAYCHANGE, this.onDay)
     } catch (e) { /* nada */ }
   },
 })

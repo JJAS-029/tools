@@ -44,8 +44,11 @@ class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.d
 
     fun addPending(p: Pending) = writableDatabase.insert("pending", null, ContentValues().apply {
         put("bank", p.bank); put("pkg", p.pkg); put("type", p.type); put("amount", p.amount); put("merchant", p.merchant)
-        put("text", p.text.take(200)); put("ts", p.ts)
+        put("text", Logic.mask(p.text).take(200)); put("ts", p.ts)
     })
+
+    /** Waiting more than 2 weeks: nobody is going to review it (audit 2026-12-30). */
+    fun purgePending(now: Long) { writableDatabase.delete("pending", "ts < ?", arrayOf((now - 14 * 86_400_000L).toString())) }
 
     fun pending(): List<Pending> = readableDatabase.rawQuery("select * from pending order by ts", null).use { c ->
         c.all { Pending(l("id"), s("bank"), s("pkg"), s("type"), l("amount"), s("merchant"), s("text"), l("ts")) }
@@ -86,17 +89,24 @@ class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.d
 
     fun count(): Int = readableDatabase.rawQuery("select count(*) from tx", null).use { it.moveToFirst(); it.getInt(0) }
 
-    /** Replaces everything that came from an earlier import with this one; what you added here stays. */
+    /**
+     * Replaces the movements that came from an earlier import with this one; what you added here stays.
+     * Accounts and categories you already had keep what you changed (kind, total, archived, name, limit…): only the opening comes again.
+     */
     fun replaceImport(d: Imported) {
         val db = writableDatabase
+        val haveAcc = accounts().associateBy { it.id }
+        val haveCat = categories().map { it.id }.toSet()
         db.beginTransaction()
         try {
             db.delete("tx", "source = 'import'", null)
-            for (a in d.accounts) db.insertWithOnConflict("account", null, ContentValues().apply {
+            for (a in d.accounts) haveAcc[a.id]?.let { old ->
+                db.update("account", ContentValues().apply { put("opening", a.opening) }, "id = ?", arrayOf(old.id))
+            } ?: db.insertWithOnConflict("account", null, ContentValues().apply {
                 put("id", a.id); put("name", a.name); put("icon", a.icon); put("color", a.color); put("kind", a.kind)
                 put("opening", a.opening); put("in_total", if (a.inTotal) 1 else 0); put("archived", if (a.archived) 1 else 0); put("position", a.position)
             }, SQLiteDatabase.CONFLICT_REPLACE)
-            for (k in d.categories) db.insertWithOnConflict("category", null, ContentValues().apply {
+            for (k in d.categories) if (k.id !in haveCat) db.insertWithOnConflict("category", null, ContentValues().apply {
                 put("id", k.id); put("name", k.name); put("type", k.type); put("icon", k.icon); put("color", k.color)
                 put("limit_cents", k.limit); put("position", k.position); put("archived", if (k.archived) 1 else 0)
             }, SQLiteDatabase.CONFLICT_REPLACE)
@@ -105,7 +115,9 @@ class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.d
         } finally { db.endTransaction() }
     }
 
-    fun add(t: Tx) = insert(writableDatabase, t)
+    fun add(t: Tx) = insert(writableDatabase, t)   // same id → replaces (that's how a movement is edited)
+
+    fun deleteTx(id: String) = writableDatabase.delete("tx", "id = ?", arrayOf(id))
 
     fun saveAccount(a: Account) = writableDatabase.insertWithOnConflict("account", null, ContentValues().apply {
         put("id", a.id); put("name", a.name); put("icon", a.icon); put("color", a.color); put("kind", a.kind)
@@ -145,6 +157,7 @@ class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.d
             val (type, amount) = Logic.bankMovement(title, text) ?: return@runCatching
             val db = get(ctx)
             if (db.hasPending(pkg, type, amount, now - 10 * 60_000)) return@runCatching
+            db.purgePending(now)
             db.addPending(Pending(0, bank, pkg, type, amount, Logic.merchant(title, text), "$title. $text", now))
         }.onFailure { android.util.Log.w("Money", "capture: ${it.message}") }
 

@@ -254,16 +254,22 @@ private fun BankCard() {
     val cs = MaterialTheme.colorScheme
     val b = com.jjas.tools.phone.voice.BankNotes
     var on by androidx.compose.runtime.remember { b.load(ctx); androidx.compose.runtime.mutableStateOf(b.enabled) }
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.secondaryContainer) {
+    var keep by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(b.collect) }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.secondaryContainer) { Column {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Movimientos del banco", style = MaterialTheme.typography.titleLarge, color = cs.onSecondaryContainer)
-                Text("Compras, pagos y depósitos en tus audífonos. Promociones y códigos no se leen. Solo se guarda el total gastado del día, para el resumen de la noche.",
+                Text("Compras, pagos y depósitos en tus audífonos. Promociones y códigos no se leen.",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
             }
             androidx.compose.material3.Switch(checked = on, onCheckedChange = { b.setEnabled(ctx, it); on = it })
         }
-    }
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Guardar cada movimiento (comercio y monto, sin números de tarjeta) solo en este cel, para revisarlo en la noche en Dinero. Lo que no revises en 2 semanas se borra.",
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+            androidx.compose.material3.Switch(checked = keep, onCheckedChange = { b.setCollect(ctx, it); keep = it })
+        }
+    } }
 }
 
 @Composable

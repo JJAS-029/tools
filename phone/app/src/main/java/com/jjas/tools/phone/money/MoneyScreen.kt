@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
@@ -97,6 +100,11 @@ fun MoneyScreen() {
     var reviewing by remember { mutableStateOf(false) }
     LaunchedEffect(wantReview, st.loaded) { if (wantReview && st.loaded) { reviewing = st.pending.isNotEmpty(); MoneyNav.review.value = false } }
     var newAcc by remember { mutableStateOf(false) }
+    var editTx by remember { mutableStateOf<Tx?>(null) }
+    var shown by remember { mutableIntStateOf(400) }
+    val scope = rememberCoroutineScope()
+    // Writes and the summary off the screen's thread (≈6,000 movements), then read again
+    fun reload() { scope.launch { withContext(Dispatchers.IO) { MoneyDb.refresh(ctx) }; version++ } }
     val catById = remember(st) { st.categories.associateBy { it.id } }
     val accById = remember(st) { st.accounts.associateBy { it.id } }
     val today = LocalDate.now()
@@ -106,7 +114,7 @@ fun MoneyScreen() {
     Box(Modifier.fillMaxSize().background(P.bg)) {
         LazyColumn(
             Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 190.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -154,13 +162,13 @@ fun MoneyScreen() {
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Movimientos", "Cuentas", "Categorías", "Gráficas").forEachIndexed { i, s -> Pill(s, tab == i) { tab = i } }
                 }
             }
             when (tab) {
                 0 -> {
-                    val byDay = st.txs.take(400).groupBy { it.date }
+                    val byDay = st.txs.take(shown).groupBy { it.date }
                     byDay.forEach { (day, list) ->
                         item(key = "d$day") {
                             val net = list.sumOf { if (it.type == "in") it.amount else if (it.type == "out") -it.amount else 0 }
@@ -168,10 +176,13 @@ fun MoneyScreen() {
                                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
                         }
                         item(key = "l$day") {
-                            Card { Column { list.forEach { TxRow(it, catById, accById) } } }
+                            Card { Column { list.forEach { t -> TxRow(t, catById, accById) { editTx = t } } } }
                         }
                     }
-                    if (st.txs.size > 400) item { Text("Mostrando los últimos 400 movimientos de ${st.txs.size}.", color = P.dim, fontSize = 12.sp) }
+                    if (st.txs.size > shown) item {
+                        Text("Ver más (llevas ${shown} de ${st.txs.size})", color = P.violet, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(P.card).clickable { shown += 400 }.padding(horizontal = 18.dp, vertical = 12.dp))
+                    }
                 }
                 1 -> {
                     val groups = listOf(
@@ -197,7 +208,7 @@ fun MoneyScreen() {
                                             Text((if (b < 0) "−" else "") + m(Math.abs(b)), color = if (b < 0) P.red else if (a.inTotal) P.text else P.dim, fontWeight = FontWeight.Bold)
                                             // One tap: in or out of the total
                                             Text(if (a.inTotal) "👁" else "🚫", fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp).clip(CircleShape)
-                                                .clickable { MoneyDb.get(ctx).saveAccount(a.copy(inTotal = !a.inTotal)); MoneyDb.refresh(ctx); version++ }.padding(6.dp))
+                                                .clickable { MoneyDb.get(ctx).saveAccount(a.copy(inTotal = !a.inTotal)); reload() }.padding(10.dp))
                                         }
                                     }
                                 }
@@ -217,7 +228,7 @@ fun MoneyScreen() {
                             Card {
                                 Column {
                                     st.categories.filter { it.type == type && !it.archived }.forEach { k ->
-                                        val spent = monthTx.filter { it.category == k.id }.sumOf { it.amount }
+                                        val spent = monthTx.filter { it.category == k.id && it.type == type }.sumOf { it.amount }
                                         Column(Modifier.fillMaxWidth().clickable { editCat = k }.padding(vertical = 8.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Emoji(k.icon, Color(k.color.toInt()).copy(alpha = .35f))
@@ -244,16 +255,17 @@ fun MoneyScreen() {
             }
         }
         // + new movement
-        Box(Modifier.align(Alignment.BottomEnd).padding(18.dp).size(62.dp).clip(RoundedCornerShape(20.dp)).background(P.violet)
+        // Above the bottom bar (it's drawn over this screen)
+        Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 86.dp).size(62.dp).clip(RoundedCornerShape(20.dp)).background(P.violet)
             .clickable { if (st.accounts.none { !it.archived }) { tab = 1; newAcc = true } else adding = true }, contentAlignment = Alignment.Center) {
             Text("+", color = Color(0xFF381E72), fontSize = 30.sp)
         }
     }
 
-    if (adding) AddTxDialog(st, onDone = { adding = false; version++ })
-    if (reviewing) ReviewDialog(st, onDone = { reviewing = false; MoneyDb.refresh(ctx); version++ })
+    if (adding || editTx != null) AddTxDialog(st, editTx, onDone = { adding = false; editTx = null; reload() })
+    if (reviewing) ReviewDialog(st, onDone = { reviewing = false; reload() })
     if (newAcc || editAcc != null) AccountDialog(editAcc, editAcc?.let { st.bal[it.id] }, st.accounts.size,
-        onDone = { newAcc = false; editAcc = null; MoneyDb.refresh(ctx); version++ })
+        onDone = { newAcc = false; editAcc = null; reload() })
     if (newCat || editCat != null) CategoryDialog(editCat, st.categories.size, onDone = { newCat = false; editCat = null; version++ })
 }
 
@@ -269,14 +281,14 @@ private fun dayTitle(d: String): String {
 }
 
 @Composable
-private fun TxRow(t: Tx, cats: Map<String, Category>, accs: Map<String, Account>) {
+private fun TxRow(t: Tx, cats: Map<String, Category>, accs: Map<String, Account>, onClick: () -> Unit) {
     val k = t.category?.let { cats[it] }
     val title = when (t.type) { "move" -> "Transferencia"; else -> k?.name ?: "Sin categoría" }
     val sub = when (t.type) {
         "move" -> "${accs[t.account]?.name ?: "?"} → ${accs[t.toAccount]?.name ?: "?"}"
         else -> listOf(t.note, accs[t.account]?.name.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
     }
-    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Emoji(if (t.type == "move") "🔁" else k?.icon ?: "💰", (k?.color?.let { Color(it.toInt()) } ?: P.dim).copy(alpha = .3f))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -319,20 +331,26 @@ fun ImportCard(done: () -> Unit) {
     val scope = rememberCoroutineScope()
     val sum by MoneyDb.summary.collectAsState()
     var busy by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { MoneyDb.refresh(ctx) } }   // to know if there is something already
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) { busy = true; scope.launch { MoneyDb.importBackup(ctx, uri); busy = false; done() } }
     }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(P.agendaBg).padding(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Trae tu historial", color = P.agendaFg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text("Elige el respaldo de Gestor de gastos (.mmbackup). Se lee aquí en el cel y no sale de él. Si importas otra vez, se reemplaza lo importado; lo que agregaste aquí se queda.",
+            Text("Elige el respaldo de Gestor de gastos (.mmbackup). Se lee aquí en el cel y no sale de él. Si importas otra vez, se reemplazan los movimientos importados; lo que agregaste aquí y lo que cambiaste en cuentas y categorías se queda.",
                 color = P.agendaFg, fontSize = 13.sp)
             Text(if (busy) "Importando…" else "Elegir respaldo", color = Color(0xFF4A1D00), fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(P.peach).clickable(enabled = !busy) { pick.launch(arrayOf("*/*")) }
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(P.peach).clickable(enabled = !busy) { if (sum.txs > 0) ask = true else pick.launch(arrayOf("*/*")) }
                     .padding(horizontal = 18.dp, vertical = 10.dp))
             if (sum.message.isNotEmpty()) Text(sum.message, color = P.agendaFg, fontSize = 13.sp)
         }
     }
+    if (ask) AlertDialog(onDismissRequest = { ask = false }, title = { Text("¿Importar otra vez?") },
+        text = { Text("Ya tienes ${sum.txs} movimientos. Los que vinieron del respaldo se cambian por los del nuevo; si anotaste aquí algo que también está en el respaldo, saldrá dos veces.") },
+        confirmButton = { TextButton(onClick = { ask = false; pick.launch(arrayOf("*/*")) }) { Text("Elegir respaldo") } },
+        dismissButton = { TextButton(onClick = { ask = false }) { Text("Cancelar") } })
 }
 
 private val EMOJIS = listOf("🍔", "☕", "🛒", "🍎", "🚇", "🚕", "🚲", "🚗", "🏠", "💡", "📱", "🌐", "👕", "👟", "🎬", "🎵", "🎮", "🏋️",
@@ -355,7 +373,8 @@ private fun CategoryDialog(k: Category?, count: Int, onDone: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it.take(24) }, label = { Text("Nombre") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Existing ones keep their type (their movements already are spending or income)
+                if (k == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Pill("Gasto", type == "out") { type = "out" }; Pill("Ingreso", type == "in") { type = "in" }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -401,7 +420,7 @@ private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () ->
     var icon by remember { mutableStateOf(a?.icon ?: "💳") }
     var color by remember { mutableStateOf(a?.color ?: COLORS[1]) }
     val cur = balance ?: 0
-    var neg by remember { mutableStateOf(cur < 0) }
+    var neg by remember { mutableStateOf(cur < 0) }   // credit: «es deuda» (a refund can leave it in your favor)
     var bal by remember { mutableStateOf(if (a == null) "" else "%d.%02d".format(Math.abs(cur) / 100, Math.abs(cur) % 100)) }
     var inTotal by remember { mutableStateOf(a?.inTotal ?: true) }
     var archived by remember { mutableStateOf(a?.archived ?: false) }
@@ -412,7 +431,7 @@ private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () ->
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it.take(24) }, label = { Text("Nombre (Nu, Cartera…)") }, singleLine = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KINDS.forEach { (k, s) -> Pill(s, kind == k) { kind = k; if (k == "credit") neg = true } }
+                    KINDS.forEach { (k, s) -> Pill(s, kind == k) { if (k != kind) neg = if (k == "credit") cur <= 0 else cur < 0; kind = k } }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ACC_EMOJIS.forEach { e ->
@@ -428,16 +447,19 @@ private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () ->
                     }
                 }
                 OutlinedTextField(bal, { bal = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) },
-                    label = { Text(if (kind == "credit") "Lo que debes hoy" else "Saldo de hoy") },
+                    label = { Text(if (kind == "credit" && neg) "Lo que debes hoy" else "Saldo de hoy") },
+                    isError = bal.isNotBlank() && evalCents(bal) == null,
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (kind != "credit") Row(verticalAlignment = Alignment.CenterVertically) { Text("Está en negativo", Modifier.weight(1f)); Switch(neg, { neg = it }) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (kind == "credit") "Es deuda (apágalo si tienes saldo a favor)" else "Está en negativo", Modifier.weight(1f)); Switch(neg, { neg = it })
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Cuenta en el total", Modifier.weight(1f)); Switch(inTotal, { inTotal = it }) }
                 if (a != null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Archivada", Modifier.weight(1f)); Switch(archived, { archived = it }) }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
-                val want = (evalCents(bal) ?: 0).let { if (neg || kind == "credit") -it else it }
+            TextButton(enabled = name.isNotBlank() && (bal.isBlank() || evalCents(bal) != null), onClick = {
+                val want = (evalCents(bal) ?: 0).let { if (neg) -it else it }
                 // Balance = opening + movements: move the opening so today's balance is what you wrote
                 val opening = (a?.opening ?: 0) + (want - cur)
                 MoneyDb.get(ctx).saveAccount(Account(a?.id ?: UUID.randomUUID().toString(), name.trim(), icon, color, kind, opening,
@@ -449,59 +471,81 @@ private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () ->
     )
 }
 
-/** New movement: type, amount with its own keypad (adds and subtracts), account, category, day, note. */
+/** New or edit movement: type, amount with its own keypad (adds and subtracts), account, category, day, note; editing can delete it. */
 @Composable
-private fun AddTxDialog(st: MoneyState, onDone: () -> Unit) {
+private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
     val ctx = LocalContext.current
-    var type by remember { mutableStateOf("out") }
-    var expr by remember { mutableStateOf("") }
-    val accounts = st.accounts.filter { !it.archived }
+    var type by remember { mutableStateOf(edit?.type ?: "out") }
+    var expr by remember { mutableStateOf(edit?.let { if (it.amount % 100 == 0L) "${it.amount / 100}" else "%d.%02d".format(it.amount / 100, it.amount % 100) } ?: "") }
+    val accounts = st.accounts.filter { !it.archived || it.id == edit?.account || it.id == edit?.toAccount }
     // The account used most lately goes first
     val recentAcc = remember(st) { st.txs.take(60).groupingBy { it.account }.eachCount() }
     val accSorted = accounts.sortedByDescending { recentAcc[it.id] ?: 0 }
-    var acc by remember { mutableStateOf(accSorted.firstOrNull()?.id) }
-    var to by remember { mutableStateOf<String?>(null) }
-    var cat by remember { mutableStateOf<String?>(null) }
-    var dayBack by remember { mutableIntStateOf(0) }
-    var note by remember { mutableStateOf("") }
+    var acc by remember { mutableStateOf(edit?.account ?: accSorted.firstOrNull()?.id) }
+    var to by remember { mutableStateOf(edit?.toAccount) }
+    var cat by remember { mutableStateOf(edit?.category) }
+    var date by remember { mutableStateOf(edit?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()) }
+    var note by remember { mutableStateOf(edit?.note ?: "") }
+    var allAcc by remember { mutableStateOf(false) }
+    var allCat by remember { mutableStateOf(false) }
+    var askDelete by remember { mutableStateOf(false) }
     val amount = evalCents(expr)
     val recentCat = remember(st) { st.txs.take(200).mapNotNull { it.category }.groupingBy { it }.eachCount() }
-    val cats = st.categories.filter { it.type == type && !it.archived }.sortedByDescending { recentCat[it.id] ?: 0 }
+    val cats = st.categories.filter { it.type == type && (!it.archived || it.id == edit?.category) }.sortedByDescending { recentCat[it.id] ?: 0 }
+    val today = LocalDate.now()
 
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill("Gasto", type == "out") { type = "out"; cat = null }
-                Pill("Ingreso", type == "in") { type = "in"; cat = null }
-                Pill("Transferencia", type == "move") { type = "move"; cat = null }
-                Spacer(Modifier.weight(1f))
-                Text("✕", color = P.dim, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onDone).padding(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Pill("Gasto", type == "out") { if (type != "out") cat = null; type = "out" }
+                    Pill("Ingreso", type == "in") { if (type != "in") cat = null; type = "in" }
+                    Pill("Transferencia", type == "move") { cat = null; type = "move" }
+                }
+                Text("✕", color = P.dim, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onDone).padding(12.dp))
             }
+            if (edit != null) Text("Editar movimiento", color = P.dim, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             Text(if (expr.isEmpty()) "$0" else "$" + expr, color = when (type) { "out" -> P.red; "in" -> P.green; else -> P.text },
                 fontSize = 46.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             if (expr.any { it == '+' || it == '-' } && amount != null) Text("= " + m(amount), color = P.dim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Hoy", "Ayer", "Antier").forEachIndexed { i, s -> Pill(s, dayBack == i) { dayBack = i } }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Hoy", "Ayer", "Antier").forEachIndexed { i, s -> val d = today.minusDays(i.toLong()); Pill(s, date == d) { date = d } }
+                val other = date.isBefore(today.minusDays(2)) || date.isAfter(today)
+                Pill(if (other) "📅 " + date.dayOfMonth + " " + date.month.getDisplayName(TextStyle.SHORT, ES) + (if (date.year != today.year) " ${date.year}" else "") else "📅 Otro día", other) {
+                    android.app.DatePickerDialog(ctx, { _, y, mo, d -> date = LocalDate.of(y, mo + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                }
             }
             Text(if (type == "move") "De la cuenta" else "Cuenta", color = P.dim, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                accSorted.take(10).forEach { a -> Pill(a.icon + " " + a.name, acc == a.id) { acc = a.id } }
+                val list = if (allAcc) accSorted else accSorted.take(10).let { l -> if (acc != null && l.none { it.id == acc }) l + accSorted.filter { it.id == acc } else l }
+                list.forEach { a -> Pill(a.icon + " " + a.name, acc == a.id) { acc = a.id; if (to == a.id) to = null } }
+                if (!allAcc && accSorted.size > list.size) Pill("Ver todas (+${accSorted.size - list.size})", false) { allAcc = true }
             }
             if (type == "move") {
                 Text("A la cuenta", color = P.dim, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    accSorted.filter { it.id != acc }.take(10).forEach { a -> Pill(a.icon + " " + a.name, to == a.id) { to = a.id } }
+                    val others = accSorted.filter { it.id != acc }
+                    val list = if (allAcc) others else others.take(10).let { l -> if (to != null && l.none { it.id == to }) l + others.filter { it.id == to } else l }
+                    list.forEach { a -> Pill(a.icon + " " + a.name, to == a.id) { to = a.id } }
+                    if (!allAcc && others.size > list.size) Pill("Ver todas (+${others.size - list.size})", false) { allAcc = true }
                 }
             } else {
                 Text("Categoría", color = P.dim, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    cats.take(12).forEach { k ->
+                    val list = if (allCat) cats else cats.take(12).let { l -> if (cat != null && l.none { it.id == cat }) l + cats.filter { it.id == cat } else l }
+                    list.forEach { k ->
                         Column(Modifier.width(70.dp).clickable { cat = k.id }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (cat == k.id) Color(k.color.toInt()) else Color(0xFF2B2930)),
                                 contentAlignment = Alignment.Center) { Text(k.icon, fontSize = 20.sp) }
                             Text(k.name, color = P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
                         }
+                    }
+                    if (!allCat && cats.size > list.size) Column(Modifier.width(70.dp).clickable { allCat = true }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF2B2930)), contentAlignment = Alignment.Center) {
+                            Text("+${cats.size - list.size}", color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("Ver todas", color = P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -517,14 +561,20 @@ private fun AddTxDialog(st: MoneyState, onDone: () -> Unit) {
                         }
                     }
                     if (row.size == 2) {
-                        val ok = amount != null && amount > 0 && acc != null && (type != "move" || to != null)
+                        val ok = amount != null && amount > 0 && acc != null && (type != "move" || (to != null && to != acc))
                         Box(Modifier.weight(2f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(if (ok) P.violet else Color(0xFF2B2930))
                             .clickable(enabled = ok) {
                                 val now = LocalTime.now()
-                                MoneyDb.get(ctx).add(Tx(UUID.randomUUID().toString(), type, amount!!, acc!!, toAccount = if (type == "move") to else null,
-                                    category = if (type == "move") null else cat, date = LocalDate.now().minusDays(dayBack.toLong()).toString(),
-                                    time = if (dayBack == 0) "%02d:%02d".format(now.hour, now.minute) else null, note = note.trim(), source = "manual"))
-                                MoneyDb.refresh(ctx)
+                                val time = when {
+                                    edit != null && date.toString() == edit.date -> edit.time
+                                    date == today -> "%02d:%02d".format(now.hour, now.minute)
+                                    else -> null
+                                }
+                                // Editing keeps the id (it replaces it); a transfer edited keeps its other amount only if nothing changed
+                                MoneyDb.get(ctx).add(Tx(edit?.id ?: UUID.randomUUID().toString(), type, amount!!, acc!!, toAccount = if (type == "move") to else null,
+                                    amountTo = if (type == "move" && edit?.type == "move" && edit.amount == amount && edit.toAccount == to) edit.amountTo else null,
+                                    category = if (type == "move") null else cat, date = date.toString(),
+                                    time = time, note = note.trim(), source = edit?.source ?: "manual"))
                                 onDone()
                             }, contentAlignment = Alignment.Center) {
                             Text("Guardar", color = if (ok) Color(0xFF381E72) else P.dim, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -532,8 +582,14 @@ private fun AddTxDialog(st: MoneyState, onDone: () -> Unit) {
                     }
                 }
             }
+            if (edit != null) Text("Borrar este movimiento", color = P.red, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0xFF2B2930)).clickable { askDelete = true }.padding(13.dp))
         }
     }
+    if (askDelete && edit != null) AlertDialog(onDismissRequest = { askDelete = false }, title = { Text("¿Borrar el movimiento?") },
+        text = { Text("Se quita de tus cuentas y gráficas. No se puede deshacer.") },
+        confirmButton = { TextButton(onClick = { MoneyDb.get(ctx).deleteTx(edit.id); askDelete = false; onDone() }) { Text("Borrar") } },
+        dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancelar") } })
 }
 
 /** «120+35.50-10» → cents; null if it doesn't make sense. Pure. */
@@ -545,7 +601,7 @@ fun evalCents(expr: String): Long? {
         val s = cur.toString()
         if (s.count { it == '.' } > 1) return false
         val parts = s.split('.')
-        val pesos = parts[0].ifEmpty { "0" }.toLongOrNull() ?: return false
+        val pesos = parts[0].ifEmpty { "0" }.toLongOrNull()?.takeIf { it <= 1_000_000_000L } ?: return false
         val cents = parts.getOrNull(1)?.take(2)?.padEnd(2, '0')?.toLongOrNull() ?: 0
         total += sign * (pesos * 100 + cents); cur = StringBuilder(); return true
     }
@@ -564,19 +620,20 @@ private fun ReviewDialog(st: MoneyState, onDone: () -> Unit) {
     var items by remember { mutableStateOf(st.pending) }
     val accounts = st.accounts.filter { !it.archived }
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("¿Están bien estos?", color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Text("Los tomé de los avisos del banco. Corrige lo que haga falta y guárdalos.", color = P.dim, fontSize = 13.sp)
                 }
-                Text("✕", color = P.dim, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onDone).padding(6.dp))
+                Text("✕", color = P.dim, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onDone).padding(12.dp))
             }
+            // What you change in a card stays in the list (scrolling and «Guardar todos» use it)
+            fun change(p: Pending, f: (Pending) -> Pending) { items = items.map { if (it.id == p.id) f(it) else it } }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(items, key = { it.id }) { p ->
-                    var acc by remember(p.id) { mutableStateOf(p.account) }
-                    var cat by remember(p.id) { mutableStateOf(p.category) }
-                    var type by remember(p.id) { mutableStateOf(p.type) }
+                    val acc = p.account; val cat = p.category; val type = p.type
+                    var more by remember(p.id) { mutableStateOf(false) }
                     val time = java.time.Instant.ofEpochMilli(p.ts).atZone(java.time.ZoneId.systemDefault())
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.card).padding(15.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -591,14 +648,18 @@ private fun ReviewDialog(st: MoneyState, onDone: () -> Unit) {
                             }
                             Text(p.text.take(140), color = P.dim, fontSize = 11.5.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Pill("Gasto", type == "out") { type = "out"; cat = null }; Pill("Ingreso", type == "in") { type = "in"; cat = null }
+                                Pill("Gasto", type == "out") { if (type != "out") change(p) { it.copy(type = "out", category = null) } }
+                                Pill("Ingreso", type == "in") { if (type != "in") change(p) { it.copy(type = "in", category = null) } }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                accounts.sortedByDescending { it.id == acc }.take(8).forEach { a -> Pill(a.icon + " " + a.name, acc == a.id) { acc = a.id } }
+                                val accs = accounts.sortedByDescending { it.id == acc }
+                                (if (more) accs else accs.take(8)).forEach { a -> Pill(a.icon + " " + a.name, acc == a.id) { change(p) { it.copy(account = a.id) } } }
+                                if (!more && accs.size > 8) Pill("Ver todas (+${accs.size - 8})", false) { more = true }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                st.categories.filter { it.type == type && !it.archived }.sortedByDescending { it.id == cat }.take(10)
-                                    .forEach { k -> Pill(k.icon + " " + k.name, cat == k.id) { cat = if (cat == k.id) null else k.id } }
+                                val ks = st.categories.filter { it.type == type && !it.archived }.sortedByDescending { it.id == cat }
+                                (if (more) ks else ks.take(10)).forEach { k -> Pill(k.icon + " " + k.name, cat == k.id) { change(p) { it.copy(category = if (cat == k.id) null else k.id) } } }
+                                if (!more && ks.size > 10) Pill("Ver todas (+${ks.size - 10})", false) { more = true }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Descartar", color = P.dim, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
@@ -660,7 +721,9 @@ private fun Charts(st: MoneyState, cats: Map<String, Category>) {
         // Saved each month (trend)
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.card).padding(15.dp)) {
             Column {
-                val avg = months.map { it.saved }.average().toLong()
+                // The month going on isn't over yet: the average is of the finished ones
+                val done = months.filter { it.ym != lastYm }.ifEmpty { months }
+                val avg = done.map { it.saved }.average().toLong()
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("Lo que te quedó", color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Text("promedio " + (if (avg < 0) "−" else "+") + m(Math.abs(avg)) + " al mes", color = if (avg < 0) P.red else P.green, fontSize = 12.sp)
@@ -707,7 +770,7 @@ private fun Charts(st: MoneyState, cats: Map<String, Category>) {
                 val series = remember(st, n) { Logic.balanceByMonth(st.accounts, st.txs, saving.map { it.id }.toSet(), lastYm, n) }
                 val now = series.last().second; val first = series.first().second
                 Text("Tu ahorro", color = P.moneyFg, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text(m(now), color = P.moneyFg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text((if (now < 0) "−" else "") + m(Math.abs(now)), color = P.moneyFg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Text((if (now >= first) "+" else "−") + m(Math.abs(now - first)) + " en $n meses · " + saving.joinToString(", ") { it.name },
                     color = if (now >= first) P.green else P.red, fontSize = 12.sp)
                 Line(series.map { it.second }, P.green, anim.value, zero = false, fill = true)

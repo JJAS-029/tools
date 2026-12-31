@@ -69,7 +69,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attr
 const b = [];
 P.forEach(p => {
   L.circleMarker([p.lat, p.lon], {radius: 11, color: '#062e6f', weight: 3, fillColor: '#a8c7fa', fillOpacity: 1}).addTo(m)
-    .bindTooltip(p.n, {permanent: true, direction: 'top', offset: [0, -10]}).bindPopup(card(p));
+    .bindTooltip(el('span', p.n), {permanent: true, direction: 'top', offset: [0, -10]}).bindPopup(card(p));
   b.push([p.lat, p.lon]);
 });
 if (b.length) m.fitBounds(b, {padding: [40, 40], maxZoom: 17}); else m.setView([19.4326, -99.1332], 12);

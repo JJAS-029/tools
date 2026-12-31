@@ -39,7 +39,8 @@ object MiCardProbe {
         val cents = IsoDep.get(tag)?.let { runCatching { quickBalance(it) }.getOrNull() }
         if (cents == null) {
             // Only when that fails: the full scan, to the log, to see why.
-            Log.i(TAG, runCatching { probe(tag) }.getOrElse { "Error al leer: ${it.message}" })
+            // The full scan (card data) only in the debug build, to see why (audit 2026-12-30)
+            if (com.jjas.tools.phone.voice.debug(ctx)) Log.i(TAG, runCatching { probe(tag) }.getOrElse { "Error al leer: ${it.message}" })
             _result.value = "No pude leer el saldo. Acerca la tarjeta otra vez, sin moverla."
             return
         }

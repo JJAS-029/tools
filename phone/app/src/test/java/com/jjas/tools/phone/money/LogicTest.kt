@@ -44,4 +44,33 @@ class LogicTest {
         assertEquals(listOf("2026-11" to 1000_00L, "2026-12" to 1300_00L), Logic.balanceByMonth(acc, txs, setOf("save"), "2026-12", 2))
         assertEquals(listOf<Pair<String?, Long>>("food" to 100_00L, "bus" to 50_00L), Logic.byCategory(txs, "2026-12"))
     }
+
+    @Test fun auditCases() {
+        // the balance isn't the movement
+        assertEquals("out" to 120_00L, Logic.bankMovement("Compra", "Saldo disponible $15,000.00 tras compra de $120.00 en OXXO"))
+        // «en» says the store better than «de»
+        assertEquals("CFE", Logic.merchant("Pago", "Pago de servicios por $400 en CFE"))
+        assertEquals("ATM", Logic.merchant("Retiro", "Retiro de efectivo por $500 en ATM"))
+        // paying your own card is neither
+        assertNull(Logic.bankMovement("Pago", "Pago de tu tarjeta de crédito por $5,000"))
+        assertNull(com.jjas.tools.phone.brief.BriefText.outCents("Pago", "Pago de tu tarjeta de crédito por $5,000"))
+        // a blank account name doesn't match every bank
+        assertNull(Logic.guessAccount("Nu", listOf(Account("x", "", "", 0, "debit", 0, true, false, 0))))
+        // card digits never stored
+        assertEquals("Compra con tarjeta **** en OXXO", Logic.mask("Compra con tarjeta 1234 en OXXO"))
+        assertEquals("Cargo **** aprobado", Logic.mask("Cargo **5678 aprobado"))
+    }
+
+    @Test fun balanceByMonthMatchesBalances() {
+        val acc = listOf(Account("a", "A", "", 0, "debit", 50_00, true, false, 0), Account("b", "B", "", 0, "savings", 10_00, true, false, 1))
+        val txs = listOf(
+            Tx("1", "in", 100_00, "a", date = "2026-08-05"), Tx("2", "move", 30_00, "a", toAccount = "b", date = "2026-10-01"),
+            Tx("3", "out", 5_00, "b", date = "2026-11-20"), Tx("4", "move", 20_00, "b", toAccount = "a", amountTo = 19_00, date = "2026-12-02"),
+            Tx("5", "in", 1_00, "b", date = "2027-01-01"),
+        )
+        val ids = setOf("a", "b")
+        val got = Logic.balanceByMonth(acc, txs, ids, "2026-12", 4)
+        val want = listOf("2026-09", "2026-10", "2026-11", "2026-12").map { ym -> ym to balances(acc, txs.filter { it.date.take(7) <= ym }).values.sum() }
+        assertEquals(want, got)
+    }
 }

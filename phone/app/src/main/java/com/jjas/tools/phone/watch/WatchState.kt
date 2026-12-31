@@ -47,7 +47,7 @@ object WatchState {
             val o = src.optJSONObject(i) ?: continue
             val lat = o.optDouble("lat", Double.NaN); val lon = o.optDouble("lon", Double.NaN)
             val c = JSONObject(o.toString())
-            c.put("name", o.optString("name").take(30))
+            c.put("name", o.optString("name").replace(Regex("[<>&\"']"), "").take(30)) // shown in the map
             if (o.has("lat") && !(lat in -90.0..90.0 && lon in -180.0..180.0)) { c.remove("lat"); c.remove("lon") }
             clean.put(c)
         }

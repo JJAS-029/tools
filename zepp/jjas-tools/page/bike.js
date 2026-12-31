@@ -16,8 +16,8 @@ import { bikeState, bikeAddTrip, bikeUndo, bikeCharge, bikeNeedsCharge, importRi
 const SYNC = {
   buscando: 'Buscando rodadas en el teléfono…',
   ok: 'Rodadas del reloj al día (se suman solas)',
-  sin_app: 'Abre JJAS Tools en el teléfono para traer tus rodadas',
-  sin_permiso: 'Falta el permiso de Health Connect en JJAS Tools del teléfono',
+  sin_app: 'Abre Al Día en el teléfono para traer tus rodadas',
+  sin_permiso: 'Falta el permiso de Health Connect en Al Día (teléfono)',
 }
 
 const PHONE_RIDES = 'http://127.0.0.1:4790/rodadas'
@@ -34,7 +34,7 @@ Page(BasePage({
     retryPlaces(this)
   },
   onResume() { if (this.s) this.draw() },
-  onDestroy() { if (this.rangeTimer) clearTimeout(this.rangeTimer); if (this.sendTimer) clearTimeout(this.sendTimer); this.stopPark(); this.s.clear() },
+  onDestroy() { this.dead = true; if (this.rangeTimer) clearTimeout(this.rangeTimer); if (this.sendTimer) clearTimeout(this.sendTimer); this.stopPark(); this.s.clear() },
   onPause() { this.stopPark() },
 
   /** «Dejé la bici aquí»: prende el GPS hasta tener posición (máx. 90 s) y la guarda en Lugares → Bici. */
@@ -99,6 +99,7 @@ Page(BasePage({
   },
 
   draw() {
+    if (this.dead) return // una respuesta que llega después de salir
     const s = this.s
     const b = store.bike()
     const now = Date.now()
