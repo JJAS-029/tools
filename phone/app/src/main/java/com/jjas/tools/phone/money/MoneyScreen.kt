@@ -726,19 +726,25 @@ private fun Charts(st: MoneyState, cats: Map<String, Category>) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.card).padding(15.dp)) {
             Column {
                 Text("Ingresos y gastos", color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                val max = (months.maxOfOrNull { maxOf(it.income, it.spending) } ?: 1).coerceAtLeast(1)
+                val max = (months.maxOfOrNull { maxOf(it.income, it.spending, Math.abs(it.saved)) } ?: 1).coerceAtLeast(1)
                 androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(160.dp).padding(top = 10.dp)) {
-                    val slot = size.width / months.size; val bw = slot * 0.3f; val r = androidx.compose.ui.geometry.CornerRadius(bw / 2.5f)
+                    // Three bars a month: income, spending and what you gained (violet) or lost (pink)
+                    val slot = size.width / months.size; val bw = slot * 0.22f; val gap = 2.5f
+                    val r = androidx.compose.ui.geometry.CornerRadius(bw / 2.5f)
                     months.forEachIndexed { i, mo ->
-                        val x = i * slot + slot * 0.18f
+                        val x = i * slot + (slot - 3 * bw - 2 * gap) / 2
                         val hi = size.height * mo.income / max * anim.value; val hs = size.height * mo.spending / max * anim.value
+                        val hn = size.height * Math.abs(mo.saved) / max * anim.value
                         drawRoundRect(P.green, androidx.compose.ui.geometry.Offset(x, size.height - hi), androidx.compose.ui.geometry.Size(bw, hi), r)
-                        drawRoundRect(P.red, androidx.compose.ui.geometry.Offset(x + bw + 3f, size.height - hs), androidx.compose.ui.geometry.Size(bw, hs), r)
+                        drawRoundRect(P.red, androidx.compose.ui.geometry.Offset(x + bw + gap, size.height - hs), androidx.compose.ui.geometry.Size(bw, hs), r)
+                        drawRoundRect(if (mo.saved >= 0) P.violet else P.pink, androidx.compose.ui.geometry.Offset(x + 2 * (bw + gap), size.height - hn),
+                            androidx.compose.ui.geometry.Size(bw, hn), r)
                     }
                 }
                 Row(Modifier.fillMaxWidth()) { months.forEach { Text(monthName(it.ym), color = P.dim, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) } }
                 Row(Modifier.padding(top = 6.dp)) {
-                    Text("● ingresos  ", color = P.green, fontSize = 11.5.sp); Text("● gastos", color = P.red, fontSize = 11.5.sp)
+                    Text("● ingresos  ", color = P.green, fontSize = 11.5.sp); Text("● gastos  ", color = P.red, fontSize = 11.5.sp)
+                    Text("● ganaste  ", color = P.violet, fontSize = 11.5.sp); Text("● perdiste", color = P.pink, fontSize = 11.5.sp)
                 }
             }
         }
