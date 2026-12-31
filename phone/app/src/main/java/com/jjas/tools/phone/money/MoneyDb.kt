@@ -67,6 +67,11 @@ class MoneyDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "aldia.d
 
     fun add(t: Tx) = insert(writableDatabase, t)
 
+    fun saveAccount(a: Account) = writableDatabase.insertWithOnConflict("account", null, ContentValues().apply {
+        put("id", a.id); put("name", a.name); put("icon", a.icon); put("color", a.color); put("kind", a.kind)
+        put("opening", a.opening); put("in_total", if (a.inTotal) 1 else 0); put("archived", if (a.archived) 1 else 0); put("position", a.position)
+    }, SQLiteDatabase.CONFLICT_REPLACE)
+
     fun saveCategory(k: Category) = writableDatabase.insertWithOnConflict("category", null, ContentValues().apply {
         put("id", k.id); put("name", k.name); put("type", k.type); put("icon", k.icon); put("color", k.color)
         put("limit_cents", k.limit); put("position", k.position); put("archived", if (k.archived) 1 else 0)

@@ -87,6 +87,8 @@ fun MoneyScreen() {
     var adding by remember { mutableStateOf(false) }
     var editCat by remember { mutableStateOf<Category?>(null) }
     var newCat by remember { mutableStateOf(false) }
+    var editAcc by remember { mutableStateOf<Account?>(null) }
+    var newAcc by remember { mutableStateOf(false) }
     val catById = remember(st) { st.categories.associateBy { it.id } }
     val accById = remember(st) { st.accounts.associateBy { it.id } }
     val today = LocalDate.now()
@@ -159,7 +161,7 @@ fun MoneyScreen() {
                                 Column {
                                     list.forEach { a ->
                                         val b = st.bal[a.id] ?: 0
-                                        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().clickable { editAcc = a }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Emoji(a.icon, Color(a.color.toInt()).copy(alpha = .35f))
                                             Spacer(Modifier.width(12.dp))
                                             Column(Modifier.weight(1f)) {
@@ -172,6 +174,10 @@ fun MoneyScreen() {
                                 }
                             }
                         }
+                    }
+                    item {
+                        Text("＋ Nueva cuenta", color = P.violet, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(P.card).clickable { newAcc = true }.padding(horizontal = 18.dp, vertical = 12.dp))
                     }
                 }
                 else -> {
@@ -209,12 +215,14 @@ fun MoneyScreen() {
         }
         // + new movement
         Box(Modifier.align(Alignment.BottomEnd).padding(18.dp).size(62.dp).clip(RoundedCornerShape(20.dp)).background(P.violet)
-            .clickable { adding = true }, contentAlignment = Alignment.Center) {
+            .clickable { if (st.accounts.none { !it.archived }) { tab = 1; newAcc = true } else adding = true }, contentAlignment = Alignment.Center) {
             Text("+", color = Color(0xFF381E72), fontSize = 30.sp)
         }
     }
 
     if (adding) AddTxDialog(st, onDone = { adding = false; version++ })
+    if (newAcc || editAcc != null) AccountDialog(editAcc, editAcc?.let { st.bal[it.id] }, st.accounts.size,
+        onDone = { newAcc = false; editAcc = null; MoneyDb.refresh(ctx); version++ })
     if (newCat || editCat != null) CategoryDialog(editCat, st.categories.size, onDone = { newCat = false; editCat = null; version++ })
 }
 
@@ -343,6 +351,64 @@ private fun CategoryDialog(k: Category?, count: Int, onDone: () -> Unit) {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 MoneyDb.get(ctx).saveCategory(Category(k?.id ?: UUID.randomUUID().toString(), name.trim(), type, icon, color,
                     if (type == "out") (limit.toLongOrNull() ?: 0) * 100 else 0, k?.position ?: count, archived))
+                onDone()
+            }) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancelar") } },
+    )
+}
+
+private val ACC_EMOJIS = listOf("💵", "👛", "💳", "🏦", "💜", "🟢", "🔷", "📲", "🐷", "📈", "🔒", "🪙")
+private val KINDS = listOf("debit" to "Débito", "cash" to "Efectivo", "credit" to "Crédito")
+
+/** New or edit account: name, kind, icon, color, current balance, counts in the total, archived. */
+@Composable
+private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    var name by remember { mutableStateOf(a?.name ?: "") }
+    var kind by remember { mutableStateOf(a?.kind ?: "debit") }
+    var icon by remember { mutableStateOf(a?.icon ?: "💳") }
+    var color by remember { mutableStateOf(a?.color ?: COLORS[1]) }
+    val cur = balance ?: 0
+    var neg by remember { mutableStateOf(cur < 0) }
+    var bal by remember { mutableStateOf(if (a == null) "" else "%d.%02d".format(Math.abs(cur) / 100, Math.abs(cur) % 100)) }
+    var inTotal by remember { mutableStateOf(a?.inTotal ?: true) }
+    var archived by remember { mutableStateOf(a?.archived ?: false) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(if (a == null) "Nueva cuenta" else "Editar cuenta") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it.take(24) }, label = { Text("Nombre (Nu, Cartera…)") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { KINDS.forEach { (k, s) -> Pill(s, kind == k) { kind = k; if (k == "credit") neg = true } } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ACC_EMOJIS.forEach { e ->
+                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == icon) Color(color.toInt()) else Color(0x22FFFFFF))
+                            .clickable { icon = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 18.sp) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    COLORS.forEach { c ->
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(c.toInt())).clickable { color = c }) {
+                            if (c == color) Text("✓", color = Color.Black, modifier = Modifier.align(Alignment.Center))
+                        }
+                    }
+                }
+                OutlinedTextField(bal, { bal = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) },
+                    label = { Text(if (kind == "credit") "Lo que debes hoy" else "Saldo de hoy") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                if (kind != "credit") Row(verticalAlignment = Alignment.CenterVertically) { Text("Está en negativo", Modifier.weight(1f)); Switch(neg, { neg = it }) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Cuenta en el total", Modifier.weight(1f)); Switch(inTotal, { inTotal = it }) }
+                if (a != null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Archivada", Modifier.weight(1f)); Switch(archived, { archived = it }) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                val want = (evalCents(bal) ?: 0).let { if (neg || kind == "credit") -it else it }
+                // Balance = opening + movements: move the opening so today's balance is what you wrote
+                val opening = (a?.opening ?: 0) + (want - cur)
+                MoneyDb.get(ctx).saveAccount(Account(a?.id ?: UUID.randomUUID().toString(), name.trim(), icon, color, kind, opening,
+                    inTotal, archived, a?.position ?: count))
                 onDone()
             }) { Text("Guardar") }
         },
