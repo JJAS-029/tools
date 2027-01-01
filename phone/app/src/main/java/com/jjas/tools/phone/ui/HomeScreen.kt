@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.ElectricBike
@@ -79,11 +82,14 @@ fun HomeScreen() {
         } }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(p.bar).navigationBarsPadding().padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround) {
-            listOf("☀️" to "Hoy", "💳" to "Dinero", "🚲" to "Movilidad", "⚙️" to "Ajustes").forEachIndexed { i, (ic, name) ->
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { tab = i }.padding(horizontal = 8.dp, vertical = 2.dp),
+            listOf(Icons.Rounded.WbSunny to "Hoy", Icons.Rounded.AccountBalanceWallet to "Dinero",
+                Icons.Rounded.DirectionsBike to "Movilidad", Icons.Rounded.Settings to "Ajustes").forEachIndexed { i, (ic, name) ->
+                Column(Modifier.clip(RoundedCornerShape(16.dp))
+                    .selectable(selected = tab == i, role = androidx.compose.ui.semantics.Role.Tab) { tab = i }.padding(horizontal = 8.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Material icons like the rest of the app; the active one sits in the pill (Material 3 navigation bar)
                     Box(Modifier.size(56.dp, 30.dp).clip(RoundedCornerShape(16.dp)).background(if (tab == i) p.chipStrong else Color.Transparent),
-                        contentAlignment = Alignment.Center) { Text(ic, fontSize = 17.sp) }
+                        contentAlignment = Alignment.Center) { Icon(ic, contentDescription = null, tint = if (tab == i) p.text else p.dim, modifier = Modifier.size(22.dp)) }
                     Text(name, fontSize = 12.sp, color = if (tab == i) p.text else p.dim,
                         fontWeight = if (tab == i) androidx.compose.ui.text.font.FontWeight.Bold else null)
                 }
