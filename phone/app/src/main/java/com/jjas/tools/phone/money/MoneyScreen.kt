@@ -1,8 +1,22 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.jjas.tools.phone.money
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -505,30 +519,40 @@ private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () ->
 private fun effect(t: Tx?, id: String?): Long = if (t == null || id == null) 0 else balances(emptyList(), listOf(t))[id] ?: 0
 
 /** «$2,340.00», or «debes $1,450.00» for a credit card that owes. */
-private fun balText(a: Account, c: Long) = if (a.kind == "credit" && c < 0) "debes " + m(-c) else m(c)
+private fun balText(a: Account, c: Long) = if (a.kind == "credit" && c < 0) "debes " + m(-c) else sm(c)
+
+/** «−$150.00» instead of «$-150.00». */
+private fun sm(c: Long) = (if (c < 0) "−" else "") + m(Math.abs(c))
 
 /** One account in the carousel: icon, name, balance now and, once chosen, how it ends. */
 @Composable
 private fun AccCard(a: Account, now: Long, after: Long?, on: Boolean, accent: Color, disabled: Boolean, click: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.width(152.dp).clip(shape).background(if (on) accent.copy(alpha = .16f) else P.card)
+    val sub = when {
+        disabled -> "es el origen"
+        after == null -> null
+        after == now -> "sin cambio"
+        a.kind == "credit" && after < 0 -> "deberás " + m(-after)
+        after > now -> "tendrá " + sm(after)
+        else -> "queda " + sm(after)
+    }
+    Column(Modifier.widthIn(min = 152.dp, max = 200.dp).clip(shape).background(if (on) accent.copy(alpha = .16f) else P.card)
         .then(if (on) Modifier.border(2.dp, accent, shape) else Modifier)
-        .clickable(enabled = !disabled, onClick = click).padding(12.dp).then(if (disabled) Modifier.alpha(.38f) else Modifier),
+        .selectable(selected = on, enabled = !disabled, role = Role.RadioButton, onClick = click)
+        .clearAndSetSemantics {
+            contentDescription = a.name + ", " + (if (disabled) "es el origen" else balText(a, now)) + (sub?.takeIf { !disabled }?.let { ", $it" } ?: "")
+            selected = on; if (disabled) disabled()
+        }.padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(11.dp)).background(Color(a.color.toInt()).copy(alpha = .35f)), contentAlignment = Alignment.Center) {
-            Text(a.icon, fontSize = 15.sp)
-        }
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(11.dp)).background(Color(a.color.toInt()).copy(alpha = .35f)).alpha(if (disabled) .4f else 1f),
+            contentAlignment = Alignment.Center) { Text(a.icon, fontSize = 15.sp) }
         Spacer(Modifier.height(4.dp))
-        Text(a.name, color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(if (disabled) "—" else balText(a, now), color = P.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        val sub = when {
-            disabled -> "es el origen"
-            after == null -> null
-            a.kind == "credit" && after < 0 -> "deberás " + m(-after)
-            after >= now -> "tendrá " + m(after)
-            else -> "queda " + m(after)
-        }
-        if (sub != null) Text(sub, color = when { disabled -> P.dim; after != null && after < now -> P.red; else -> P.green }, fontSize = 11.5.sp, maxLines = 1)
+        Text(a.name, color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (disabled) "—" else balText(a, now), color = if (disabled) P.dim else P.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // The line is always there (empty until there's an amount), so the card doesn't jump
+        Text(sub ?: " ", color = when { disabled || after == now -> P.dim; after != null && after < now -> P.red; else -> P.green },
+            fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -537,11 +561,17 @@ private fun AccCard(a: Account, now: Long, after: Long?, on: Boolean, accent: Co
 private fun AccCarousel(list: List<Account>, bal: Map<String, Long>, sel: String?, afterOf: (String) -> Long?, accent: Color,
                         disabledId: String? = null, pick: (String) -> Unit) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = list.indexOfFirst { it.id == sel }.coerceAtLeast(0))
+    // Swapping or picking elsewhere brings the chosen card into view
+    LaunchedEffect(sel) { list.indexOfFirst { it.id == sel }.takeIf { it >= 0 }?.let { i ->
+        if (state.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 }) state.animateScrollToItem(i) } }
+    if (list.isEmpty()) { Text("Aún no tienes cuentas: agrégalas en Dinero → Cuentas.", color = P.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)); return }
     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp),
         modifier = Modifier.fillMaxWidth()) {
         items(list, key = { it.id }) { a ->
             val now = bal[a.id] ?: 0
-            AccCard(a, now, if (a.id == sel) afterOf(a.id) else null, a.id == sel, accent, a.id == disabledId) { pick(a.id) }
+            // Also the account an edited movement leaves (it gets its money back)
+            val after = afterOf(a.id)?.takeIf { a.id == sel || it != now }
+            AccCard(a, now, after, a.id == sel, accent, a.id == disabledId) { pick(a.id) }
         }
     }
 }
@@ -552,19 +582,20 @@ private fun AccCarousel(list: List<Account>, bal: Map<String, Long>, sel: String
 private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
     val ctx = LocalContext.current
     var type by remember { mutableStateOf(edit?.type ?: "out") }
-    var expr by remember { mutableStateOf(edit?.let { if (it.amount % 100 == 0L) "${it.amount / 100}" else "%d.%02d".format(it.amount / 100, it.amount % 100) } ?: "") }
+    var expr by remember { mutableStateOf(edit?.let { if (it.amount % 100 == 0L) "${it.amount / 100}" else "%d.%02d".format(Locale.US, it.amount / 100, it.amount % 100) } ?: "") }
     val accounts = st.accounts.filter { !it.archived || it.id == edit?.account || it.id == edit?.toAccount }
     // The account used most lately goes first
     val recentAcc = remember(st) { st.txs.take(60).groupingBy { it.account }.eachCount() }
     val accSorted = accounts.sortedByDescending { recentAcc[it.id] ?: 0 }
     var acc by remember { mutableStateOf(edit?.account ?: accSorted.firstOrNull()?.id) }
-    var to by remember { mutableStateOf(edit?.toAccount) }
+    var to by remember { mutableStateOf(edit?.toAccount?.takeIf { it != edit.account }) }
     var cat by remember { mutableStateOf(edit?.category) }
     var date by remember { mutableStateOf(edit?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()) }
     var note by remember { mutableStateOf(edit?.note ?: "") }
     var allCat by remember { mutableStateOf(false) }
     var dateMenu by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val amount = evalCents(expr)
     val recentCat = remember(st) { st.txs.take(200).mapNotNull { it.category }.groupingBy { it }.eachCount() }
     val cats = st.categories.filter { it.type == type && (!it.archived || it.id == edit?.category) }.sortedByDescending { recentCat[it.id] ?: 0 }
@@ -575,16 +606,19 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
 
     // The movement as it would be saved (without id/time), to show how each account ends
     val draft = if (amount != null && amount > 0 && acc != null) Tx("draft", type, amount, acc!!, toAccount = if (type == "move") to else null,
-        amountTo = if (type == "move" && edit?.type == "move" && edit.amount == amount && edit.toAccount == to) edit.amountTo else null,
+        amountTo = if (type == "move" && edit?.type == "move" && edit.amount == amount && edit.account == acc && edit.toAccount == to) edit.amountTo else null,
         category = null, date = date.toString()) else null
-    fun after(id: String): Long? = draft?.let { (st.bal[id] ?: 0) - effect(edit, id) + effect(it, id) }
-    val ok = draft != null && (type != "move" || (to != null && to != acc))
+    // With no amount yet, an edited movement still shows what taking it out would leave
+    fun after(id: String): Long? = if (draft == null && edit == null) null else (st.bal[id] ?: 0) - effect(edit, id) + effect(draft, id)
+    val ok = !saving && draft != null && acc in byId && (type != "move" || (to != null && to != acc && to in byId))
 
     fun save() {
+        if (saving) return
+        saving = true   // a quick double tap doesn't save it twice
         val now = LocalTime.now()
         val time = when {
             edit != null && date.toString() == edit.date -> edit.time
-            date == today -> "%02d:%02d".format(now.hour, now.minute)
+            date == today -> "%02d:%02d".format(Locale.US, now.hour, now.minute)
             else -> null
         }
         // Editing keeps the id (it replaces it); a transfer edited keeps its other amount only if nothing changed
@@ -598,17 +632,21 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
             // Top: what and where (scrolls if it doesn't fit)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("✕", color = P.dim, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onDone).padding(10.dp))
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Cerrar sin guardar", onClick = onDone)
+                        .semantics { contentDescription = "Cerrar" }, contentAlignment = Alignment.Center) { Text("✕", color = P.dim, fontSize = 22.sp) }
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(P.chip).padding(4.dp)) {
                         listOf("out" to "Gasto", "in" to "Ingreso", "move" to "Transferir").forEach { (k, s) ->
                             val on = type == k
                             val c = when (k) { "out" -> P.red; "in" -> P.green; else -> P.blue }
-                            Text(s, color = if (on) onAccent else P.dim, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) c else Color.Transparent)
-                                    .clickable { if (type != k) cat = null; type = k }.padding(vertical = 9.dp))
+                            Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (on) c else Color.Transparent)
+                                .selectable(selected = on, role = Role.Tab) { if (type != k) cat = null; type = k }, contentAlignment = Alignment.Center) {
+                                Text(s, color = if (on) onAccent else P.dim, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                                    maxLines = 1, softWrap = false)
+                            }
                         }
                     }
-                    if (edit != null) Text("🗑", fontSize = 19.sp, modifier = Modifier.clip(CircleShape).clickable { askDelete = true }.padding(10.dp))
+                    if (edit != null) Box(Modifier.size(48.dp).clip(CircleShape).clickable { askDelete = true }
+                        .clearAndSetSemantics { contentDescription = "Borrar movimiento" }, contentAlignment = Alignment.Center) { Text("🗑", fontSize = 19.sp) }
                 }
                 if (edit != null) Text("Editar movimiento", color = P.dim, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
                 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -634,44 +672,52 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                 AccCarousel(accSorted, st.bal, acc, ::after, if (type == "move") P.violet else accent) { acc = it; if (to == it) to = null }
                 if (type == "move") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Text("⇅  intercambiar", color = P.blue, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(P.chip)
-                                .clickable(enabled = to != null) { val t = to; to = acc; acc = t }.padding(horizontal = 14.dp, vertical = 8.dp))
+                        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(P.chip)
+                            .clickable(enabled = to != null) { val t = to; to = acc; acc = t }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                            Text("⇅  intercambiar", color = if (to != null) P.blue else P.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                     Text("Llega a", color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
-                    AccCarousel(accSorted, st.bal, to, ::after, P.blue, disabledId = acc) { to = it }
+                    if (accSorted.size < 2) Text("Para transferir necesitas al menos dos cuentas.", color = P.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                    else AccCarousel(accSorted, st.bal, to, ::after, P.blue, disabledId = acc) { to = it }
                 } else {
                     Text(if (type == "in") "¿De qué?" else "¿En qué?", color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
                     @Composable fun tile(k: Category) =
-                        Column(Modifier.width(66.dp).clip(RoundedCornerShape(14.dp)).clickable { cat = k.id }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.width(66.dp).clip(RoundedCornerShape(14.dp))
+                            .selectable(selected = cat == k.id, role = Role.RadioButton) { cat = if (cat == k.id) null else k.id }
+                            .clearAndSetSemantics { contentDescription = k.name; selected = cat == k.id }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(if (cat == k.id) Color(k.color.toInt()) else P.chip),
                                 contentAlignment = Alignment.Center) { Text(k.icon, fontSize = 21.sp) }
                             Text(k.name, color = if (cat == k.id) P.text else P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center,
-                                fontWeight = if (cat == k.id) FontWeight.Bold else FontWeight.Normal)
+                                overflow = TextOverflow.Ellipsis, fontWeight = if (cat == k.id) FontWeight.Bold else FontWeight.Normal)
                         }
                     @Composable fun more() =
-                        Column(Modifier.width(66.dp).clip(RoundedCornerShape(14.dp)).clickable { allCat = !allCat }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.width(66.dp).clip(RoundedCornerShape(14.dp)).clickable { allCat = !allCat }
+                            .clearAndSetSemantics { contentDescription = if (allCat) "Ver menos categorías" else "Ver todas las categorías" },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(P.chip), contentAlignment = Alignment.Center) {
                                 Text(if (allCat) "▴" else "⋯", color = P.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                             Text(if (allCat) "Menos" else "Todas", color = P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
                         }
-                    if (allCat) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (cats.isEmpty()) Text("No hay categorías de ${if (type == "in") "ingreso" else "gasto"}: créalas en Dinero → Categorías. Sin categoría, el movimiento no cuenta en el mes ni en las gráficas.",
+                        color = P.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                    else if (allCat) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         cats.forEach { tile(it) }; more()
                     } else {
                         // The chosen one stays visible even if it isn't among the most used
                         val first = cats.take(10).let { l -> if (cat != null && l.none { it.id == cat }) cats.filter { it.id == cat } + l else l }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
                             items(first, key = { it.id }) { tile(it) }
-                            item { more() }
+                            if (cats.size > first.size) item { more() }
                         }
                     }
                 }
                 OutlinedTextField(note, { note = it.take(60) }, label = { Text("Nota (opcional)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
-            // Bottom: amount just above the keypad
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Bottom: amount just above the keypad (hidden while the phone's keyboard is up for the note)
+            if (!WindowInsets.isImeVisible) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     val summary = when (type) {
                         "move" -> listOfNotNull(acc?.let { byId[it]?.name }, to?.let { byId[it]?.name }).joinToString(" → ")
@@ -679,10 +725,13 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                         else -> listOfNotNull(cats.firstOrNull { it.id == cat }?.name, acc?.let { byId[it]?.name }?.let { (if (type == "in") "a " else "de ") + it }).joinToString(" · ")
                     }
                     Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
-                        Text(summary, color = P.dim, fontSize = 12.sp, maxLines = 2)
-                        if (expr.any { it == '+' || it == '-' }) Text(expr, color = P.faint, fontSize = 12.sp, maxLines = 1)
+                        Text(summary, color = P.dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (expr.any { it == '+' || it == '-' } || (amount == null && expr.isNotEmpty()))
+                            Text(expr.replace("-", "−") + if (amount == null) "  (revísalo)" else "", color = if (amount == null) P.red else P.dim, fontSize = 12.sp, maxLines = 1)
                     }
-                    Text(if (amount == null) "$0" else m(amount), color = accent, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    val shown = if (amount == null) "$0" else sm(amount)
+                    Text(shown, color = if (amount != null && amount < 0) P.red else accent, fontWeight = FontWeight.Bold, maxLines = 1,
+                        fontSize = when { shown.length > 13 -> 30.sp; shown.length > 10 -> 36.sp; else -> 44.sp })
                 }
                 val keys = listOf("1", "2", "3", "⌫", "4", "5", "6", "+", "7", "8", "9", "-", ".", "0")
                 keys.chunked(4).forEach { row ->
@@ -690,7 +739,9 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                         row.forEach { k ->
                             Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(18.dp))
                                 .background(if (k in listOf("⌫", "+", "-")) P.chipStrong else P.chip)
-                                .clickable { expr = if (k == "⌫") expr.dropLast(1) else (expr + k).take(24) }, contentAlignment = Alignment.Center) {
+                                .clickable { expr = press(expr, k) }
+                                .semantics { contentDescription = when (k) { "⌫" -> "Borrar"; "+" -> "Más"; "-" -> "Menos"; "." -> "Punto"; else -> k } },
+                                contentAlignment = Alignment.Center) {
                                 Text(if (k == "-") "−" else k, color = P.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -707,6 +758,18 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
         text = { Text("Se quita de tus cuentas y gráficas. No se puede deshacer.") },
         confirmButton = { TextButton(onClick = { MoneyDb.get(ctx).deleteTx(edit.id); askDelete = false; onDone() }) { Text("Borrar") } },
         dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancelar") } })
+}
+
+/** One key of the amount keypad: no second point in a number, no more than 2 decimals, no two signs in a row. Pure. */
+fun press(expr: String, k: String): String {
+    if (k == "⌫") return expr.dropLast(1)
+    val term = expr.takeLastWhile { it != '+' && it != '-' }
+    return when {
+        k == "." && '.' in term -> expr
+        k.all(Char::isDigit) && term.substringAfter('.', "").length >= 2 && '.' in term -> expr
+        (k == "+" || k == "-") && (expr.isEmpty() || expr.last() in "+-.") -> expr
+        else -> (expr + k).take(24)
+    }
 }
 
 /** «120+35.50-10» → cents; null if it doesn't make sense. Pure. */

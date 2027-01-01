@@ -34,7 +34,7 @@ data class BriefData(
     val pendingN: Int = 0,
 )
 
-data class Hour(val hour: Int, val temp: Int, val rain: Int)
+data class Hour(val hour: Int, val temp: Int, val rain: Int?)   // rain null = the service doesn't say
 
 object BriefText {
     private val US = Locale.US

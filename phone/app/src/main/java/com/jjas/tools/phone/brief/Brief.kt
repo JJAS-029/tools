@@ -203,7 +203,7 @@ object Brief {
         // The weather (position + internet) is the slow part: it goes at the same time as the rest, and a recent one is reused
         val wJob = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
             lastWeather?.takeIf { it.first == night && now - it.second < 20 * 60_000L }?.let { 0L to it.third }
-                ?: withTimeoutOrNull(14_000) { runCatching { weather(ctx, night) }.onFailure { Log.w(TAG, "clima: ${it.message}") }.getOrNull() }
+                ?: withTimeoutOrNull(24_000) { runCatching { weather(ctx, night) }.onFailure { Log.w(TAG, "clima: ${it.message}") }.getOrNull() }
                     ?.also { lastWeather = Triple(night, now, it); keepWeather(ctx, night, it) }?.let { 0L to it }
                 ?: keptWeather(ctx, night)   // the service didn't answer: the last one that came, with its age
         }
@@ -349,7 +349,7 @@ object Brief {
         w.nowTemp?.let { o.put("nowTemp", it) }; w.nowCode?.let { o.put("nowCode", it) }; w.code?.let { o.put("code", it) }
         w.max?.let { o.put("max", it) }; w.min?.let { o.put("min", it) }; w.rain?.let { o.put("rain", it) }; w.uv?.let { o.put("uv", it) }
         w.sunrise?.let { o.put("sunrise", it) }; w.sunset?.let { o.put("sunset", it) }; w.aqi?.let { o.put("aqi", it) }
-        o.put("hours", org.json.JSONArray(w.hours.map { org.json.JSONArray(listOf(it.hour, it.temp, it.rain)) }))
+        o.put("hours", org.json.JSONArray(w.hours.map { org.json.JSONArray(listOf(it.hour, it.temp, it.rain ?: -1)) }))
         prefs(ctx).edit().putString("lastWeather", o.toString()).apply()
     }
 
@@ -359,7 +359,7 @@ object Brief {
         if (age > 6 * 3_600_000L || o.optBoolean("night") != night) return null
         fun i(k: String) = if (o.has(k)) o.getInt(k) else null
         fun s(k: String) = if (o.has(k)) o.getString(k) else null
-        val hours = o.optJSONArray("hours")?.let { a -> (0 until a.length()).map { a.getJSONArray(it).let { h -> Hour(h.getInt(0), h.getInt(1), h.getInt(2)) } } }.orEmpty()
+        val hours = o.optJSONArray("hours")?.let { a -> (0 until a.length()).map { a.getJSONArray(it).let { h -> Hour(h.getInt(0), h.getInt(1), h.getInt(2).takeIf { it >= 0 }) } } }.orEmpty()
             .filter { it.hour > java.time.LocalTime.now().hour || age < 3_600_000L }
         age / 60_000 to Weather(i("nowTemp"), i("nowCode"), i("code"), i("max"), i("min"), i("rain"), if (o.has("uv")) o.getDouble("uv") else null,
             hours, s("sunrise"), s("sunset"), i("aqi"))
@@ -377,17 +377,21 @@ object Brief {
                     .optJSONObject("current")?.optDouble("us_aqi")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
             }.getOrNull()
         }
-        val o = try {
-            get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min," +
-                "precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,precipitation_probability" +
-                "&forecast_hours=16&timezone=auto&forecast_days=2")
+        return try {
+            openMeteo(lat, lon, night, aqiF)
         } catch (e: Exception) {
-            // Open-Meteo didn't answer: MET Norway (free, no account) as a backup
-            return runCatching { metNo(lat, lon, night) }.getOrNull()
-                ?.let { w -> if (night) w else w.copy(aqi = runCatching { aqiF?.get(5, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()) }
-                ?: throw e
+            // Open-Meteo didn't answer (or answered nonsense): MET Norway (free, no account) as a backup.
+            // Air quality comes from Open-Meteo too: it surely failed as well, so it isn't waited for.
+            aqiF?.cancel(true)
+            runCatching { metNo(lat, lon, night) }.onFailure { Log.w(TAG, "clima de respaldo: ${it.message}") }.getOrNull() ?: throw e
         }
+    }
+
+    private fun openMeteo(lat: Double, lon: Double, night: Boolean, aqiF: java.util.concurrent.CompletableFuture<Int?>?): Weather {
+        val o = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+            "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min," +
+            "precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,precipitation_probability" +
+            "&forecast_hours=16&timezone=auto&forecast_days=2")
         val cur = o.optJSONObject("current")
         val dly = o.getJSONObject("daily")
         val i = if (night) 1 else 0
@@ -416,7 +420,9 @@ object Brief {
      *  It has no rain chance for Mexico nor sunrise: those stay empty. */
     private fun metNo(lat: Double, lon: Double, night: Boolean): Weather {
         val c = (URL("https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=$lat&lon=$lon").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 5_000; readTimeout = 8_000; setRequestProperty("User-Agent", "AlDia-android/1.0")
+            connectTimeout = 4_000; readTimeout = 7_000
+            // MET asks apps to say who they are (name + where to find it)
+            setRequestProperty("User-Agent", "AlDia-android/1.0 github.com/JJAS-029/tools")
         }
         val o = JSONObject(try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() })
         val zone = java.time.ZoneId.systemDefault()
@@ -424,23 +430,26 @@ object Brief {
         val day = now.toLocalDate().plusDays(if (night) 1 else 0)
         data class P(val t: java.time.ZonedDateTime, val temp: Double?, val uv: Double?, val rain: Int?, val sym: String?)
         val ts = o.getJSONObject("properties").getJSONArray("timeseries")
-        val pts = (0 until ts.length()).map { k ->
+        val pts = (0 until ts.length()).mapNotNull { k -> runCatching {   // one broken point doesn't spoil the rest
             val e = ts.getJSONObject(k); val d = e.getJSONObject("data")
             val inst = d.optJSONObject("instant")?.optJSONObject("details")
-            val n1 = d.optJSONObject("next_1_hours"); val n6 = d.optJSONObject("next_6_hours")
+            val n1 = d.optJSONObject("next_1_hours"); val n6 = d.optJSONObject("next_6_hours"); val n12 = d.optJSONObject("next_12_hours")
             fun dbl(j: JSONObject?, key: String) = j?.optDouble(key)?.takeIf { !it.isNaN() }
-            P(java.time.Instant.parse(e.getString("time")).atZone(zone), dbl(inst, "air_temperature"), dbl(inst, "ultraviolet_index_clear_sky"),
+            P(java.time.OffsetDateTime.parse(e.getString("time")).toInstant().atZone(zone), dbl(inst, "air_temperature"), dbl(inst, "ultraviolet_index_clear_sky"),
                 (dbl(n1?.optJSONObject("details"), "probability_of_precipitation") ?: dbl(n6?.optJSONObject("details"), "probability_of_precipitation"))?.let { Math.round(it).toInt() },
-                (n1 ?: n6)?.optJSONObject("summary")?.optString("symbol_code"))
-        }
-        val today = pts.filter { it.t.toLocalDate() == day }
+                listOf(n1, n6, n12).firstNotNullOfOrNull { it?.optJSONObject("summary")?.optString("symbol_code")?.takeIf { s -> s.isNotBlank() } })
+        }.getOrNull() }
+        // Late at night there may be almost nothing left of today: then the next 24 h
+        val today = pts.filter { it.t.toLocalDate() == day }.takeIf { it.size >= 3 } ?: pts.filter { it.t.isBefore(now.plusHours(24)) }
         val noon = today.minByOrNull { Math.abs(it.t.hour - 13) }
         val temps = today.mapNotNull { it.temp }
         val hours = if (night) emptyList() else pts.filter { it.t.isAfter(now) && it.temp != null }.let { l ->
             generateSequence(now.plusHours(1)) { it.plusHours(3) }.take(5).mapNotNull { at -> l.firstOrNull { !it.t.isBefore(at.withMinute(0).withSecond(0).withNano(0)) } }
-                .distinct().map { Hour(it.t.hour, Math.round(it.temp!!).toInt(), it.rain ?: 0) }.toList()
+                .distinct().map { Hour(it.t.hour, Math.round(it.temp!!).toInt(), it.rain) }.toList()
         }
-        val first = pts.firstOrNull { it.temp != null }
+        // «Now» = the point closest to now (the list may start an hour or two back)
+        val first = pts.filter { it.temp != null }.minByOrNull { Math.abs(java.time.Duration.between(it.t, now).toMinutes()) }
+        if (first == null || temps.isEmpty()) error("MET sin datos")   // the last one that came is better than an empty card
         return Weather(first?.temp?.let { Math.round(it).toInt() }, wmo(first?.sym), wmo(noon?.sym),
             temps.maxOrNull()?.let { Math.round(it).toInt() }, temps.minOrNull()?.let { Math.round(it).toInt() },
             today.mapNotNull { it.rain }.maxOrNull(), today.mapNotNull { it.uv }.maxOrNull(), hours, null, null, null)
@@ -448,7 +457,7 @@ object Brief {
 
     /** MET Norway's «partlycloudy_day» → the Open-Meteo (WMO) code the screen already knows. Pure. */
     internal fun wmo(sym: String?): Int? {
-        val s = sym?.substringBefore('_') ?: return null
+        val s = sym?.trim()?.lowercase()?.substringBefore('_')?.takeIf { it.isNotEmpty() } ?: return null
         return when {
             s == "clearsky" -> 0; s == "fair" -> 1; s == "partlycloudy" -> 2; s == "cloudy" -> 3; s == "fog" -> 45
             "thunder" in s -> 95

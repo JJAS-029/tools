@@ -208,7 +208,7 @@ private fun Weather(d: BriefData) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("${h.hour} h", color = fg.copy(alpha = .8f), fontSize = 12.sp)
                         Text("${h.temp}°", color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("${h.rain} %", color = if (h.rain >= 40) P.blue else fg.copy(alpha = .8f), fontSize = 12.sp)
+                        h.rain?.let { r -> Text("$r %", color = if (r >= 40) P.blue else fg.copy(alpha = .8f), fontSize = 12.sp) }
                     }
                 }
             }
