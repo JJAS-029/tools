@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.jjas.tools.phone.brief
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.animation.core.animateFloat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -271,7 +275,11 @@ private data class Ring(val name: String, val pct: Int, val color: Color, val no
 @Composable
 private fun Batteries(d: BriefData, refresh: () -> Unit) {
     val ctx = LocalContext.current
-    val low = { p: Int, c: Color -> if (p <= 20) P.pink else c }
+    // Tonal: the fuller, the more intense its color; as it empties it fades toward the background (same hue).
+    // Low (≤ 20 %) goes pink at full strength, to be seen.
+    val low = { p: Int, c: Color ->
+        if (p <= 20) P.pink else androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.lerp(c, P.bg, .62f), c, (p.coerceIn(0, 100) / 100f))
+    }
     val rings = buildList {
         d.watchBat?.let { add(Ring("Reloj", it, low(it, P.violet), if ((d.watchAgeMin ?: 0) > 90) "hace ${(d.watchAgeMin ?: 0) / 60} h" else "")) }
         d.phoneBat?.let { add(Ring("Cel", it, low(it, P.green), if (d.phoneCharging) "cargando" else "", moving = d.phoneCharging)) }
@@ -288,20 +296,24 @@ private fun Batteries(d: BriefData, refresh: () -> Unit) {
         Column {
             Text("Pilas", color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                // The wave moves only on what's charging (nothing to animate otherwise)
-                val anyMoving = rings.any { it.moving }
-                val phase = if (anyMoving) androidx.compose.animation.core.rememberInfiniteTransition(label = "ola").animateFloat(0f, (2 * Math.PI).toFloat(),
-                    androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)),
-                    label = "fase").value else 0f
-                Canvas(Modifier.size(170.dp)) {
-                    val stroke = 6.dp.toPx(); val gap = 15.dp.toPx(); val amp = 2.dp.toPx(); val wave = 14.dp.toPx()
+                // Material 3 Expressive's own wavy progress (not drawn by hand): one ring inside the other.
+                // The wave moves only on what's charging.
+                Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
                     rings.forEachIndexed { i, r ->
-                        val rad = size.minDimension / 2 - stroke / 2 - amp - i * gap
-                        if (rad <= stroke) return@forEachIndexed
-                        val tl = Offset(center.x - rad, center.y - rad); val sz = Size(rad * 2, rad * 2)
-                        // Track: thin and visible; the charge: thick and wavy (Material 3 Expressive)
-                        drawArc(r.color.copy(alpha = if (P.dark) .30f else .28f), 0f, 360f, false, tl, sz, style = Stroke(stroke * .45f))
-                        wavyArc(r.color, rad, 360f * r.pct / 100f * anim.value, stroke, amp, wave, if (r.moving) phase else 0f)
+                        val sz = 170.dp - 30.dp * i
+                        if (sz < 40.dp) return@forEachIndexed
+                        CircularWavyProgressIndicator(
+                            progress = { r.pct / 100f * anim.value },
+                            modifier = Modifier.size(sz),
+                            color = r.color,
+                            trackColor = r.color.copy(alpha = if (P.dark) .22f else .25f),
+                            stroke = Stroke(with(LocalDensity.current) { 6.dp.toPx() }, cap = StrokeCap.Round),
+                            trackStroke = Stroke(with(LocalDensity.current) { 2.7.dp.toPx() }, cap = StrokeCap.Round),
+                            gapSize = 3.dp,
+                            amplitude = { 1f },
+                            wavelength = 14.dp,
+                            waveSpeed = if (r.moving) 14.dp else 0.dp,
+                        )
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -397,20 +409,3 @@ private fun Money(d: BriefData, changed: () -> Unit) {
     }
 }
 
-/** An arc from 12 o'clock, clockwise, whose radius goes up and down like a wave ([amp] high, one bump every [wave] px). */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.wavyArc(color: Color, rad: Float, sweep: Float, stroke: Float, amp: Float, wave: Float, phase: Float) {
-    if (sweep <= 0.5f) return
-    val len = (2 * Math.PI * rad * sweep / 360f).toFloat()
-    val steps = (len / 2f).toInt().coerceIn(12, 720)
-    val path = androidx.compose.ui.graphics.Path()
-    for (k in 0..steps) {
-        val f = k / steps.toFloat()
-        val a = Math.toRadians((-90f + sweep * f).toDouble())
-        // Calm at both ends so the round caps sit on the circle
-        val ease = minOf(1f, f * len / wave, (1 - f) * len / wave)
-        val r = rad + amp * ease * kotlin.math.sin(2 * Math.PI * f * len / wave - phase).toFloat()
-        val x = center.x + r * kotlin.math.cos(a).toFloat(); val y = center.y + r * kotlin.math.sin(a).toFloat()
-        if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-}

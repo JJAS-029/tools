@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Al Día: el sol que sale dentro de un anillo de progreso (pilas, pasos, el día). Zona segura: círculo de 66 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,29 A25,25 0 1,1 54,79 A25,25 0 1,1 54,29" android:strokeWidth="5" android:strokeColor="#55FFFFFF" android:fillColor="#00000000"/>
+    <path android:pathData="M54.00,29.00 A25,25 0 1,1 30.51,45.45" android:strokeWidth="5.5" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF" android:fillColor="#00000000"/>
+    <path android:pathData="M43,60 A11,11 0 0,1 65,60 Z" android:fillColor="#FFFFFFFF"/>
+    <path android:pathData="M54.00,45.50 L54.00,41.50 M43.75,49.75 L40.92,46.92 M64.25,49.75 L67.08,46.92 M39.99,56.25 L36.13,55.21 M68.01,56.25 L71.87,55.21 M39,64.5 L69,64.5 M45,70 L63,70" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF" android:fillColor="#00000000"/>
+</vector>
