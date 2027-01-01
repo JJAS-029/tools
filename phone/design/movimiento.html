@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Nuevo movimiento — maquetas</title>
+<style>
+@font-face { font-family: GSF; src: url("GoogleSansFlex.ttf"); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: GSF, sans-serif; background: #2a2930; padding: 26px; color: #e6e0e9; }
+.grid { display: grid; grid-template-columns: repeat(5, 400px); gap: 26px; }
+.lbl { color: #cac4d0; font-size: 19px; font-weight: 700; text-align: center; margin-bottom: 8px; }
+.phone { width: 400px; height: 860px; border-radius: 36px; overflow: hidden; background: #141218; position: relative; display: flex; flex-direction: column; }
+.body { padding: 16px 14px 90px; display: flex; flex-direction: column; gap: 10px; flex: 1; overflow: hidden; }
+.nav { position: absolute; bottom: 0; left: 0; right: 0; height: 78px; background: #1d1b22; display: flex; justify-content: space-around; align-items: center; }
+.nav div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: #cac4d0; }
+.nav i { font-style: normal; font-size: 18px; width: 56px; height: 30px; border-radius: 16px; display: flex; align-items: center; justify-content: center; }
+.nav .on { color: #e6e0e9; font-weight: 700; } .nav .on i { background: #4a4458; }
+.card { background: #211f26; border-radius: 24px; padding: 15px; }
+.row { display: flex; gap: 10px; align-items: center; } .grow { flex: 1; }
+.small { font-size: 13px; color: #cac4d0; } .tiny { font-size: 11.5px; color: #cac4d0; }
+.h1 { font-size: 28px; font-weight: 700; } .h { font-size: 15px; font-weight: 700; }
+.chip { border-radius: 999px; padding: 7px 13px; font-size: 13px; font-weight: 600; background: #2b2930; color: #cac4d0; }
+.chip.on { background: #d0bcff; color: #381e72; }
+.ic { width: 40px; height: 40px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 19px; flex: none; }
+.tx { display: flex; gap: 12px; align-items: center; padding: 9px 0; }
+.amt { font-weight: 700; font-size: 15px; }
+.neg { color: #ffb4ab; } .pos { color: #a8dab5; }
+.bar { height: 8px; border-radius: 9px; background: #ffffff14; overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 9px; }
+.fab { position: absolute; right: 18px; bottom: 96px; width: 62px; height: 62px; border-radius: 20px; background: #d0bcff; color: #381e72; font-size: 30px; display: flex; align-items: center; justify-content: center; }
+.btn { border-radius: 999px; padding: 11px 18px; font-weight: 700; font-size: 14px; text-align: center; }
+.key { height: 54px; border-radius: 18px; background: #2b2930; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; }
+.sec { font-size: 12.5px; color: #cac4d0; font-weight: 700; margin: 4px 2px 0; }
+
+.x { color:#cac4d0; font-size:22px; padding:4px 8px; }
+.seg { display:flex; background:#2b2930; border-radius:999px; padding:4px; gap:2px; }
+.seg span { flex:1; text-align:center; padding:8px 0; border-radius:999px; font-size:13.5px; font-weight:700; color:#cac4d0; }
+.seg .on { background:#ffb4ab; color:#690005; }
+.car { display:flex; gap:10px; overflow:hidden; margin:0 -14px; padding:2px 14px; }
+.acc { flex:none; width:158px; border-radius:22px; padding:12px; background:#211f26; border:2px solid transparent; }
+.acc.on { border-color:#d0bcff; background:#2b2540; }
+.acc .n { font-size:13px; color:#cac4d0; font-weight:600; margin-top:6px; } .acc .b { font-size:19px; font-weight:700; margin-top:2px; }
+.acc .after { font-size:11.5px; color:#ffb4ab; margin-top:3px; }
+.dot { width:30px; height:30px; border-radius:11px; display:flex; align-items:center; justify-content:center; font-size:16px; }
+.cats { display:flex; gap:10px; overflow:hidden; margin:0 -14px; padding:0 14px; }
+.cat { flex:none; width:62px; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:11px; color:#cac4d0; }
+.cat i { font-style:normal; width:48px; height:48px; border-radius:16px; background:#2b2930; display:flex; align-items:center; justify-content:center; font-size:21px; }
+.cat.on i { background:#ffb68a; } .cat.on { color:#e6e0e9; font-weight:700; }
+.amount { text-align:right; font-size:50px; font-weight:700; color:#ffb4ab; letter-spacing:-1px; line-height:1; }
+.keys { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.keys .k2 { background:#4a4458; } .save { grid-column: span 2; background:#d0bcff; color:#381e72; font-size:18px; font-weight:700; }
+.note { border:1.5px dashed #49454f; border-radius:14px; padding:9px 12px; font-size:13px; color:#cac4d0; }
+.bad { position:absolute; background:#ffb4ab; color:#690005; font-size:12px; font-weight:700; border-radius:12px; padding:5px 9px; box-shadow:0 2px 8px #0008; }
+.wallet { border-radius:26px; padding:16px; height:150px; position:relative; color:#1d1b20; }
+</style></head><body>
+<div class="grid">
+<div><div class="lbl">Hoy (así está)</div><div class="phone"><div class="body">
+<div class="row"><span class="chip on" style="background:#ffb4ab;color:#690005">Gasto</span><span class="chip">Ingreso</span><span class="chip">Transferencia</span><span class="grow"></span><span class="x">✕</span></div>
+<div class="amount" style="text-align:center">$184.50</div>
+<div class="row" style="gap:6px"><span class="chip on">Hoy</span><span class="chip">Ayer</span><span class="chip">Antier</span><span class="chip">📅 Otro día</span></div>
+<div class="sec">Cuenta</div><div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip on">💜 Nu débito</span><span class="chip">💵 Cartera</span><span class="chip">🏦 Santander</span><span class="chip">💳 Klar</span></div>
+<div class="sec">Categoría</div>
+<div class="row" style="flex-wrap:wrap;gap:8px"><div class="cat on"><i>🍔</i>Comida</div><div class="cat"><i>🚇</i>Metro</div><div class="cat"><i>🛒</i>Súper</div><div class="cat"><i>☕</i>Café</div><div class="cat"><i>🚲</i>Bici</div><div class="cat"><i>🎬</i>Cine</div></div>
+<div class="note">Nota (opcional)</div>
+<div style="opacity:.35"><div class="keys">
+<div class="key">1</div><div class="key">2</div><div class="key">3</div><div class="key k2">⌫</div>
+<div class="key">4</div><div class="key">5</div><div class="key">6</div><div class="key k2">+</div>
+<div class="key">7</div><div class="key">8</div><div class="key">9</div><div class="key k2">−</div>
+<div class="key">.</div><div class="key">0</div><div class="key save">Guardar</div></div></div>
+</div>
+<div class="bad" style="top:70px;right:18px">El monto queda lejos del teclado</div>
+<div class="bad" style="top:205px;left:20px">No ves cuánto tiene cada cuenta</div>
+<div class="bad" style="bottom:110px;left:60px">El teclado queda hasta abajo (hay que bajar)</div>
+</div></div>
+<div><div class="lbl">A · Carrusel de cuentas</div><div class="phone"><div class="body" style="padding-bottom:16px">
+<div class="row"><span class="x">✕</span><div class="seg grow"><span class="on">Gasto</span><span>Ingreso</span><span>Transferir</span></div></div>
+<div class="row"><div class="sec grow" style="margin:0">¿De qué cuenta?</div><span class="chip">📅 Hoy ▾</span></div>
+<div class="car">
+<div class="acc on"><div class="dot" style="background:#d0bcff55">💜</div><div class="n">Nu débito</div><div class="b">$2,340.00</div><div class="after">queda $2,155.50</div></div>
+<div class="acc"><div class="dot" style="background:#a8dab555">💵</div><div class="n">Cartera</div><div class="b">$480.00</div></div>
+<div class="acc"><div class="dot" style="background:#9ecaff55">🏦</div><div class="n">Santander</div><div class="b">$1,120.40</div></div></div>
+<div class="sec">¿En qué?</div><div class="cats"><div class="cat on"><i>🍔</i>Comida</div><div class="cat"><i>🚇</i>Metro</div><div class="cat"><i>🛒</i>Súper</div><div class="cat"><i>☕</i>Café</div><div class="cat"><i>🚲</i>Bici</div><div class="cat"><i>⋯</i>Todas</div></div>
+<div class="note">✎ Nota · «tacos con Ana»</div>
+<div class="grow"></div>
+<div class="row" style="align-items:flex-end"><div class="tiny grow">Comida · de Nu débito</div><div class="amount">$184.50</div></div>
+<div class="keys">
+<div class="key">1</div><div class="key">2</div><div class="key">3</div><div class="key k2">⌫</div>
+<div class="key">4</div><div class="key">5</div><div class="key">6</div><div class="key k2">+</div>
+<div class="key">7</div><div class="key">8</div><div class="key">9</div><div class="key k2">−</div>
+<div class="key">.</div><div class="key">0</div><div class="key save">Guardar</div></div>
+</div></div></div>
+<div><div class="lbl">B · Paso 1: cuánto y de dónde</div><div class="phone"><div class="body" style="padding-bottom:16px">
+<div class="row"><span class="x">✕</span><div class="seg grow"><span class="on">Gasto</span><span>Ingreso</span><span>Transferir</span></div></div>
+<div class="grow"></div>
+<div style="text-align:center" class="small">Nuevo gasto · hoy</div>
+<div class="amount" style="text-align:center;font-size:62px">$184.50</div>
+<div class="tiny" style="text-align:center">120 + 64.50</div>
+<div class="grow"></div>
+<div class="car">
+<div class="acc on"><div class="dot" style="background:#d0bcff55">💜</div><div class="n">Nu débito</div><div class="b">$2,340.00</div><div class="after">queda $2,155.50</div></div>
+<div class="acc"><div class="dot" style="background:#a8dab555">💵</div><div class="n">Cartera</div><div class="b">$480.00</div></div>
+<div class="acc"><div class="dot" style="background:#9ecaff55">🏦</div><div class="n">Santander</div><div class="b">$1,120.40</div></div></div>
+<div class="keys">
+<div class="key">1</div><div class="key">2</div><div class="key">3</div><div class="key k2">⌫</div>
+<div class="key">4</div><div class="key">5</div><div class="key">6</div><div class="key k2">+</div>
+<div class="key">7</div><div class="key">8</div><div class="key">9</div><div class="key k2">−</div>
+<div class="key">.</div><div class="key">0</div><div class="key save">Siguiente →</div></div>
+</div></div></div>
+<div><div class="lbl">B · Paso 2: en qué</div><div class="phone"><div class="body" style="padding-bottom:16px">
+<div class="row"><span class="x">←</span><div class="grow"><div class="h">$184.50 de Nu débito</div><div class="tiny">te quedan $2,155.50</div></div></div>
+<div class="sec">Las que más usas</div>
+<div class="row" style="flex-wrap:wrap;gap:12px 8px">
+<div class="cat on"><i>🍔</i>Comida</div><div class="cat"><i>🚇</i>Metro</div><div class="cat"><i>🛒</i>Súper</div><div class="cat"><i>☕</i>Café</div><div class="cat"><i>🚲</i>Bici</div>
+<div class="cat"><i>🎬</i>Cine</div><div class="cat"><i>💡</i>Luz</div><div class="cat"><i>📱</i>Cel</div><div class="cat"><i>👕</i>Ropa</div><div class="cat"><i>💊</i>Salud</div>
+<div class="cat"><i>🎁</i>Regalos</div><div class="cat"><i>🐾</i>Mascota</div><div class="cat"><i>🏠</i>Casa</div><div class="cat"><i>🎓</i>Escuela</div><div class="cat"><i>⋯</i>Otra</div></div>
+<div class="sec">Cuándo</div><div class="row" style="gap:6px"><span class="chip on">Hoy</span><span class="chip">Ayer</span><span class="chip">📅 Otro día</span></div>
+<div class="note">✎ Nota (opcional)</div>
+<div class="grow"></div>
+<div class="btn" style="background:#d0bcff;color:#381e72;font-size:18px;padding:16px">✓ Guardar gasto</div>
+</div></div></div>
+<div><div class="lbl">C · Tarjeta que se desliza</div><div class="phone"><div class="body" style="padding-bottom:16px">
+<div class="row"><span class="x">✕</span><div class="seg grow"><span class="on">Gasto</span><span>Ingreso</span><span>Transferir</span></div></div>
+<div style="position:relative;height:168px;margin:4px 0">
+ <div class="wallet" style="position:absolute;left:34px;right:-20px;top:8px;background:#9ecaff;opacity:.45"></div>
+ <div class="wallet" style="position:absolute;left:0;right:22px;top:0;background:linear-gradient(135deg,#d0bcff,#b69df8)">
+  <div class="row"><span style="font-size:22px">💜</span><b class="grow">Nu débito</b><span style="font-size:12px">1 de 6 ›</span></div>
+  <div style="font-size:12px;margin-top:22px">Tienes</div><div style="font-size:30px;font-weight:800">$2,340.00</div>
+  <div style="font-size:12px">después de este gasto: <b>$2,155.50</b></div></div></div>
+<div class="row" style="justify-content:center;gap:5px"><span style="width:18px;height:6px;border-radius:3px;background:#d0bcff"></span><span style="width:6px;height:6px;border-radius:3px;background:#49454f"></span><span style="width:6px;height:6px;border-radius:3px;background:#49454f"></span><span style="width:6px;height:6px;border-radius:3px;background:#49454f"></span></div>
+<div class="cats"><div class="cat on"><i>🍔</i>Comida</div><div class="cat"><i>🚇</i>Metro</div><div class="cat"><i>🛒</i>Súper</div><div class="cat"><i>☕</i>Café</div><div class="cat"><i>🚲</i>Bici</div><div class="cat"><i>⋯</i>Todas</div></div>
+<div class="row"><div class="note grow">✎ Nota</div><span class="chip">📅 Hoy ▾</span></div>
+<div class="grow"></div>
+<div class="amount">$184.50</div>
+<div class="keys">
+<div class="key">1</div><div class="key">2</div><div class="key">3</div><div class="key k2">⌫</div>
+<div class="key">4</div><div class="key">5</div><div class="key">6</div><div class="key k2">+</div>
+<div class="key">7</div><div class="key">8</div><div class="key">9</div><div class="key k2">−</div>
+<div class="key">.</div><div class="key">0</div><div class="key save">Guardar</div></div>
+</div></div></div>
+</div></body></html>
