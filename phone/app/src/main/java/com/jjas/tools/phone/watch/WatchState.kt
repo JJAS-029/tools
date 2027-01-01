@@ -28,7 +28,7 @@ object WatchState {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun load(ctx: Context) { _places.value = parsePlaces(prefs(ctx).getString("places", "") ?: "") }
+    fun load(ctx: Context) { _places.value = parsePlaces(prefs(ctx).getString("places", "") ?: ""); _bike.value = bikeNow(ctx) }
 
     private fun parsePlaces(json: String): List<Place> = runCatching {
         val a = JSONObject(json).optJSONArray("places") ?: return emptyList()
@@ -57,12 +57,66 @@ object WatchState {
         return """{"ok":true}"""
     }
 
-    /** {rangeKm, chargeTs, usedKm, ts, seen:[ride ids already counted on the watch]} */
+    /** {rangeKm, chargeTs, usedKm, ts, seen:[ride ids already counted on the watch], editId} */
     fun saveBike(ctx: Context, body: String): String {
-        if (runCatching { JSONObject(body) }.isFailure) return """{"ok":false}"""
-        prefs(ctx).edit().putString("bike", body).apply()
+        val o = runCatching { JSONObject(body) }.getOrNull() ?: return """{"ok":false}"""
+        val p = prefs(ctx)
+        val edit = p.getString("bikeEdit", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        if (edit != null) {
+            // The watch hasn't applied the phone's change yet: keep showing the change, not its old numbers
+            if (o.optLong("editId") != edit.optLong("id")) return """{"ok":true}"""
+            p.edit().remove("bikeEdit").apply()
+        }
+        p.edit().putString("bike", body).apply()
+        _bike.value = bikeNow(ctx)
         return """{"ok":true}"""
     }
+
+    /** The change made on the phone that the watch still has to apply (sent with /rodadas), or null. */
+    fun bikeEdit(ctx: Context): String? = prefs(ctx).getString("bikeEdit", null)
+
+    /**
+     * Change the bike from the phone: charged now, total range and/or km left. It shows here at once and
+     * goes to the watch the next time Bici opens there (the watch answers with editId and it's done).
+     */
+    fun editBike(ctx: Context, charged: Boolean, rangeKm: Int?, leftKm: Double?) {
+        val p = prefs(ctx)
+        val now = System.currentTimeMillis()
+        val old = runCatching { JSONObject(p.getString("bike", "") ?: "") }.getOrElse { JSONObject() }
+        val prev = runCatching { JSONObject(p.getString("bikeEdit", "") ?: "") }.getOrNull()
+        val e = JSONObject().put("id", now)
+        // A second change before the watch took the first one keeps the first one's «charged»
+        val chargeTs = when { charged -> now; prev?.has("chargeTs") == true -> prev.getLong("chargeTs"); else -> null }
+        chargeTs?.let { e.put("chargeTs", it) }
+        (rangeKm ?: prev?.optInt("rangeKm")?.takeIf { it > 0 })?.let { e.put("rangeKm", it) }
+        leftKm?.let { e.put("leftKm", Math.round(it * 10) / 10.0) }
+        p.edit().putString("bikeEdit", e.toString()).apply()
+        // What the phone shows meanwhile
+        val range = e.optInt("rangeKm").takeIf { it > 0 } ?: old.optInt("rangeKm", 50)
+        val used = when {
+            leftKm != null -> (range - leftKm).coerceAtLeast(0.0)
+            charged -> 0.0
+            else -> old.optDouble("usedKm", 0.0)
+        }
+        old.put("rangeKm", range).put("usedKm", used).put("ts", now)
+        if (chargeTs != null) old.put("chargeTs", chargeTs).put("importFrom", maxOf(old.optLong("importFrom"), chargeTs))
+        if (leftKm != null) old.put("importFrom", maxOf(old.optLong("importFrom"), now))   // rides before this are already in «km left»
+        p.edit().putString("bike", old.toString()).apply()
+        _bike.value = bikeNow(ctx)
+    }
+
+    data class BikeNow(val leftKm: Int, val pct: Int, val rangeKm: Int, val chargeTs: Long, val syncTs: Long, val pending: Boolean)
+
+    private val _bike = MutableStateFlow<BikeNow?>(null)
+    val bike: StateFlow<BikeNow?> = _bike
+
+    fun refreshBike(ctx: Context) { _bike.value = bikeNow(ctx) }
+
+    private fun bikeNow(ctx: Context): BikeNow? = runCatching {
+        val b = JSONObject(prefs(ctx).getString("bike", "") ?: return null)
+        val (left, pct) = bikeLeft(ctx) ?: return null
+        BikeNow(left, pct, b.optDouble("rangeKm").toInt(), b.optLong("chargeTs"), b.optLong("ts"), prefs(ctx).contains("bikeEdit"))
+    }.getOrNull()
 
     /**
      * After new rides: km left = what the watch said + rides it hasn't counted yet. If that crosses

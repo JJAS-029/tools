@@ -11,7 +11,7 @@ import { store } from '../utils/store'
 import { placesList, savePlace, isSaved, fmtSince } from '../utils/places'
 import { startGps } from '../utils/gps'
 import { sendPlaces, sendBike, retryPlaces, phoneRequest } from '../utils/phone'
-import { bikeState, bikeAddTrip, bikeUndo, bikeCharge, bikeNeedsCharge, importRides, fmtWhen, fmtAgo, km, CHARGE_WARN_PCT } from '../utils/bike'
+import { bikeState, bikeAddTrip, bikeUndo, bikeCharge, bikeNeedsCharge, importRides, fmtWhen, fmtAgo, km, CHARGE_WARN_PCT, applyPhoneEdit } from '../utils/bike'
 
 const SYNC = {
   buscando: 'Buscando rodadas en el teléfono…',
@@ -71,6 +71,11 @@ Page(BasePage({
         if (r.status !== 200 || !body || !body.ok) { this.sync = 'sin_app'; return }
         if (!body.access) { this.sync = 'sin_permiso'; return }
         let cur = store.bike()
+        // Lo que cambiaste en el teléfono (cargada, autonomía, km que le quedan)
+        if (body.bikeEdit) {
+          const ed = applyPhoneEdit(cur, body.bikeEdit)
+          if (ed !== cur) { cur = ed; store.setBike(cur); toast('Pila actualizada desde el teléfono') }
+        }
         // Una vez: antes, una rodada que llegaba sin km se marcaba vista y nunca se contaba. Se vuelven
         // a revisar las de los últimos 2 días (las ya contadas se reconocen por su hora).
         if (!store.ridesFix()) { cur = Object.assign({}, cur, { seen: [] }); store.setRidesFix(1) }

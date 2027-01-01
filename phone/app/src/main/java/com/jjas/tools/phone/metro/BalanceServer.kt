@@ -106,7 +106,9 @@ object BalanceServer {
         }
         val known = ridesFromJson(ctx.getSharedPreferences("rides", Context.MODE_PRIVATE).getString("known", "") ?: "")
         val access = runCatching { runBlocking { RideSync.refreshAccess(ctx) }; RideSync.ui.value.hasAccess }.getOrDefault(false)
-        return """{"ok":true,"access":$access,"fresh":$fresh,${ridesToJson(known).trim().removePrefix("{")}"""
+        // A bike change made on the phone (charged, range, km left) travels to the watch here
+        val edit = com.jjas.tools.phone.watch.WatchState.bikeEdit(ctx)?.let { ""","bikeEdit":$it""" } ?: ""
+        return """{"ok":true,"access":$access,"fresh":$fresh$edit,${ridesToJson(known).trim().removePrefix("{")}"""
     }
 
     /** Voice notes from the watch: /nota (state), /nota/repetir, /nota/detener, /nota/activar?on=0|1. */

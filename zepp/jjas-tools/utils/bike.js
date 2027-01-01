@@ -152,3 +152,23 @@ export function fmtAgo(ms) {
 
 /** "6.4" o "6". */
 export const km = (x) => String(round1(x))
+
+/**
+ * Un cambio hecho en el teléfono (Al Día → Movilidad → Bici): {id, chargeTs?, rangeKm?, leftKm?}.
+ * Cargada: empieza una pila nueva en esa hora. Autonomía: nueva. Km que le quedan: los viajes de esta
+ * carga se cambian por uno solo con lo ya usado. Cada cambio se aplica una vez (editId).
+ */
+export function applyPhoneEdit(b, e) {
+  if (!e || !e.id || b.editId === e.id) return b
+  let bike = Object.assign({}, b)
+  if (e.chargeTs > 0 && e.chargeTs !== bike.chargeTs) bike = bikeCharge(bike, e.chargeTs)
+  if (e.rangeKm > 0) bike.rangeKm = e.rangeKm
+  if (typeof e.leftKm === 'number' && e.leftKm >= 0) {
+    const used = round1(Math.max(0, bike.rangeKm - e.leftKm))
+    bike.trips = used > 0 ? [{ km: used, ts: e.id }] : []
+    if (!(bike.chargeTs > 0)) bike.chargeTs = e.id
+    bike.importFrom = Math.max(bike.importFrom || 0, e.id) // las rodadas de antes ya van en «lo que le queda»
+  }
+  bike.editId = e.id
+  return bike
+}

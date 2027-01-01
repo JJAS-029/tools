@@ -92,3 +92,20 @@ test('una rodada ya contada no se cuenta dos veces aunque se olviden las vistas'
   r = importRides(Object.assign({}, r.bike, { seen: [] }), [ride], t0 + 2000000)
   assert.equal(r.added.length, 0)
 })
+
+test('cambio desde el teléfono: cargada, autonomía y km que le quedan; una sola vez', async () => {
+  const { applyPhoneEdit } = await import('../utils/bike.js')
+  const T = 1_800_000_000_000
+  let b = bikeAddKm(bikeAddKm(newBike(), 6, T), 6.4, T + 3600000)
+  assert.equal(bikeState(b, T + 7200000).remaining, 37.6)
+  // Cargada en el teléfono
+  const c = applyPhoneEdit(b, { id: T + 8000000, chargeTs: T + 8000000 })
+  assert.equal(bikeState(c, T + 9000000).remaining, 50)
+  assert.equal(c.chargeTs, T + 8000000)
+  assert.equal(applyPhoneEdit(c, { id: T + 8000000, chargeTs: T + 8000000 }), c) // ya aplicado
+  // Autonomía 60 y le quedan 45
+  const d = applyPhoneEdit(c, { id: T + 9000000, rangeKm: 60, leftKm: 45 })
+  const s = bikeState(d, T + 9500000)
+  assert.equal(s.remaining, 45); assert.equal(d.rangeKm, 60); assert.equal(d.importFrom, T + 9000000)
+  assert.equal(applyPhoneEdit(d, null), d)
+})

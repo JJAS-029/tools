@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.ElectricBike
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Watch
@@ -70,7 +71,7 @@ fun HomeScreen() {
         saved.SaveableStateProvider(tab) { when (tab) {
             0 -> com.jjas.tools.phone.brief.TodayScreen(inTab = true)
             1 -> com.jjas.tools.phone.money.MoneyScreen()
-            2 -> Section("Movilidad") { item { RidesCard() }; item { MiCardCard() }; item { PlacesCard() } }
+            2 -> Section("Movilidad") { item { BikeCard() }; item { RidesCard() }; item { MiCardCard() }; item { PlacesCard() } }
             else -> Section("Ajustes") {
                 item { ThemeCard() }; item { BriefCard() }; item { WatchKeyCard() }; item { VoiceCard() }; item { BankCard() }
                 item { com.jjas.tools.phone.money.ImportCard {} }
@@ -321,6 +322,68 @@ private fun BankCard() {
     } }
 }
 
+/** The e-bike battery as the watch counts it; here you can say you charged it or fix the numbers. */
+@Composable
+private fun BikeCard() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val w = com.jjas.tools.phone.watch.WatchState
+    LaunchedEffect(Unit) { w.refreshBike(ctx) }
+    val b by w.bike.collectAsState()
+    var askCharge by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var adjust by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.tertiaryContainer) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShapeTile(M3Shapes.Sunny, cs.tertiary, Icons.Rounded.ElectricBike, cs.onTertiary)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Pila de la bici", style = MaterialTheme.typography.titleLarge, color = cs.onTertiaryContainer)
+                    Text(b?.let { "Le quedan ~${it.leftKm} km de ${it.rangeKm}" } ?: "Aún sin datos: abre Bici en el reloj.",
+                        style = MaterialTheme.typography.bodyMedium, color = cs.onTertiaryContainer)
+                }
+                b?.let { Text("${it.pct} %", style = MaterialTheme.typography.headlineMedium, color = cs.onTertiaryContainer) }
+            }
+            b?.let {
+                androidx.compose.material3.LinearProgressIndicator(progress = { it.pct / 100f }, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    color = if (it.pct <= com.jjas.tools.phone.watch.WatchState.WARN_PCT) cs.error else cs.tertiary, trackColor = cs.surface)
+                val since = if (it.chargeTs > 0) "Cargada " + android.text.format.DateUtils.getRelativeTimeSpanString(it.chargeTs).toString().lowercase() else "Sin carga registrada"
+                Text(since + if (it.pending) " · el cambio pasa al reloj cuando abras Bici allá" else "",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onTertiaryContainer)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { askCharge = true }) { Text("La cargué") }
+                FilledTonalButton(onClick = { adjust = true }) { Text("Ajustar") }
+            }
+        }
+    }
+    if (askCharge) androidx.compose.material3.AlertDialog(onDismissRequest = { askCharge = false },
+        title = { Text("¿La cargaste al 100 %?") }, text = { Text("Empieza una pila nueva desde ahora; las rodadas de antes ya no se descuentan.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { w.editBike(ctx, true, null, null); askCharge = false }) { Text("Sí, cargada") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { askCharge = false }) { Text("Cancelar") } })
+    if (adjust) {
+        var range by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf((b?.rangeKm ?: 50).toString()) }
+        var left by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(b?.leftKm?.toString() ?: "") }
+        val r = range.toIntOrNull()?.takeIf { it in 5..300 }
+        val l = left.replace(',', '.').toDoubleOrNull()
+        val okLeft = left.isBlank() || (l != null && r != null && l in 0.0..r.toDouble())
+        androidx.compose.material3.AlertDialog(onDismissRequest = { adjust = false }, title = { Text("Ajustar la pila") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.material3.OutlinedTextField(range, { range = it.filter(Char::isDigit).take(3) }, singleLine = true,
+                        label = { Text("Autonomía con la pila llena (km)") }, isError = r == null,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                    androidx.compose.material3.OutlinedTextField(left, { left = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(5) }, singleLine = true,
+                        label = { Text("Km que le quedan ahora (opcional)") }, isError = !okLeft,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(enabled = r != null && okLeft, onClick = {
+                w.editBike(ctx, false, r, if (left.isBlank()) null else l); adjust = false }) { Text("Guardar") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { adjust = false }) { Text("Cancelar") } })
+    }
+}
+
 @Composable
 private fun PlacesCard() {
     val ctx = LocalContext.current
@@ -337,7 +400,7 @@ private fun PlacesCard() {
                     Text("Lo que guardas en el reloj (la bici, las llaves…), en un mapa.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (list.isEmpty()) Text("Aún nada: guarda uno en el reloj (Lugares o Bici → «Dejé la bici aquí»).", style = MaterialTheme.typography.bodyMedium)
+            if (list.isEmpty()) Text("Aún no llega ninguno del reloj. Guarda uno allá (Lugares, o Bici → «Dejé la bici aquí») con el cel cerca y Zepp abierto, y aparece aquí.", style = MaterialTheme.typography.bodyMedium)
             list.forEach {
                 Text("${it.name} · " + android.text.format.DateUtils.getRelativeTimeSpanString(it.ts).toString().lowercase(),
                     style = MaterialTheme.typography.bodyMedium)

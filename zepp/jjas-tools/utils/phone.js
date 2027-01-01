@@ -44,7 +44,7 @@ export const retryPlaces = (page) => (store.placesDirty() ? sendPlaces(page) : n
 export function sendBike(page) {
   const b = store.bike()
   const st = bikeState(b, Date.now())
-  const data = { rangeKm: b.rangeKm, chargeTs: b.chargeTs, importFrom: b.importFrom || 0, usedKm: st.used, seen: b.seen || [] }
+  const data = { rangeKm: b.rangeKm, chargeTs: b.chargeTs, importFrom: b.importFrom || 0, usedKm: st.used, seen: b.seen || [], editId: b.editId || 0 }
   const key = JSON.stringify(data)
   if (key === store.bikeSent()) return
   post(page, '/bici', Object.assign({ ts: Date.now() }, data)).then((ok) => { if (ok) store.setBikeSent(key) })
