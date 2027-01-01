@@ -157,6 +157,9 @@ object BalanceServer {
                     }
                     200 to phoneBattery()
                 }
+                path.startsWith("/gasto") -> 200 to (app?.let { a -> runCatching {
+                    if (reqBody.isNotEmpty()) com.jjas.tools.phone.money.WatchSpend.add(a, reqBody) else com.jjas.tools.phone.money.WatchSpend.state(a)
+                }.getOrElse { """{"ok":false}""" } } ?: """{"ok":false}""")
                 path.startsWith("/ping") -> 200 to """{"ok":true}"""
                 else -> 404 to """{"ok":false}"""
             }

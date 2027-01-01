@@ -7,6 +7,7 @@ export const TOOLS = [
   { id: 'bike', name: 'Bici', sub: 'Pila y rodadas', url: 'page/bike' },
   { id: 'voice', name: 'Notas de voz', sub: 'WhatsApp en tus audífonos', url: 'page/voice' },
   { id: 'places', name: 'Lugares', sub: 'Dónde dejé la bici', url: 'page/places' },
+  { id: 'spend', name: 'Gastos hoy', sub: 'Cuánto puedes gastar y anotar', url: 'page/spend' },
 ]
 
 /** El orden guardado, sin ids viejos y con las herramientas nuevas al final. */

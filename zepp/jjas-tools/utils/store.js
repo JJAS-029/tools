@@ -17,6 +17,11 @@ const put = (key, value) => ls.setItem(key, JSON.stringify(value))
 export const store = {
   /** La llave que dio el teléfono al vincular (Ajustes → Reloj en Al Día). */
   phoneKey: () => get('phoneKey', ''),
+  /** Gastos hoy: la cuenta que usaste la última vez y lo último que dijo el teléfono (para mostrar algo sin señal). */
+  spendAcc: () => get('spendAcc', ''),
+  setSpendAcc: (id) => put('spendAcc', id),
+  spendLast: () => get('spendLast', null),
+  setSpendLast: (v) => put('spendLast', v),
   setPhoneKey: (k) => put('phoneKey', k),
   /** Origin/destination being chosen. */
   sel: () => get('sel', { from: null, to: null }),

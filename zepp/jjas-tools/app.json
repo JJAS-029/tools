@@ -47,7 +47,8 @@
             "page/bike",
             "page/places",
             "page/place",
-            "page/voice"
+            "page/voice",
+            "page/spend"
           ]
         },
         "app-side": {

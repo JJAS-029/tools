@@ -5,6 +5,8 @@ package com.jjas.tools.phone.money
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
@@ -542,13 +544,12 @@ private fun AccCard(a: Account, now: Long, after: Long?, on: Boolean, accent: Co
         .clearAndSetSemantics {
             contentDescription = a.name + ", " + (if (disabled) "es el origen" else balText(a, now)) + (sub?.takeIf { !disabled }?.let { ", $it" } ?: "")
             selected = on; if (disabled) disabled()
-        }.padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(11.dp)).background(Color(a.color.toInt()).copy(alpha = .35f)).alpha(if (disabled) .4f else 1f),
-            contentAlignment = Alignment.Center) { Text(a.icon, fontSize = 15.sp) }
-        Spacer(Modifier.height(4.dp))
+        }.padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(11.dp)).background(Color(a.color.toInt()).copy(alpha = .35f)).alpha(if (disabled) .4f else 1f),
+            contentAlignment = Alignment.Center) { Text(a.icon, fontSize = 13.sp) }
         Text(a.name, color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (disabled) "—" else balText(a, now), color = if (disabled) P.dim else P.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+        Text(if (disabled) "—" else balText(a, now), color = if (disabled) P.dim else P.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         // The line is always there (empty until there's an amount), so the card doesn't jump
         Text(sub ?: " ", color = when { disabled || after == now -> P.dim; after != null && after < now -> P.red; else -> P.green },
@@ -630,7 +631,7 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
             // Top: what and where (scrolls if it doesn't fit)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Cerrar sin guardar", onClick = onDone)
                         .semantics { contentDescription = "Cerrar" }, contentAlignment = Alignment.Center) { Text("✕", color = P.dim, fontSize = 22.sp) }
@@ -683,19 +684,19 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                 } else {
                     Text(if (type == "in") "¿De qué?" else "¿En qué?", color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
                     @Composable fun tile(k: Category) =
-                        Column(Modifier.width(66.dp).clip(RoundedCornerShape(14.dp))
+                        Column(Modifier.width(60.dp).clip(RoundedCornerShape(14.dp))
                             .selectable(selected = cat == k.id, role = Role.RadioButton) { cat = if (cat == k.id) null else k.id }
                             .clearAndSetSemantics { contentDescription = k.name; selected = cat == k.id }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(if (cat == k.id) Color(k.color.toInt()) else P.chip),
-                                contentAlignment = Alignment.Center) { Text(k.icon, fontSize = 21.sp) }
+                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(if (cat == k.id) Color(k.color.toInt()) else P.chip),
+                                contentAlignment = Alignment.Center) { Text(k.icon, fontSize = 19.sp) }
                             Text(k.name, color = if (cat == k.id) P.text else P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis, fontWeight = if (cat == k.id) FontWeight.Bold else FontWeight.Normal)
                         }
                     @Composable fun more() =
-                        Column(Modifier.width(66.dp).clip(RoundedCornerShape(14.dp)).clickable { allCat = !allCat }
+                        Column(Modifier.width(60.dp).clip(RoundedCornerShape(14.dp)).clickable { allCat = !allCat }
                             .clearAndSetSemantics { contentDescription = if (allCat) "Ver menos categorías" else "Ver todas las categorías" },
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(P.chip), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(P.chip), contentAlignment = Alignment.Center) {
                                 Text(if (allCat) "▴" else "⋯", color = P.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                             Text(if (allCat) "Menos" else "Todas", color = P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
@@ -713,11 +714,20 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                         }
                     }
                 }
-                OutlinedTextField(note, { note = it.take(60) }, label = { Text("Nota (opcional)") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                // Compact note (a full text field with its floating label took too much height)
+                BasicTextField(note, { note = it.take(60) }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = P.text, fontSize = 15.sp),
+                    cursorBrush = SolidColor(P.violet),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { contentDescription = "Nota (opcional)" },
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(P.card)
+                            .border(1.dp, P.chip, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                            if (note.isEmpty()) Text("✎  Nota (opcional)", color = P.dim, fontSize = 15.sp)
+                            inner()
+                        }
+                    })
             }
             // Bottom: amount just above the keypad (hidden while the phone's keyboard is up for the note)
-            if (!WindowInsets.isImeVisible) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!WindowInsets.isImeVisible) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     val summary = when (type) {
                         "move" -> listOfNotNull(acc?.let { byId[it]?.name }, to?.let { byId[it]?.name }).joinToString(" → ")
@@ -731,13 +741,13 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                     }
                     val shown = if (amount == null) "$0" else sm(amount)
                     Text(shown, color = if (amount != null && amount < 0) P.red else accent, fontWeight = FontWeight.Bold, maxLines = 1,
-                        fontSize = when { shown.length > 13 -> 30.sp; shown.length > 10 -> 36.sp; else -> 44.sp })
+                        fontSize = when { shown.length > 13 -> 28.sp; shown.length > 10 -> 32.sp; else -> 38.sp })
                 }
                 val keys = listOf("1", "2", "3", "⌫", "4", "5", "6", "+", "7", "8", "9", "-", ".", "0")
                 keys.chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { k ->
-                            Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(18.dp))
+                            Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(18.dp))
                                 .background(if (k in listOf("⌫", "+", "-")) P.chipStrong else P.chip)
                                 .clickable { expr = press(expr, k) }
                                 .semantics { contentDescription = when (k) { "⌫" -> "Borrar"; "+" -> "Más"; "-" -> "Menos"; "." -> "Punto"; else -> k } },
@@ -745,7 +755,7 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                                 Text(if (k == "-") "−" else k, color = P.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        if (row.size == 2) Box(Modifier.weight(2f).height(54.dp).clip(RoundedCornerShape(18.dp)).background(if (ok) (if (type == "move") P.blue else P.violet) else P.chip)
+                        if (row.size == 2) Box(Modifier.weight(2f).height(48.dp).clip(RoundedCornerShape(18.dp)).background(if (ok) (if (type == "move") P.blue else P.violet) else P.chip)
                             .clickable(enabled = ok) { save() }, contentAlignment = Alignment.Center) {
                             Text(if (type == "move") "Transferir" else "Guardar", color = if (!ok) P.dim else if (type == "move") onAccent else P.onViolet, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
