@@ -24,7 +24,7 @@ export function money(c) {
   const a = Math.abs(Math.round(c))
   const p = String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
   const d = a % 100
-  return (neg ? '−' : '') + '$' + p + (d ? '.' + String(d).padStart(2, '0') : '')
+  return (neg ? '-' : '') + '$' + p + (d ? '.' + String(d).padStart(2, '0') : '')
 }
 
 /** Lo que dice arriba: {big, small, color: 'ok'|'warn'|'over'|'none'}. */

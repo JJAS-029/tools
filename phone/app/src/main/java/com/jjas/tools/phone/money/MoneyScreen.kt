@@ -546,9 +546,12 @@ private fun AccCard(a: Account, now: Long, after: Long?, on: Boolean, accent: Co
             selected = on; if (disabled) disabled()
         }.padding(horizontal = 12.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(11.dp)).background(Color(a.color.toInt()).copy(alpha = .35f)).alpha(if (disabled) .4f else 1f),
-            contentAlignment = Alignment.Center) { Text(a.icon, fontSize = 13.sp) }
-        Text(a.name, color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Icon beside the name (not above it): lower cards, so two carousels fit in a transfer
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(22.dp).clip(RoundedCornerShape(8.dp)).background(Color(a.color.toInt()).copy(alpha = .35f)).alpha(if (disabled) .4f else 1f),
+                contentAlignment = Alignment.Center) { Text(a.icon, fontSize = 12.sp) }
+            Text(a.name, color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Text(if (disabled) "—" else balText(a, now), color = if (disabled) P.dim else P.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         // The line is always there (empty until there's an amount), so the card doesn't jump
@@ -672,13 +675,14 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                 }
                 AccCarousel(accSorted, st.bal, acc, ::after, if (type == "move") P.violet else accent) { acc = it; if (to == it) to = null }
                 if (type == "move") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(P.chip)
-                            .clickable(enabled = to != null) { val t = to; to = acc; acc = t }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    // «Llega a» and the swap share one line (a row of its own made transfers not fit)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Llega a", color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(14.dp)).background(P.chip)
+                            .clickable(enabled = to != null) { val t = to; to = acc; acc = t }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                             Text("⇅  intercambiar", color = if (to != null) P.blue else P.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text("Llega a", color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
                     if (accSorted.size < 2) Text("Para transferir necesitas al menos dos cuentas.", color = P.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
                     else AccCarousel(accSorted, st.bal, to, ::after, P.blue, disabledId = acc) { to = it }
                 } else {

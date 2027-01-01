@@ -19,7 +19,7 @@ test('teclado del monto', () => {
 test('dinero y resumen', () => {
   assert.equal(money(123456), '$1,234.56')
   assert.equal(money(50000), '$500')
-  assert.equal(money(-1500), '−$15')
+  assert.equal(money(-1500), '-$15')
   assert.deepEqual(summary({ limit: 50000, spent: 20000 }).big, '$300')
   assert.equal(summary({ limit: 50000, spent: 45000 }).color, 'warn')
   assert.equal(summary({ limit: 50000, spent: 60000 }).color, 'over')
