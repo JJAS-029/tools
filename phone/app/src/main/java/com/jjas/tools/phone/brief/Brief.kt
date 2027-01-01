@@ -377,10 +377,17 @@ object Brief {
                     .optJSONObject("current")?.optDouble("us_aqi")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
             }.getOrNull()
         }
-        val o = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-            "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min," +
-            "precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,precipitation_probability" +
-            "&forecast_hours=16&timezone=auto&forecast_days=2")
+        val o = try {
+            get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min," +
+                "precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,precipitation_probability" +
+                "&forecast_hours=16&timezone=auto&forecast_days=2")
+        } catch (e: Exception) {
+            // Open-Meteo didn't answer: MET Norway (free, no account) as a backup
+            return runCatching { metNo(lat, lon, night) }.getOrNull()
+                ?.let { w -> if (night) w else w.copy(aqi = runCatching { aqiF?.get(5, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()) }
+                ?: throw e
+        }
         val cur = o.optJSONObject("current")
         val dly = o.getJSONObject("daily")
         val i = if (night) 1 else 0
@@ -403,6 +410,55 @@ object Brief {
             dly.optJSONArray("uv_index_max")?.optDouble(i)?.takeIf { !it.isNaN() },
             if (night) emptyList() else hours, hhmm("sunrise"), hhmm("sunset"), if (night) null else aqi,
         )
+    }
+
+    /** Backup forecast from MET Norway (the Norwegian weather institute; free, no account, asks for an app name).
+     *  It has no rain chance for Mexico nor sunrise: those stay empty. */
+    private fun metNo(lat: Double, lon: Double, night: Boolean): Weather {
+        val c = (URL("https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=$lat&lon=$lon").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5_000; readTimeout = 8_000; setRequestProperty("User-Agent", "AlDia-android/1.0")
+        }
+        val o = JSONObject(try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() })
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.ZonedDateTime.now(zone)
+        val day = now.toLocalDate().plusDays(if (night) 1 else 0)
+        data class P(val t: java.time.ZonedDateTime, val temp: Double?, val uv: Double?, val rain: Int?, val sym: String?)
+        val ts = o.getJSONObject("properties").getJSONArray("timeseries")
+        val pts = (0 until ts.length()).map { k ->
+            val e = ts.getJSONObject(k); val d = e.getJSONObject("data")
+            val inst = d.optJSONObject("instant")?.optJSONObject("details")
+            val n1 = d.optJSONObject("next_1_hours"); val n6 = d.optJSONObject("next_6_hours")
+            fun dbl(j: JSONObject?, key: String) = j?.optDouble(key)?.takeIf { !it.isNaN() }
+            P(java.time.Instant.parse(e.getString("time")).atZone(zone), dbl(inst, "air_temperature"), dbl(inst, "ultraviolet_index_clear_sky"),
+                (dbl(n1?.optJSONObject("details"), "probability_of_precipitation") ?: dbl(n6?.optJSONObject("details"), "probability_of_precipitation"))?.let { Math.round(it).toInt() },
+                (n1 ?: n6)?.optJSONObject("summary")?.optString("symbol_code"))
+        }
+        val today = pts.filter { it.t.toLocalDate() == day }
+        val noon = today.minByOrNull { Math.abs(it.t.hour - 13) }
+        val temps = today.mapNotNull { it.temp }
+        val hours = if (night) emptyList() else pts.filter { it.t.isAfter(now) && it.temp != null }.let { l ->
+            generateSequence(now.plusHours(1)) { it.plusHours(3) }.take(5).mapNotNull { at -> l.firstOrNull { !it.t.isBefore(at.withMinute(0).withSecond(0).withNano(0)) } }
+                .distinct().map { Hour(it.t.hour, Math.round(it.temp!!).toInt(), it.rain ?: 0) }.toList()
+        }
+        val first = pts.firstOrNull { it.temp != null }
+        return Weather(first?.temp?.let { Math.round(it).toInt() }, wmo(first?.sym), wmo(noon?.sym),
+            temps.maxOrNull()?.let { Math.round(it).toInt() }, temps.minOrNull()?.let { Math.round(it).toInt() },
+            today.mapNotNull { it.rain }.maxOrNull(), today.mapNotNull { it.uv }.maxOrNull(), hours, null, null, null)
+    }
+
+    /** MET Norway's «partlycloudy_day» → the Open-Meteo (WMO) code the screen already knows. Pure. */
+    internal fun wmo(sym: String?): Int? {
+        val s = sym?.substringBefore('_') ?: return null
+        return when {
+            s == "clearsky" -> 0; s == "fair" -> 1; s == "partlycloudy" -> 2; s == "cloudy" -> 3; s == "fog" -> 45
+            "thunder" in s -> 95
+            "snow" in s -> 73
+            "sleet" in s -> 66
+            "heavyrain" in s -> if ("showers" in s) 82 else 65
+            "lightrain" in s -> if ("showers" in s) 80 else 61
+            "rain" in s -> if ("showers" in s) 81 else 63
+            else -> null
+        }
     }
 
     /** Where you are, roughly: last known position (approximate permission) → else the last one we had → else a watch place. */
