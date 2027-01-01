@@ -35,6 +35,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Event
+import com.jjas.tools.phone.ui.M3Shapes
+import com.jjas.tools.phone.ui.OnPastel
+import com.jjas.tools.phone.ui.ShapeIcon
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -256,7 +264,7 @@ private fun Chip(text: String, color: Color) {
 private fun Agenda(items: List<String>) {
     Card(P.agendaBg) {
         Column {
-            Text("Agenda", color = P.agendaFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Title("Agenda", Icons.Rounded.Event, M3Shapes.Cookie9, P.peach, P.onPeach, P.agendaFg)
             items.take(6).forEach { e ->
                 val time = Regex("""^\d{1,2}:\d{2}""").find(e)?.value
                 Row(Modifier.padding(top = 9.dp)) {
@@ -267,6 +275,16 @@ private fun Agenda(items: List<String>) {
             }
             if (items.size > 6) Text("y ${items.size - 6} más", color = P.agendaFg.copy(alpha = .7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
+    }
+}
+
+/** A card's title with its icon in an Expressive shape (the same look as Movilidad and Ajustes). */
+@Composable
+private fun Title(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, shape: androidx.compose.ui.graphics.Shape, bg: Color, fg: Color, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ShapeIcon(icon, shape, bg, fg, 30.dp)
+        Spacer(Modifier.width(9.dp))
+        Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -294,7 +312,7 @@ private fun Batteries(d: BriefData, refresh: () -> Unit) {
     LaunchedEffect(d) { anim.snapTo(0f); anim.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessVeryLow)) }
     Card {
         Column {
-            Text("Pilas", color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Title("Pilas", Icons.Rounded.BatteryChargingFull, M3Shapes.Clover, P.green, P.onGreen, P.text)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                 // Material 3 Expressive's own wavy progress (not drawn by hand): one ring inside the other.
                 // The wave moves only on what's charging.
@@ -346,7 +364,8 @@ private fun agoText(min: Long) = when {
 private fun Stat(title: String, value: String, vs: String?, frac: Float, color: Color, modifier: Modifier) {
     Card(modifier = modifier) {
         Column {
-            Text(title, color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Title(title, if (title.startsWith("Sueño")) Icons.Rounded.Bedtime else Icons.Rounded.DirectionsWalk,
+                if (title.startsWith("Sueño")) M3Shapes.Cookie12 else M3Shapes.Sunny, color, OnPastel, P.text)
             Text(value, color = P.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp))
             Text(vs ?: "sin datos de tu semana", color = P.dim, fontSize = 11.5.sp)
             Bar(frac, color, Modifier.padding(top = 8.dp))
@@ -370,7 +389,7 @@ private fun Money(d: BriefData, changed: () -> Unit) {
         Column {
             Row {
                 Column(Modifier.weight(1f)) {
-                    Text("Dinero", color = P.moneyFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Title("Dinero", Icons.Rounded.Payments, M3Shapes.Cookie9, P.green, P.onGreen, P.moneyFg)
                     if (d.limitCents > 0) {
                         val left = d.limitCents - d.spendCents
                         Text(if (left >= 0) "Te quedan ${m(left)}" else "${m(-left)} arriba", color = if (left >= 0) P.moneyFg else P.pink,

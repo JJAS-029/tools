@@ -78,6 +78,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.jjas.tools.phone.brief.BriefText
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.Icons
+import com.jjas.tools.phone.ui.M3Shapes
+import com.jjas.tools.phone.ui.OnPastel
+import com.jjas.tools.phone.ui.ShapeIcon
+import com.jjas.tools.phone.ui.Glyph
 import com.jjas.tools.phone.brief.P
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -157,7 +166,7 @@ fun MoneyScreen() {
             if (st.pending.isNotEmpty()) item {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.agendaBg).clickable { reviewing = true }.padding(15.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("🔔", fontSize = 22.sp)
+                    ShapeIcon(Icons.Rounded.NotificationsActive, M3Shapes.Sunny, P.peach, P.onPeach, 40.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("${st.pending.size} ${if (st.pending.size == 1) "movimiento" else "movimientos"} por revisar", color = P.agendaFg, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -172,12 +181,17 @@ fun MoneyScreen() {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(P.heroA, P.heroB))).padding(16.dp)) {
                     Column {
-                        Text("Disponible", color = P.dim, fontSize = 12.sp)
-                        Text((if (total < 0) "−" else "") + m(Math.abs(total)), color = P.text, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Disponible", color = P.dim, fontSize = 12.sp)
+                                Text((if (total < 0) "−" else "") + m(Math.abs(total)), color = P.text, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                            }
+                            ShapeIcon(Icons.Rounded.AccountBalanceWallet, M3Shapes.Cookie12, P.violet, P.onViolet, 48.dp)
+                        }
                         // Balance general: every account, like Gestor de gastos shows it under the total
                         val all = st.accounts.sumOf { st.bal[it.id] ?: 0 }
                         val inN = st.accounts.count { !it.archived && it.inTotal }
-                        Text("Balance general: " + (if (all < 0) "−" else "") + m(Math.abs(all)) + " · disponible es ${if (inN == 1) "1 cuenta" else "$inN cuentas"} (👁)",
+                        Text("Balance general: " + (if (all < 0) "−" else "") + m(Math.abs(all)) + " · disponible es ${if (inN == 1) "1 cuenta" else "$inN cuentas"} (ojo abierto)",
                             color = P.dim, fontSize = 12.sp)
                         Row(Modifier.padding(top = 8.dp)) {
                             Column(Modifier.weight(1f)) {
@@ -245,7 +259,7 @@ fun MoneyScreen() {
                                     list.forEach { a ->
                                         val b = st.bal[a.id] ?: 0
                                         Row(Modifier.fillMaxWidth().clickable { editAcc = a }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Emoji(a.icon, Color(a.color.toInt()).copy(alpha = .35f))
+                                            Emoji(a.icon, Color(a.color.toInt()), M3Shapes.Clover)
                                             Spacer(Modifier.width(12.dp))
                                             Column(Modifier.weight(1f)) {
                                                 Text(a.name, color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -253,8 +267,10 @@ fun MoneyScreen() {
                                             }
                                             Text((if (b < 0) "−" else "") + m(Math.abs(b)), color = if (b < 0) P.red else if (a.inTotal) P.text else P.dim, fontWeight = FontWeight.Bold)
                                             // One tap: in or out of the total
-                                            Text(if (a.inTotal) "👁" else "🚫", fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp).clip(CircleShape)
-                                                .clickable { MoneyDb.get(ctx).saveAccount(a.copy(inTotal = !a.inTotal)); reload() }.padding(10.dp))
+                                            androidx.compose.material3.Icon(if (a.inTotal) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                                contentDescription = if (a.inTotal) "Cuenta en el total" else "No cuenta en el total", tint = if (a.inTotal) P.text else P.dim,
+                                                modifier = Modifier.padding(start = 6.dp).clip(CircleShape)
+                                                .clickable { MoneyDb.get(ctx).saveAccount(a.copy(inTotal = !a.inTotal)); reload() }.padding(12.dp).size(22.dp))
                                         }
                                     }
                                 }
@@ -277,7 +293,7 @@ fun MoneyScreen() {
                                         val spent = monthTx.filter { it.category == k.id && it.type == type }.sumOf { it.amount }
                                         Column(Modifier.fillMaxWidth().clickable { editCat = k }.padding(vertical = 8.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Emoji(k.icon, Color(k.color.toInt()).copy(alpha = .35f))
+                                                Emoji(k.icon, Color(k.color.toInt()))
                                                 Spacer(Modifier.width(12.dp))
                                                 Text(k.name, color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                                                 Text(m(spent) + if (k.limit > 0) " / " + m(k.limit) else "", color = P.dim, fontSize = 13.sp)
@@ -335,7 +351,7 @@ private fun TxRow(t: Tx, cats: Map<String, Category>, accs: Map<String, Account>
         else -> listOf(t.note, accs[t.account]?.name.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
     }
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Emoji(if (t.type == "move") "🔁" else k?.icon ?: "💰", (k?.color?.let { Color(it.toInt()) } ?: P.dim).copy(alpha = .3f))
+        if (t.type == "move") Emoji("🔁", P.blue, M3Shapes.Sunny) else Emoji(k?.icon ?: "💰", k?.color?.let { Color(it.toInt()) } ?: P.chipStrong)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -352,8 +368,9 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Emoji(e: String, bg: Color) {
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(bg), contentAlignment = Alignment.Center) { Text(e, fontSize = 19.sp) }
+private fun Emoji(e: String, bg: Color, shape: androidx.compose.ui.graphics.Shape = M3Shapes.Cookie9) {
+    // The emoji is only the key: it's drawn as a Material icon in an Expressive shape, on the item's own color
+    Glyph(e, shape, bg.copy(alpha = 1f))
 }
 
 @Composable
@@ -425,8 +442,9 @@ private fun CategoryDialog(k: Category?, count: Int, onDone: () -> Unit) {
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     EMOJIS.forEach { e ->
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == icon) Color(color.toInt()) else P.faint)
-                            .clickable { icon = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 18.sp) }
+                        Box(Modifier.clip(M3Shapes.Cookie9).clickable { icon = e }) {
+                            Glyph(e, M3Shapes.Cookie9, if (e == icon) Color(color.toInt()) else P.chip, if (e == icon) OnPastel else P.dim)
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -481,8 +499,9 @@ private fun AccountDialog(a: Account?, balance: Long?, count: Int, onDone: () ->
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ACC_EMOJIS.forEach { e ->
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == icon) Color(color.toInt()) else P.faint)
-                            .clickable { icon = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 18.sp) }
+                        Box(Modifier.clip(M3Shapes.Clover).clickable { icon = e }) {
+                            Glyph(e, M3Shapes.Clover, if (e == icon) Color(color.toInt()) else P.chip, if (e == icon) OnPastel else P.dim)
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -548,8 +567,7 @@ private fun AccCard(a: Account, now: Long, after: Long?, on: Boolean, accent: Co
         verticalArrangement = Arrangement.spacedBy(1.dp)) {
         // Icon beside the name (not above it): lower cards, so two carousels fit in a transfer
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(22.dp).clip(RoundedCornerShape(8.dp)).background(Color(a.color.toInt()).copy(alpha = .35f)).alpha(if (disabled) .4f else 1f),
-                contentAlignment = Alignment.Center) { Text(a.icon, fontSize = 12.sp) }
+            Box(Modifier.alpha(if (disabled) .4f else 1f)) { Glyph(a.icon, M3Shapes.Clover, Color(a.color.toInt()), size = 24.dp) }
             Text(a.name, color = P.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(if (disabled) "—" else balText(a, now), color = if (disabled) P.dim else P.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
@@ -691,8 +709,7 @@ private fun AddTxDialog(st: MoneyState, edit: Tx?, onDone: () -> Unit) {
                         Column(Modifier.width(60.dp).clip(RoundedCornerShape(14.dp))
                             .selectable(selected = cat == k.id, role = Role.RadioButton) { cat = if (cat == k.id) null else k.id }
                             .clearAndSetSemantics { contentDescription = k.name; selected = cat == k.id }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(if (cat == k.id) Color(k.color.toInt()) else P.chip),
-                                contentAlignment = Alignment.Center) { Text(k.icon, fontSize = 19.sp) }
+                            Glyph(k.icon, M3Shapes.Cookie9, if (cat == k.id) Color(k.color.toInt()) else P.chip, if (cat == k.id) OnPastel else P.dim, 44.dp)
                             Text(k.name, color = if (cat == k.id) P.text else P.dim, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis, fontWeight = if (cat == k.id) FontWeight.Bold else FontWeight.Normal)
                         }
@@ -847,12 +864,12 @@ private fun ReviewDialog(st: MoneyState, onDone: () -> Unit) {
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val accs = accounts.sortedByDescending { it.id == acc }
-                                (if (more) accs else accs.take(8)).forEach { a -> Pill(a.icon + " " + a.name, acc == a.id) { change(p) { it.copy(account = a.id) } } }
+                                (if (more) accs else accs.take(8)).forEach { a -> Pill(a.name, acc == a.id) { change(p) { it.copy(account = a.id) } } }
                                 if (!more && accs.size > 8) Pill("Ver todas (+${accs.size - 8})", false) { more = true }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val ks = st.categories.filter { it.type == type && !it.archived }.sortedByDescending { it.id == cat }
-                                (if (more) ks else ks.take(10)).forEach { k -> Pill(k.icon + " " + k.name, cat == k.id) { change(p) { it.copy(category = if (cat == k.id) null else k.id) } } }
+                                (if (more) ks else ks.take(10)).forEach { k -> Pill(k.name, cat == k.id) { change(p) { it.copy(category = if (cat == k.id) null else k.id) } } }
                                 if (!more && ks.size > 10) Pill("Ver todas (+${ks.size - 10})", false) { more = true }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -953,7 +970,7 @@ private fun Charts(st: MoneyState, cats: Map<String, Category>) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Este mes", color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     parts.forEachIndexed { i, (k, v) ->
-                        val name = when (k) { Logic.OTHERS -> "Otros"; null -> "Sin categoría"; else -> cats[k]?.let { it.icon + " " + it.name } ?: "?" }
+                        val name = when (k) { Logic.OTHERS -> "Otros"; null -> "Sin categoría"; else -> cats[k]?.name ?: "?" }
                         Row {
                             Text("● ", color = palette[i % palette.size], fontSize = 12.5.sp)
                             Text("$name ${m(v)}", color = P.text, fontSize = 12.5.sp, maxLines = 1)
